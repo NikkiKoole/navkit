@@ -1,8 +1,30 @@
 # 2-wide track and carts (spike)
 
-> Status: spike (2026-11-29). Branch `cursor/widetrack-spike-06c2`. Not saved, dev only.
-> Next to the 1-wide track of `trains.md`, which stays as the minecart gauge (trains, subway,
-> freight untouched). Placeholder drawing: no tiles yet.
+> Status: spike, dev only, not saved. Branch `widetrack` (worktree `../navkit-widetrack`), not
+> pushed; started from PR #5 (`cursor/widetrack-spike-06c2`), with master (Town compost, PR #4)
+> merged in. Next to the 1-wide track of `trains.md`, which stays as the minecart gauge (trains,
+> subway, freight untouched). Placeholder drawing: no tiles yet.
+
+## Where we are (2026-11-29)
+
+- **The spike works** (PR #5): lines laid by a turtle spec, carts as a distance along a polyline,
+  coupled cars on bogies, a clearance overlay. On macOS `make test` and `make scenarios-check`
+  (94) pass; PR #5's Linux failures were Linux build problems, not the code.
+- **The user's tile sketches set the look**: tight corners. In `worksheet8x8.ase` (main repo,
+  below the font rows, not sliced yet): the smallest ring (4 corners round one cell corner, 4x4
+  cells), a straight turning 90 degrees, a straight bending into a 45-degree diagonal, a diagonal
+  run, a short straight. A corner fills one 2x2 block = one 16x16 tile.
+- **Radius 1 built** (`79400189`): `wideCurveRadius` goes down to 1; a radius-1 corner's footprint is
+  the whole 2x2 block, four make the 4x4 ring (test). Measured below ("Radius 1").
+- **Shove no longer jumps** (`9c570e97`): a cart slides a mover sideways at up to 8 cells/s to its
+  body's edge, instead of setting it there in one tick. Biggest one-tick move of a mover: 1.32 ->
+  0.36 cells; moves over 0.3 cells: 14 -> 2 (movers 0-11, 3000 ticks).
+- **Waiting on**: the user lays the tiles on the 8px grid and slices them (each 16x16 piece as four
+  8x8 slices, e.g. `wtrack-corner-tl/tr/bl/br`, `wtrack-straight-...`; one direction each, rotated
+  in code unless shading differs). Then: copy the slices to this branch, draw them in
+  `WtDrawPiece`.
+- **Defaults are still the spike's** (radius 4, car 3x2, gap 1). For the tile look use
+  `--set wideCurveRadius 1 --set wideCarLength 2 --set wideCarBogies 1 --set wideCarGap 1.75`.
 
 ## Try it
 
@@ -64,17 +86,24 @@ Defaults: radius 4, car 3 x 2 cells, bogies 2 apart, loop 30 x 16.
    corners meet), 1.0 is clear; 0.5 is clear from radius 8. 2-long cars with 0.5 overlap on radius 4.
    Default gap is now 1.0.
 4. **Polyline accuracy is no issue**: chords every 0.25 cell lose < 0.05 cell per loop.
-5. **The square shove works** for crossing people (~900 shoves in 3000 ticks with 12 wanderers, no one
-   stuck), but it teleports them: fine for a spike, not for a game where carts should stop or hit.
+5. **The square shove works** for crossing people (12 wanderers, no one stuck). It first set a
+   mover at the body's edge in one tick (jumps of up to 1.3 cells, across the car if the near side
+   was a wall); now it slides them (8 cells/s, see "Where we are"). Left: a mover walking straight
+   back into a cart keeps being slid out (jostle). Carts should stop for or hit people, and walkers
+   wait for a passing cart; later.
 
 ## Open questions
 
 - **Car width**: 2.0 (exactly the track, corners clip) or ~1.8 (clean envelope, looks narrower)?
 - **Curve ends**: an easement piece (a short gentler bend before the 90) would cut the corner swing;
   or accept a 3-wide clearance at curve ends.
-- **Which radii**: each radius is its own tile set. Fix two (e.g. 4 and 8)?
+- **Which radii**: each radius is its own tile set. The user's tiles use radius 1 (one 2x2 tile per
+  corner). Keep the smooth bigger radii next to it (as placeholder arcs or their own tiles), or
+  drop them?
+- **Car size** at radius 1: 2x2 (needs gap ~1.75) or 3x2 (gap ~2)? The ring fits a 2x2.
 - **Diagonals**: a 45-degree straight between vertices (1,1) apart fits this model; it covers a
-  3-cell staircase per step, and needs 45-degree curve pieces.
+  3-cell staircase per step, and needs 45-degree curve pieces. The user sketched these (straight
+  into diagonal, a diagonal run): the next track piece after the corners.
 - **Switches**: a straight and a curve leaving one vertex; their bands overlap for several cells,
   so a switch reserves an area; its state as a mechanism target (`MechWrite` 0/1 like a valve).
 - **Slopes**: a ramp piece 2 wide and several cells long; carts change `z` along it.
@@ -84,7 +113,8 @@ Defaults: radius 4, car 3 x 2 cells, bogies 2 apart, loop 30 x 16.
 
 ## Next phases
 
-1. **Look**: tiles for straight + one curve radius, cart sprite; decide car width and radii.
+1. **Look**: the user's tiles (radius-1 corner + straight) drawn in `WtDrawPiece`; then a cart
+   sprite in `WtDrawCar`; decide car size; then 45-degree diagonals (model + tiles).
 2. **Save** (version bump, lines as pieces, carts as line + s), stations and freight carried over from
    1-wide (platform along a straight; cargo stockpiles), coupled cars on open lines.
 3. **Switches** (mechanism targets), several carts per line with block reservation, level crossings.
