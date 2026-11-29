@@ -1,4 +1,5 @@
 #include "mover.h"
+#include "widetrack.h"
 #include "action_queue.h"
 #include "money.h"
 #include "social.h"
@@ -1916,8 +1917,9 @@ void UpdateMovers(void) {
             }
         }
 
-        // Transport: RIDING movers are moved by TrainsTick — skip all normal movement
-        if (m->transportState == TRANSPORT_RIDING) {
+        // Transport: RIDING movers are moved by TrainsTick (on a 2-wide cart's seat: WideTrackTick)
+        // — skip all normal movement
+        if (m->transportState == TRANSPORT_RIDING || WideTrackRiding(i)) {
             m->timeWithoutProgress = 0.0f;
             continue;
         }

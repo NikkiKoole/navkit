@@ -6926,6 +6926,80 @@ static bool WideTrackCheck(char* why, int whyLen) {
     return true;
 }
 
+// widetrack-ride: movers ride a 2-wide cart sitting on its seats (widetrack.h stops and rides)
+// An open S-bend line with a stop near each end, one two-car cart running back and forth,
+// 8 movers ordered to ride from one stop to the other and back again (liveTick re-orders
+// whoever is done), in the tile look (radius-1 corners, 3-cell cars: 6 seats each).
+static int wtrLine = -1, wtrStops[2] = { -1, -1 }, wtrCart = -1, wtrFirst = 0, wtrCount = 0;
+
+static void WideRideReorder(void) {
+    if (wtrStops[0] < 0 || wtrStops[1] < 0) return;
+    for (int i = wtrFirst; i < wtrFirst + wtrCount && i < moverCount; i++) {
+        if (!movers[i].active || QueueBusy(i) || WideRideState(i) != WT_RIDE_NONE) continue;
+        // from the nearer stop to the other one
+        int best = 0;
+        float bd[2];
+        for (int k = 0; k < 2; k++) {
+            float x, y, h;
+            WideTrackPointAt(wtStops[wtrStops[k]].line, wtStops[wtrStops[k]].s, &x, &y, &h);
+            float dx = movers[i].x / CELL_SIZE - x, dy = movers[i].y / CELL_SIZE - y;
+            bd[k] = dx * dx + dy * dy;
+        }
+        if (bd[1] < bd[0]) best = 1;
+        char said[160];
+        QueueRideWide(i, wtrStops[best], wtrStops[1 - best], said, sizeof(said));
+    }
+}
+
+static void SetupWideTrackRide(void) {
+    moodEnabled = false;
+    hungerEnabled = thirstEnabled = energyEnabled = false;
+    wideCurveRadius = 1;
+    wideCarLength = 3.0f;
+    wideCarBogies = 1.5f;
+    wideCarGap = 1.75f;
+    char err[96] = "";
+    wtrLine = WideTrackLay(6, 12, 1, 0, "12R4L12", err, sizeof(err));
+    if (wtrLine < 0) { TraceLog(LOG_WARNING, "widetrack-ride: %s", err); return; }
+    float len = wtLines[wtrLine].length;
+    wtrStops[0] = WideStopAdd(wtrLine, 5.0f);
+    wtrStops[1] = WideStopAdd(wtrLine, len - 5.0f);
+    wtrCart = WideCartSpawn(wtrLine, len * 0.5f, 2);
+    wtrFirst = moverCount;
+    for (int i = 0; i < 8; i++) SpawnMoverAt(6 + (i % 4) * 2, 6 + (i / 4) * 2, 1);
+    wtrCount = moverCount - wtrFirst;
+    currentViewZ = 1;
+    WideRideReorder();
+    AddMessage("Wide track: 8 movers ride a 2-wide cart between two stops, sitting on its seats (widetrack ride)", GREEN);
+}
+
+static void WideTrackRidePrintStats(void) {
+    printf("\n=== WIDE TRACK RIDES ===\n");
+    printf("line %d: %.1f cells, stops at %.1f and %.1f; cart %d: %.0f cells travelled\n", wtrLine,
+           wtrLine >= 0 ? wtLines[wtrLine].length : 0.0f, wtrStops[0] >= 0 ? wtStops[wtrStops[0]].s : 0.0f,
+           wtrStops[1] >= 0 ? wtStops[wtrStops[1]].s : 0.0f, wtrCart, wtrCart >= 0 ? wtCarts[wtrCart].travelled : 0.0f);
+    printf("seats per car %d; halts %d; boardings %d; got off at their stop %d\n", WideCarSeats(), wideRideStops,
+           wideRideBoardings, wideRideArrivals);
+    int waiting = 0, riding = 0;
+    for (int i = wtrFirst; i < wtrFirst + wtrCount; i++) {
+        if (WideRideState(i) == WT_RIDE_WAITING) waiting++;
+        if (WideRideState(i) == WT_RIDE_RIDING) riding++;
+    }
+    printf("now: %d waiting, %d riding\n", waiting, riding);
+}
+
+static bool WideTrackRideCheck(char* why, int whyLen) {
+    if (wtrLine < 0 || wtrStops[0] < 0 || wtrStops[1] < 0 || wtrCart < 0) {
+        snprintf(why, (size_t)whyLen, "the line, its stops or the cart weren't made");
+        return false;
+    }
+    if (wideRideArrivals < wtrCount) {
+        snprintf(why, (size_t)whyLen, "only %d rides ended at their stop (want %d: one per mover)", wideRideArrivals, wtrCount);
+        return false;
+    }
+    return true;
+}
+
 static const Scenario scenarios[] = {
     {"ladders",    "Ground + deck joined by one ladder, 16 wandering movers: watch the queue",
                    NULL,        SetupLadders,  LadderTickStats, LadderPrintStats, LadderCheck, 0, 0},
@@ -7023,6 +7097,8 @@ static const Scenario scenarios[] = {
                    NULL,        SetupTrainDouble, NULL, TrainDoublePrintStats, NULL, 240, 24},
     {"widetrack-loop", "2-wide track spike: a loop with a two-car cart, an open line with a one-car cart going back and forth, 12 movers crossing (console widetrack; settings wideCurveRadius, wideCar*, wideTrackEnvelope)",
                    NULL,        SetupWideTrackLoop, WideTrackTickStats, WideTrackPrintStats, WideTrackCheck, 48, 44},
+    {"widetrack-ride", "2-wide cart with seats: 8 movers ride between two stops on an S-bend line, sitting, and back again (console widetrack stop / ride)",
+                   NULL,        SetupWideTrackRide, NULL, WideTrackRidePrintStats, WideTrackRideCheck, 40, 32, WideRideReorder},
     {"metro",      "Four coloured lines (circle, east-west, two north-south) with interchanges, 48 movers",
                    NULL,        SetupMetro, MetroTickStats, MetroPrintStats, MetroCheck, 320, 240},
     {"transfer",   "A T of three loop lines: trips between the ends need a change of line, 40 movers (compare useTrainTransfers 0)",

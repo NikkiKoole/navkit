@@ -24,6 +24,21 @@
   (a radius-1 corner = one tile, named after the two sides it joins), in `WtDrawPieceTile`.
   Curves of radius > 1 and the cars keep the placeholder. Next: diagonals (tiles
   `wtrack_diag_ne/nw`, bends `wtrack_n_ne` etc.: the straight side, then the diagonal), car tiles.
+- **Cars from the car-frame tiles** (`84394174`): front, a middle column per cell past two, back
+  (`car-frame-2x2-*`, the user's new middle tiles), tinted, facing the way the cart runs.
+- **Riding, ordered** (user's pick: ordered first, own choice later): stops (`WideStopAdd`: the train's
+  middle halts at s; platform = walkable cells 1.5 out from the centre line along the longest train,
+  both sides), seats (one per frame tile, `car-seat` sprite, fixed to the body), and a queue step
+  `ACT_RIDE_WIDE` (walk to the platform, wait in line, board when a cart stands there, ride sitting,
+  get off on the other stop's platform). A cart halts only when someone gets on or off, doors
+  `WT_DOOR_TIME` 4 s. Riders skip mover movement and drawing (`WideTrackRiding`), are drawn on their
+  seat over the cart, aren't shoved, and a critical need doesn't pull them out of line or off a cart.
+  Console `widetrack stop line s`, `widetrack ride mover from to`; scenario `widetrack-ride` (8 movers
+  commuting between two stops, liveTick re-orders; 3000 ticks: 6 halts, 48 boardings, 40 rides);
+  tests `widetrack_rides`. Boarding and getting off are a jump between platform and seat.
+- **Next for riding**: movers choosing the cart themselves (like `ShouldUseTrain`: a far trip with a
+  stop near both ends), E on a cart / stop for the selected mover, walking on and off instead of the
+  jump, stops built in game.
 - **Defaults are still the spike's** (radius 4, car 3x2, gap 1). For the tile look use
   `--set wideCurveRadius 1 --set wideCarLength 2 --set wideCarBogies 1 --set wideCarGap 1.75`.
 

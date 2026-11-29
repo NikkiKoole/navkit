@@ -54,6 +54,11 @@ typedef struct {
     int footCount;
 } WtLine;
 
+#define WT_MAX_SEATS 16        // per car: one per frame tile (2 across x the car's length in cells)
+#define WT_MAX_STOPS 16
+#define WT_STOP_WAITERS 16
+#define WT_DOOR_TIME 4.0f      // seconds a cart stands at a stop (game speed scales it, as trains)
+
 typedef struct {
     bool active;
     int line;
@@ -61,10 +66,24 @@ typedef struct {
     int dirSign;       // +1: runs toward larger s; -1: back (open lines reverse at their ends)
     int cars;          // coupled cars, 1..WT_MAX_CARS
     float travelled;   // cells, in all (headless stats)
+    int atStop;        // standing at this stop (doors open), -1 = running
+    float doorTimer;   // seconds left standing there
+    int seat[WT_MAX_CARS][WT_MAX_SEATS];   // the mover on each seat, -1 = free
 } WtCart;
+
+// A stop: where on a line carts halt (the middle of the train stands at s) and the platform
+// beside it: the walkable cells next to the track along the train's length, both sides.
+typedef struct {
+    bool active;
+    int line;
+    float s;
+    int waiting[WT_STOP_WAITERS];   // movers waiting here, in arrival order
+    int waitingCount;
+} WtStop;
 
 extern WtLine wtLines[WT_MAX_LINES];
 extern WtCart wtCarts[WT_MAX_CARTS];
+extern WtStop wtStops[WT_MAX_STOPS];
 
 // Settings (rows in settings.c, group "Experiments/Wide track"; not saved)
 extern float wideCartSpeed;     // cells/s
@@ -108,11 +127,30 @@ int  WideTrackEnvelope(int line, int* offTouched, int* offCovered);
 // The same cells; off: 0 on the track, 1 touched outside it, 2 covered outside it
 int  WideTrackEnvelopeCells(int line, const int16_t** xs, const int16_t** ys, const uint8_t** off);
 
+// Stops and rides. A ride is a queue step (action_queue.h ActRideWide): walk to the platform,
+// wait in line, board onto a free seat when a cart stands at the stop, sit there while it
+// runs, get off onto the platform of the stop it was going to.
+int  WideStopAdd(int line, float s);   // index or -1
+int  WideStopCount(void);
+int  WideStopPlatform(int stop, int16_t* outX, int16_t* outY, int max);   // walkable platform cells
+bool WideStopNearestPlatform(int stop, int fromX, int fromY, int* x, int* y);
+int  WideCarSeats(void);               // seats per car at the current car length
+void WideSeatPose(int cart, int car, int seat, float* x, float* y, float* heading);   // cells
+typedef enum { WT_RIDE_NONE, WT_RIDE_WAITING, WT_RIDE_RIDING, WT_RIDE_ARRIVED } WtRideState;
+int  WideRideState(int moverIdx);
+bool WideRideJoin(int moverIdx, int fromStop, int toStop);   // into the stop's line; false: can't
+void WideRideClear(int moverIdx);      // arrived: forget the ride
+void WideRideCancel(int moverIdx);     // out of the line, or off the cart where it is (queue ended)
+bool WideTrackRiding(int moverIdx);    // on a seat: carts move it (mover update, drawing skip it)
+// Order a ride: the mover walks to fromStop's platform and rides to toStop (a player queue)
+bool WideRideOrder(int moverIdx, int fromStop, int toStop);
+
 void WideTrackTick(float dt);
 
 // Headless stats
 extern int wideTrackShoves;      // ticks a mover was slid out of a cart's way
 extern int wideTrackMaxOffTrack; // most body cells of one car outside the footprint, seen while running
+extern int wideRideBoardings, wideRideArrivals, wideRideStops;   // boarded, got off at their stop, halts
 
 // Drawing (render/widetrack_draw.c): placeholder shapes until there are tiles
 void DrawWideTrack(void);    // ground: before movers

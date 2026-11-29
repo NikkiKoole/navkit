@@ -34,6 +34,9 @@ typedef enum {            // append only: saves store the number
                           // time, for their deposit (money.h); ends when none are left or the till is short
     ACT_TIDY,             // clean the target cell's floor: duration game seconds there, then the dirt
                           // goes down DIRT_CLEAN_AMOUNT (free time at home, adverts.h)
+    ACT_RIDE_WIDE,        // a 2-wide cart (widetrack.h): walk to the platform cell (x, y, z) of stop
+                          // target, wait, board, ride to stop pad, get off. duration: 1 once arrived
+                          // on the platform (the walk part is done)
     ACT_TYPE_COUNT
 } ActionType;
 
@@ -138,6 +141,10 @@ static inline MoverAction ActTidy(int x, int y, int z, float gameSeconds) {
     return (MoverAction){ .type = ACT_TIDY, .targetKind = ATGT_CELL, .x = (int16_t)x, .y = (int16_t)y,
                           .z = (int16_t)z, .target = -1, .duration = gameSeconds };
 }
+static inline MoverAction ActRideWide(int fromStop, int toStop, int platX, int platY, int platZ) {
+    return (MoverAction){ .type = ACT_RIDE_WIDE, .targetKind = ATGT_CELL, .x = (int16_t)platX, .y = (int16_t)platY,
+                          .z = (int16_t)platZ, .target = fromStop, .pad = (int16_t)toStop };
+}
 static inline MoverAction ActWait(float gameSeconds) {
     return (MoverAction){ .type = ACT_WAIT, .duration = gameSeconds, .target = -1 };
 }
@@ -151,6 +158,9 @@ static inline MoverAction ActWait(float gameSeconds) {
 bool QueueCommandAt(int moverIdx, int x, int y, int z, bool append, char* said, int saidLen);
 // "Walk to Chair > [Sit] > Wait" (the current step in brackets), "" when no queue runs
 void QueueDescribe(int moverIdx, char* buf, int len);
+// Ride a 2-wide cart from stop to stop (widetrack.h): a player queue (a job or need it was busy
+// with is dropped). False with *said filled when it can't (no such stops, no platform).
+bool QueueRideWide(int moverIdx, int fromStop, int toStop, char* said, int saidLen);
 #define QUEUE_SIT_WHILE_GH 0.5f   // a commanded sit lasts this long (game hours)
 
 // Sit-then-eat (needs.c): at its food, a mover with a free hand and a free seat nearby takes

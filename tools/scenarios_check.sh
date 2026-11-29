@@ -90,6 +90,7 @@ done <<'EOF'
 87  | 0 | --set trainSpeed 9 --scenario train-double
 116 | 0 | --scenario metro
 142 | 0 | --scenario widetrack-loop
+6   | 0 | --scenario widetrack-ride
 67  | 0 | --scenario transfer
 57  | 0 | --scenario transit-chain
 10  | 0 | --scenario belt

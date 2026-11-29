@@ -44,6 +44,7 @@
 #include <stdio.h>
 #include "../entities/town.h"
 #include "../entities/widetrack.h"
+#include "../entities/action_queue.h"
 #include "../world/pipes.h"
 #include "../world/pumps.h"
 #include "../world/mechanisms.h"
@@ -414,7 +415,7 @@ static void RunDoor(const CmdValue* v) {
 }
 
 // ---- mech: levers, pressure plates, links (mechanisms.h), on the viewed level ----
-static const char* const wideTrackChoices[] = { "loop", "lay", "cart", "remove", "clear", "list" };
+static const char* const wideTrackChoices[] = { "loop", "lay", "cart", "remove", "clear", "list", "stop", "ride" };
 static void RunWideTrack(const CmdValue* v) {
     int z = currentViewZ, c = v[0].choice;
     const char* rest = v[1].given ? v[1].s : "";
@@ -449,6 +450,20 @@ static void RunWideTrack(const CmdValue* v) {
     } else if (c == 4) {
         ClearWideTrack();
         Say(WHITE, "2-wide track cleared");
+    } else if (c == 6) {
+        int li = -1;
+        float s = 0.0f;
+        if (sscanf(rest, "%d %f", &li, &s) != 2) { Say(YELLOW, "widetrack stop line s (cells along the line)"); return; }
+        int st = WideStopAdd(li, s);
+        if (st < 0) { Say(YELLOW, "No line %d, s off the line, or too many stops", li); return; }
+        int16_t px[64], py[64];
+        Say(WHITE, "Stop %d on line %d at %.1f: %d platform cells", st, li, wtStops[st].s, WideStopPlatform(st, px, py, 64));
+    } else if (c == 7) {
+        int mi = -1, from = -1, to = -1;
+        char said[160];
+        if (sscanf(rest, "%d %d %d", &mi, &from, &to) != 3) { Say(YELLOW, "widetrack ride mover fromStop toStop"); return; }
+        if (QueueRideWide(mi, from, to, said, sizeof(said))) Say(WHITE, "%s", said);
+        else Say(YELLOW, "%s", said);
     } else {
         int n = 0;
         for (int i = 0; i < WT_MAX_LINES; i++) {
@@ -463,6 +478,12 @@ static void RunWideTrack(const CmdValue* v) {
             if (wtCarts[i].active)
                 Say(WHITE, "  cart %d: line %d, %d cars, at %.1f, %.0f cells travelled", i, wtCarts[i].line,
                     wtCarts[i].cars, wtCarts[i].s, wtCarts[i].travelled);
+        for (int i = 0; i < WT_MAX_STOPS; i++) {
+            if (!wtStops[i].active) continue;
+            int16_t px[64], py[64];
+            Say(WHITE, "  stop %d: line %d at %.1f, %d platform cells, %d waiting", i, wtStops[i].line, wtStops[i].s,
+                WideStopPlatform(i, px, py, 64), wtStops[i].waitingCount);
+        }
         if (n == 0) Say(YELLOW, "No 2-wide track");
     }
 }
@@ -1008,7 +1029,7 @@ static const CommandDef commandTable[] = {
            { .name = "tx", .type = CARG_INT, .optional = true, .lo = 0, .hi = 4095 },
            { .name = "ty", .type = CARG_INT, .optional = true, .lo = 0, .hi = 4095 } },
       RunMech, NULL },
-    { "widetrack", "World/Wide track", "2-wide track (spike, not saved), on the viewed level: widetrack loop x y w h (centre line's top-left corner at grid corner x y, corners curve with wideCurveRadius), widetrack lay x y e|s|w|n spec (spec: numbers = straights, R / L = 90-degree curves, e.g. 6R4L2), widetrack cart line [cars], remove line, clear, list",
+    { "widetrack", "World/Wide track", "2-wide track (spike, not saved), on the viewed level: widetrack loop x y w h (centre line's top-left corner at grid corner x y, corners curve with wideCurveRadius), widetrack lay x y e|s|w|n spec (spec: numbers = straights, R / L = 90-degree curves, e.g. 6R4L2), widetrack cart line [cars], remove line, clear, list, widetrack stop line s (a stop s cells along the line, platform both sides), widetrack ride mover fromStop toStop (walk to the platform, wait, ride sitting, get off)",
       2, { ARG_CHOICE("what", wideTrackChoices),
            { .name = "args", .type = CARG_TEXT, .optional = true } },
       RunWideTrack, NULL },

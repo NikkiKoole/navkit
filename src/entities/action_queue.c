@@ -1,5 +1,6 @@
 // action_queue.c - a mover's queue of small steps (see action_queue.h)
 #include "action_queue.h"
+#include "widetrack.h"
 #include "money.h"
 #include "talk.h"
 #include "items.h"
@@ -95,6 +96,7 @@ static void QReleaseQueueItems(int moverIdx) {
 
 void QueueEnd(int moverIdx) {
     MoverQueue* q = &moverQueues[moverIdx];
+    WideRideCancel(moverIdx);   // out of a stop's line, or off a cart (widetrack.h)
     if (q->seat >= 0) ReleaseFurniture(q->seat, moverIdx);
     QReleaseQueueItems(moverIdx);
     Mover* m = &movers[moverIdx];
@@ -356,6 +358,30 @@ static StepResult QStepWait(int moverIdx, MoverAction* a) {
     return a->progress >= a->duration ? STEP_DONE : STEP_RUNNING;
 }
 
+// A ride on a 2-wide cart: the walk to the platform, then the cart has it (widetrack.c) until it
+// got off at the stop it was going to
+static StepResult QStepRideWide(int moverIdx, MoverAction* a) {
+    Mover* m = &movers[moverIdx];
+    switch (WideRideState(moverIdx)) {
+        case WT_RIDE_ARRIVED:
+            WideRideClear(moverIdx);
+            return STEP_DONE;
+        case WT_RIDE_WAITING:
+        case WT_RIDE_RIDING:
+            m->timeWithoutProgress = 0.0f;
+            return STEP_RUNNING;
+        default: break;
+    }
+    if (a->duration == 0.0f) {   // walking to the platform
+        StepResult r = QStepWalkTo(moverIdx, a);
+        if (r != STEP_DONE) return r;
+        a->duration = 1.0f;
+    }
+    if (!WideRideJoin(moverIdx, a->target, a->pad)) return STEP_FAILED;
+    QStopWalking(m);
+    return STEP_RUNNING;
+}
+
 // Cleaning the floor where it stands (the walk before it brought it here)
 static StepResult QStepTidy(int moverIdx, MoverAction* a) {
     Mover* m = &movers[moverIdx];
@@ -416,6 +442,7 @@ static bool QueueWillEat(int moverIdx) {
 bool QueueWantsInterrupt(int moverIdx) {
     if (!queueYieldsToNeeds || !QueueBusy(moverIdx)) return false;
     if (movers[moverIdx].needSearchCooldown > 0.0f) return false;   // looked in vain just now: carry on
+    if (WideRideState(moverIdx) != WT_RIDE_NONE) return false;      // in a stop's line or on a cart: sees it through
     return MoverHasCriticalNeed(moverIdx, QueueWillEat(moverIdx));
 }
 
@@ -478,6 +505,7 @@ void QueueTick(int moverIdx) {
             case ACT_STOW:         r = QStepStow(moverIdx, a); break;
             case ACT_CASH_IN:      r = QStepCashIn(moverIdx, a); break;
             case ACT_TIDY:         r = QStepTidy(moverIdx, a); break;
+            case ACT_RIDE_WIDE:    r = QStepRideWide(moverIdx, a); break;
             default: break;
         }
         if (r == STEP_RUNNING) return;
@@ -511,6 +539,12 @@ const char* QueueStepName(int moverIdx) {
         case ACT_STOW:         return "Putting it away";
         case ACT_CASH_IN:      return "Cashing in cans";
         case ACT_TIDY:         return "Tidying up";
+        case ACT_RIDE_WIDE:
+            switch (WideRideState(moverIdx)) {
+                case WT_RIDE_WAITING: return TextFormat("Waiting for the cart at stop %d", a->target);
+                case WT_RIDE_RIDING:  return TextFormat("Riding the cart to stop %d", a->pad);
+                default:              return TextFormat("Walking to stop %d", a->target);
+            }
         default:          return NULL;
     }
 }
@@ -536,6 +570,7 @@ static const char* StepLabel(const MoverAction* a) {
         case ACT_STOW:         return "Put away";
         case ACT_CASH_IN:      return "Cash in";
         case ACT_TIDY:         return "Tidy";
+        case ACT_RIDE_WIDE:    return TextFormat("Ride %d>%d", a->target, a->pad);
         default:          return "?";
     }
 }
@@ -660,6 +695,33 @@ bool QueueCommandAt(int moverIdx, int x, int y, int z, bool append, char* said, 
     if (!adding) QueueStart(moverIdx, QUEUE_FROM_PLAYER);
     snprintf(said, (size_t)saidLen, "%s: %s%s", who, adding ? "then " : "", doing);
     EventLog("Mover %d player command: %s%s", moverIdx, adding ? "then " : "", doing);
+    return true;
+}
+
+bool QueueRideWide(int moverIdx, int fromStop, int toStop, char* said, int saidLen) {
+    said[0] = '\0';
+    if (moverIdx < 0 || moverIdx >= moverCount || !movers[moverIdx].active) {
+        snprintf(said, (size_t)saidLen, "no mover %d", moverIdx);
+        return false;
+    }
+    const char* who = MoverDisplayName(moverIdx);
+    if (fromStop < 0 || fromStop >= WT_MAX_STOPS || toStop < 0 || toStop >= WT_MAX_STOPS || fromStop == toStop ||
+        !wtStops[fromStop].active || !wtStops[toStop].active || wtStops[fromStop].line != wtStops[toStop].line) {
+        snprintf(said, (size_t)saidLen, "%s: stops %d and %d aren't two stops on one line", who, fromStop, toStop);
+        return false;
+    }
+    Mover* m = &movers[moverIdx];
+    int px, py;
+    if (!WideStopNearestPlatform(fromStop, QMoverCellX(m), QMoverCellY(m), &px, &py)) {
+        snprintf(said, (size_t)saidLen, "%s: stop %d has no platform to stand on", who, fromStop);
+        return false;
+    }
+    DropCurrentBusiness(moverIdx);
+    QueueEnd(moverIdx);
+    QueuePush(moverIdx, ActRideWide(fromStop, toStop, px, py, wtLines[wtStops[fromStop].line].z));
+    QueueStart(moverIdx, QUEUE_FROM_PLAYER);
+    snprintf(said, (size_t)saidLen, "%s: ride from stop %d to stop %d", who, fromStop, toStop);
+    EventLog("Mover %d player command: ride wide stop %d -> %d", moverIdx, fromStop, toStop);
     return true;
 }
 

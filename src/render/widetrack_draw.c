@@ -14,6 +14,7 @@
 #define WT_SLEEPER   (Color){ 92, 64, 40, 255 }
 #define WT_RAIL      (Color){ 200, 205, 215, 255 }
 #define WT_CAR_FILL  (Color){ 196, 72, 48, 255 }
+#define WT_PLATFORM  (Color){ 200, 196, 180, 110 }   // a stop's platform cells
 #define WT_ENV_TOUCH (Color){ 240, 150, 40, 90 }    // a body corner clips the cell
 #define WT_ENV_COVER (Color){ 230, 40, 40, 130 }    // a body covers the cell's centre
 #define WT_RAIL_OFF  0.6f    // cells from the centre line to each rail
@@ -97,6 +98,15 @@ static void WtDrawPiece(int line, const WtPiece* p) {
 void DrawWideTrack(void) {
     if (!WideTrackAny()) return;
     float cell = CELL_SIZE * zoom;
+    for (int st = 0; st < WT_MAX_STOPS; st++) {
+        if (!wtStops[st].active || wtLines[wtStops[st].line].z != currentViewZ) continue;
+        int16_t px[64], py[64];
+        int n = WideStopPlatform(st, px, py, 64);
+        for (int i = 0; i < n; i++) {
+            Vector2 a = WtScreen(px[i], py[i]);
+            DrawRectangle((int)a.x, (int)a.y, (int)ceilf(cell), (int)ceilf(cell), WT_PLATFORM);
+        }
+    }
     for (int li = 0; li < WT_MAX_LINES; li++) {
         const WtLine* L = &wtLines[li];
         if (!L->active || L->z != currentViewZ) continue;
@@ -116,12 +126,12 @@ void DrawWideTrack(void) {
 
 // One tile of a car, rotated with it: (u, v) cells forward / to the right of travel from the
 // car's centre, lu x lv cells
-static void WtCarTile(float cx, float cy, float heading, int sprite, float u, float v, float lu, float lv) {
+static void WtCarTile(float cx, float cy, float heading, int sprite, float u, float v, float lu, float lv, Color tint) {
     float cell = CELL_SIZE * zoom;
     float ch = cosf(heading), sh = sinf(heading);
     Vector2 p = WtScreen(cx + ch * u - sh * v, cy + sh * u + ch * v);
     DrawTexturePro(atlas, SpriteGetRect(sprite), (Rectangle){ p.x, p.y, lu * cell, lv * cell },
-                   (Vector2){ lu * cell * 0.5f, lv * cell * 0.5f }, heading * RAD2DEG, WT_CAR_FILL);
+                   (Vector2){ lu * cell * 0.5f, lv * cell * 0.5f }, heading * RAD2DEG, tint);
 }
 
 // A car from the car-frame-2x2 tiles (worksheet8x8.ase), facing the way the cart runs: a front
@@ -136,12 +146,25 @@ static void WtDrawCar(float cx, float cy, float heading, float length, float wid
         float u = length * 0.5f - lu * (i + 0.5f);   // i = 0 is the front column
         int left  = i == 0 ? SPRITE_car_frame_2x2_front_left  : i == cols - 1 ? SPRITE_car_frame_2x2_back_left  : SPRITE_car_frame_2x2_middle_left;
         int right = i == 0 ? SPRITE_car_frame_2x2_front_right : i == cols - 1 ? SPRITE_car_frame_2x2_back_right : SPRITE_car_frame_2x2_middle_right;
-        WtCarTile(cx, cy, heading, left,  u, -lv * 0.5f, lu, lv);   // left = -v: the sprite's top row at heading 0
-        WtCarTile(cx, cy, heading, right, u,  lv * 0.5f, lu, lv);
+        WtCarTile(cx, cy, heading, left,  u, -lv * 0.5f, lu, lv, WT_CAR_FILL);   // left = -v: the sprite's top row at heading 0
+        WtCarTile(cx, cy, heading, right, u,  lv * 0.5f, lu, lv, WT_CAR_FILL);
     }
 }
 
+// A rider on its seat: the head as DrawMovers draws it (face, light), drawn after the cart
+static void WtDrawRider(int mi) {
+    const Mover* m = &movers[mi];
+    float size = CELL_SIZE * zoom * MOVER_SIZE;
+    float sx = offset.x + m->x * zoom, sy = offset.y + m->y * zoom;
+    Color col = MultiplyColor(WHITE, GetLightColor((int)(m->x / CELL_SIZE), (int)(m->y / CELL_SIZE), (int)m->z, forceDaylight ? WHITE : GetSkyColorForTime(timeOfDay)));
+    Rectangle dest = { sx - size * 0.5f, sy - size * 0.5f, size, size };
+    if (moverFaces) DrawMoverFace(dest, MoverFaceView(mi, m), MoverMouth(mi, m), col);
+    else DrawTexturePro(atlas, SpriteGetRect(SPRITE_head), dest, (Vector2){ 0, 0 }, 0, col);
+}
+
 void DrawWideCarts(void) {
+    int seats = WideCarSeats();
+    float cell = CELL_SIZE * zoom;
     for (int i = 0; i < WT_MAX_CARTS; i++) {
         const WtCart* c = &wtCarts[i];
         if (!c->active || wtLines[c->line].z != currentViewZ) continue;
@@ -149,6 +172,19 @@ void DrawWideCarts(void) {
             float cx, cy, h;
             WideCarPose(i, k, &cx, &cy, &h);
             WtDrawCar(cx, cy, h, wideCarLength, wideCarWidth, c->dirSign);
+            float face = c->dirSign < 0 ? h + PI : h;   // seats face the way the cart runs
+            int cols = (int)lroundf(wideCarLength);
+            if (cols < 2) cols = 2;
+            float lu = wideCarLength / cols, lv = wideCarWidth * 0.5f;
+            for (int s = 0; s < seats; s++) {
+                float sx, sy, sh;
+                WideSeatPose(i, k, s, &sx, &sy, &sh);
+                Vector2 p = WtScreen(sx, sy);
+                DrawTexturePro(atlas, SpriteGetRect(SPRITE_car_seat), (Rectangle){ p.x, p.y, lu * cell, lv * cell },
+                               (Vector2){ lu * cell * 0.5f, lv * cell * 0.5f }, face * RAD2DEG, WHITE);
+            }
+            for (int s = 0; s < seats; s++)
+                if (c->seat[k][s] >= 0) WtDrawRider(c->seat[k][s]);
         }
     }
 }

@@ -1,6 +1,6 @@
 // 2-wide track spike (src/entities/widetrack.c, docs/todo/world/trains-wide.md): the centre line on
 // cell corners, the cells straights and curves cover, positions along a loop, car bodies on cells,
-// carts running and reversing, and that the track never reaches a save.
+// carts running and reversing, stops and riders on seats, and that the track never reaches a save.
 #include "../vendor/c89spec.h"
 #include "../vendor/raylib.h"
 
@@ -9,6 +9,7 @@ static bool test_verbose = false;
 #include "../src/game_state.h"
 #include "../src/world/grid.h"
 #include "../src/entities/widetrack.h"
+#include "../src/entities/mover.h"
 #include "../src/core/time.h"
 #include "test_helpers.h"
 #include <math.h>
@@ -232,6 +233,102 @@ describe(widetrack_cars) {
     }
 }
 
+// A straight east along the grid line y = 10 from x = 4 (rows 9 and 10 are track), stops at 4 and
+// 16 cells along, one 3-cell car (6 seats); mover 0 on stop A's platform
+static int RideSetup(int* stopA, int* stopB) {
+    Fresh();
+    gameSpeed = 1.0f;
+    ClearMovers();
+    char err[96];
+    int li = WideTrackLay(4, 10, 0, 0, "20", err, sizeof(err));
+    *stopA = WideStopAdd(li, 4.0f);
+    *stopB = WideStopAdd(li, 16.0f);
+    Point goal = { 7, 8, 0 };
+    InitMover(&movers[0], 7.5f * CELL_SIZE, 8.5f * CELL_SIZE, 0.0f, goal, MOVER_SPEED);
+    moverCount = 1;
+    return li;
+}
+
+describe(widetrack_rides) {
+    it("a stop's platform is the cells just past the track along the train, both sides") {
+        int a, b;
+        RideSetup(&a, &b);
+        WideCartSpawn(wtStops[a].line, 0.0f, 1);
+        int16_t px[64], py[64];
+        int n = WideStopPlatform(a, px, py, 64);
+        expect(n == 6);   // x 7..9 (the car's 3 cells round x = 8), rows 8 and 11
+        for (int i = 0; i < n; i++) {
+            expect(py[i] == 8 || py[i] == 11);
+            expect(px[i] >= 7 && px[i] <= 9);
+        }
+    }
+
+    it("only a mover on the platform can wait, for another stop on the same line") {
+        int a, b;
+        RideSetup(&a, &b);
+        Point goal = { 20, 3, 0 };
+        InitMover(&movers[1], 20.5f * CELL_SIZE, 3.5f * CELL_SIZE, 0.0f, goal, MOVER_SPEED);
+        moverCount = 2;
+        expect(!WideRideJoin(0, a, a));
+        expect(!WideRideJoin(1, a, b));            // far from the platform
+        expect(WideRideJoin(0, a, b));
+        expect(WideRideState(0) == WT_RIDE_WAITING && wtStops[a].waitingCount == 1);
+        WideRideCancel(0);
+        expect(WideRideState(0) == WT_RIDE_NONE && wtStops[a].waitingCount == 0);
+    }
+
+    it("the cart halts at the stop, the waiter boards a seat, rides along and gets off at the other stop") {
+        int a, b;
+        int li = RideSetup(&a, &b);
+        int c = WideCartSpawn(li, 0.0f, 1);        // nose at 3: the middle at 1.5, the stop at 4
+        expect(WideRideJoin(0, a, b));
+        WideTrackTick(1.0f);                       // 6 cells would pass it: it halts with its middle there
+        expect(wtCarts[c].atStop == a);
+        expect(Near(wtCarts[c].s, 5.5f, 1e-3f));
+        expect(WideTrackRiding(0) && wtStops[a].waitingCount == 0);
+        float sx, sy, sh;
+        WideSeatPose(c, 0, 0, &sx, &sy, &sh);
+        expect(Near(movers[0].x, sx * CELL_SIZE, 0.01f) && Near(movers[0].y, sy * CELL_SIZE, 0.01f));
+        WideTrackTick(2.0f);                       // still standing (doors open 4 s)
+        expect(wtCarts[c].atStop == a && Near(wtCarts[c].s, 5.5f, 1e-3f));
+        for (int t = 0; t < 40 && WideRideState(0) == WT_RIDE_RIDING; t++) {
+            WideTrackTick(0.25f);
+            if (WideTrackRiding(0)) {              // carried along on its seat
+                WideSeatPose(c, 0, 0, &sx, &sy, &sh);
+                expect(Near(movers[0].x, sx * CELL_SIZE, 0.01f));
+            }
+        }
+        expect(WideRideState(0) == WT_RIDE_ARRIVED);
+        expect(wtCarts[c].atStop == b);
+        int mx = (int)(movers[0].x / CELL_SIZE), my = (int)(movers[0].y / CELL_SIZE);
+        expect((my == 8 || my == 11) && mx >= 19 && mx <= 21);   // on stop B's platform
+        expect(wtCarts[c].seat[0][0] == -1);
+        expect(wideRideBoardings == 1 && wideRideArrivals == 1);
+        WideRideClear(0);
+        expect(WideRideState(0) == WT_RIDE_NONE);
+    }
+
+    it("a cart with nobody to pick up or drop off runs past a stop") {
+        int a, b;
+        int li = RideSetup(&a, &b);
+        int c = WideCartSpawn(li, 0.0f, 1);
+        WideTrackTick(1.0f);
+        expect(wtCarts[c].atStop == -1 && Near(wtCarts[c].s, 9.0f, 1e-3f));
+        expect(wideRideStops == 0);
+    }
+
+    it("removing the line puts riders back on their feet") {
+        int a, b;
+        int li = RideSetup(&a, &b);
+        WideCartSpawn(li, 0.0f, 1);
+        expect(WideRideJoin(0, a, b));
+        WideTrackTick(1.0f);
+        expect(WideTrackRiding(0));
+        expect(WideTrackRemove(li));
+        expect(WideRideState(0) == WT_RIDE_NONE);
+    }
+}
+
 describe(widetrack_not_saved) {
     it("a save holds no wide track, and a load clears it") {
         Fresh();
@@ -253,6 +350,7 @@ int main(int argc, char* argv[]) {
     test(widetrack_cells);
     test(widetrack_loop);
     test(widetrack_cars);
+    test(widetrack_rides);
     test(widetrack_not_saved);
     return summary();
 }

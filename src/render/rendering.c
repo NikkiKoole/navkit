@@ -2089,8 +2089,9 @@ static void DrawMovers(void) {
         Mover* m = &movers[i];
         if (!m->active) continue;
 
-        // Riding movers are rendered at train position in DrawTrains loop
-        if (m->transportState == TRANSPORT_RIDING) continue;
+        // Riding movers are rendered at train position in DrawTrains loop; on a 2-wide cart's
+        // seat by DrawWideCarts (over the cart)
+        if (m->transportState == TRANSPORT_RIDING || WideTrackRiding(i)) continue;
 
         int moverZ = (int)m->z;
 
