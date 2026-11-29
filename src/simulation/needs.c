@@ -283,7 +283,6 @@ static bool StartForaging(Mover* m, int moverIdx) {
     return true;
 }
 
-static bool MoverHasTrait(const Mover* m, TraitType t);
 static bool EatFromInventory(Mover* m, int moverIdx);
 static bool StartScrounging(Mover* m, int moverIdx);
 
@@ -859,11 +858,6 @@ static bool CriticalNeed(Mover* m, int moverIdx, bool canSearch, void (*startSea
 
 int trashBinWalkCells = 12;
 int forageFarCells = 160;
-
-static bool MoverHasTrait(const Mover* m, TraitType t) {
-    for (int i = 0; i < MAX_TRAITS; i++) if (m->traits[i] == t) return true;
-    return false;
-}
 
 typedef struct { ItemType trash; int best; float bestDistSq; int moverIdx; } BinSearch;
 static void BinCandidate(int i, float distSq, void* user) {

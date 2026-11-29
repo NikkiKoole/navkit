@@ -1013,7 +1013,8 @@ static int RunHeadless(const char* loadFile, const char* scenarioName, const cha
             int mx = (int)(movers[i].x / CELL_SIZE);
             int my = (int)(movers[i].y / CELL_SIZE);
             int mz = (int)movers[i].z;
-            if (!IsCellWalkableAt(mz, my, mx)) stuckBefore++;
+            if (!IsCellWalkableAt(mz, my, mx) && !IsCellWalkableAtEx(mz, my, mx, true) &&
+                !(WATER(mx, my, mz).level > 0 && !CellBlocksMovement(GRID(mx, my, mz)))) stuckBefore++;
         }
     }
     
@@ -1050,8 +1051,8 @@ static int RunHeadless(const char* loadFile, const char* scenarioName, const cha
             const Mover* tm = &movers[traceMover];
             int cx = (int)(tm->x / CELL_SIZE), cy = (int)(tm->y / CELL_SIZE), cz = (int)tm->z;
             Point next = (tm->pathIndex >= 0 && tm->pathIndex < tm->pathLength) ? moverPaths[traceMover][tm->pathIndex] : (Point){-1, -1, -1};
-            printf("trace %d: pos %.1f,%.1f cell %d,%d,%d %s goal %d,%d,%d path %d/%d next %d,%d,%d free %d job %d talk %d act %d%s\n",
-                   t, tm->x / CELL_SIZE, tm->y / CELL_SIZE, cx, cy, cz, CellTypeName(GRID(cx, cy, cz)),
+            printf("trace %d: pos %.1f,%.1f,%.2f cell %d,%d,%d %s goal %d,%d,%d path %d/%d next %d,%d,%d free %d job %d talk %d act %d%s\n",
+                   t, tm->x / CELL_SIZE, tm->y / CELL_SIZE, tm->z, cx, cy, cz, CellTypeName(GRID(cx, cy, cz)),
                    tm->goal.x, tm->goal.y, tm->goal.z, tm->pathIndex, tm->pathLength, next.x, next.y, next.z,
                    tm->freetimeState, tm->currentJobId, MoverTalk(traceMover), MoverActivity(traceMover),
                    tm->needsRepath ? " repath" : "");
@@ -1066,6 +1067,7 @@ static int RunHeadless(const char* loadFile, const char* scenarioName, const cha
     // Snapshot state after
     int stuckAfter = 0;
     int moversInNonWalkable = 0;
+    int moversInDeepWater = 0;
     int activeMovers = 0;
     for (int i = 0; i < moverCount; i++) {
         if (movers[i].active) {
@@ -1076,10 +1078,23 @@ static int RunHeadless(const char* loadFile, const char* scenarioName, const cha
             // (a mover between levels - mid ladder or ramp - is fine)
             bool betweenLevels = movers[i].z - floorf(movers[i].z) > 0.0001f;
             if (!betweenLevels && !IsCellWalkableAt(mz, my, mx)) {
-                moversInNonWalkable++;
+                // Standing in water too deep to walk (a basin that flooded round it, wading
+                // out or waiting for it to drop: mover.c WadeTowardDryCell) is the world, not
+                // a movement bug: reported, not counted
+                // (or swimming, trait Swimmer: water with more water under it)
+                bool inDeepWater = IsCellWalkableAtEx(mz, my, mx, true) ||
+                                   (WATER(mx, my, mz).level > 0 && !CellBlocksMovement(GRID(mx, my, mz)));
+                if (inDeepWater) moversInDeepWater++;
+                else moversInNonWalkable++;
+                printf("Mover %d in a non-walkable cell (%d,%d,%d) %s%s, pos (%.1f, %.1f, %.2f)\n",
+                       i, mx, my, mz, CellTypeName(GRID(mx, my, mz)), inDeepWater ? " in deep water" : "",
+                       movers[i].x / CELL_SIZE, movers[i].y / CELL_SIZE, movers[i].z);
             }
             if (movers[i].timeWithoutProgress > 2.0f) {
                 stuckAfter++;
+                printf("Mover %d stuck %.1f s at (%d,%d,%d) %s, path %d/%d, job %d\n", i,
+                       movers[i].timeWithoutProgress, mx, my, mz, CellTypeName(GRID(mx, my, mz)),
+                       movers[i].pathIndex, movers[i].pathLength, movers[i].currentJobId);
             }
         }
     }
@@ -1156,6 +1171,7 @@ static int RunHeadless(const char* loadFile, const char* scenarioName, const cha
     printf("Ticks: %d (%.2f ms, %.2f ms/tick)\n", ticks, elapsed * 1000.0, ticks > 0 ? (elapsed * 1000.0) / ticks : 0.0);
     printf("Movers: %d (%d active)\n", moverCount, activeMovers);
     printf("Stuck in non-walkable: %d before -> %d after\n", stuckBefore, moversInNonWalkable);
+    if (moversInDeepWater > 0) printf("In water too deep to walk: %d (wading, swimming or waiting)\n", moversInDeepWater);
     printf("Stuck (no progress > 2s): %d\n", stuckAfter);
     printf("Arrivals (reached goal): %d (%.1f per mover per game-minute)\n", arrivals,
            activeMovers > 0 && ticks > 0 ? arrivals / (double)activeMovers / (ticks * TICK_DT / 60.0) : 0.0);

@@ -136,66 +136,100 @@ static inline int clampi(int v, int lo, int hi) {
 // A mover in a non-walkable cell it can't fall out of, with water around it (a basin
 // that flooded under it, a 1-wide river it was pushed over): wade toward the nearest dry
 // cell at half speed. Breadth-first over cells that would be walkable without their
-// water, up to WADE_RADIUS cells away; a flooded ramp whose top end is dry is a way out
-// too (up onto the next level). false = no way out found (stays put as before).
+// water, up to WADE_RADIUS cells away, on its own level and up a ramp to the level above:
+// a flooded ramp leads up even when its top is under water too (a thawed pond: the dry
+// bank was one level up, past a flooded ramp top, and the mover was removed as walled in).
+// A bank one level up (solid, dry ground on top) is a way out too: it clambers onto it.
+// swim (trait Swimmer, MoverSwimOut): water with nothing under it can be crossed too.
+// false = no way out found (stays put as before).
 // 24, not 8: the tide floods wide mud flats around movers out there (tide.c); within 8 cells
 // there is often no dry cell and they stood in deep water until it ebbed.
 #define WADE_RADIUS 24
-static bool WadeTowardDryCell(Mover* m, int cx, int cy, int cz, float dt) {
+static bool WadeTowardDryCell(Mover* m, int cx, int cy, int cz, float dt, bool swim) {
     enum { W = 2 * WADE_RADIUS + 1 };
-    static signed char from[W][W];          // direction we came from + 1 (0 = unvisited)
-    static Point queue[W * W];
-    memset(from, 0, sizeof(from));
+    static bool seen[2][W][W];              // [level - cz][y][x] around the start
+    static Point queue[2 * W * W + 1];      // (+1: the bank to clamber onto)
+    static int parent[2 * W * W + 1];
+    memset(seen, 0, sizeof(seen));
     static const int ddx[4] = {1, -1, 0, 0}, ddy[4] = {0, 0, 1, -1};
     int head = 0, tail = 0, found = -1;
-    Point up = {-1, -1, -1};                // dry top of a flooded ramp (level cz + 1)
-    queue[tail++] = (Point){cx, cy, cz};
-    from[WADE_RADIUS][WADE_RADIUS] = 5;
+    int climbFrom = -1;                     // a bank to clamber onto: from this queue entry
+    Point climb = {-1, -1, -1};
+    queue[tail] = (Point){cx, cy, cz};
+    parent[tail++] = -1;
+    seen[0][WADE_RADIUS][WADE_RADIUS] = true;
     while (head < tail && found < 0) {
         int at = head++;
         Point p = queue[at];
-        CellType pc = GRID(p.x, p.y, cz);
-        if (cz + 1 < gridDepth && CellIsDirectionalRamp(pc)) {
+        Point next[5];
+        int n = 0;
+        for (int d = 0; d < 4; d++) next[n++] = (Point){p.x + ddx[d], p.y + ddy[d], p.z};
+        CellType pc = GRID(p.x, p.y, p.z);
+        if (p.z == cz && cz + 1 < gridDepth && CellIsDirectionalRamp(pc)) {
             int hx, hy;
             GetRampHighSideOffset(pc, &hx, &hy);
-            if (IsCellWalkableAt(cz + 1, p.y + hy, p.x + hx)) {
-                found = at;
-                up = (Point){p.x + hx, p.y + hy, cz + 1};
-                break;
-            }
+            next[n++] = (Point){p.x + hx, p.y + hy, cz + 1};   // up the ramp
         }
-        for (int d = 0; d < 4; d++) {
-            int nx = p.x + ddx[d], ny = p.y + ddy[d];
-            int lx = nx - cx + WADE_RADIUS, ly = ny - cy + WADE_RADIUS;
-            if (lx < 0 || lx >= W || ly < 0 || ly >= W || from[ly][lx]) continue;
-            if (nx < 0 || ny < 0 || nx >= gridWidth || ny >= gridHeight) continue;
-            bool dry = IsCellWalkableAt(cz, ny, nx);
-            if (!dry && !(IsCellWalkableAtEx(cz, ny, nx, true) && WATER(nx, ny, cz).level > 0)) continue;
-            from[ly][lx] = (signed char)(d + 1);
-            queue[tail++] = (Point){nx, ny, cz};
+        for (int k = 0; k < n; k++) {
+            Point q = next[k];
+            int lx = q.x - cx + WADE_RADIUS, ly = q.y - cy + WADE_RADIUS, lz = q.z - cz;
+            if (lx < 0 || lx >= W || ly < 0 || ly >= W || seen[lz][ly][lx]) continue;
+            if (q.x < 0 || q.y < 0 || q.x >= gridWidth || q.y >= gridHeight) continue;
+            // A bank one level up: clamber out of the water onto the ground beside it (a
+            // pond with steep sides had no way out but a ramp; movers stood in it for good).
+            // Natural ground only, not up a built wall; and only when wading finds no dry
+            // cell (the nearest bank seen is kept for that)
+            if (q.z == cz && cz + 1 < gridDepth && CellIsSolid(GRID(q.x, q.y, cz)) &&
+                IsWallNatural(q.x, q.y, cz) && IsCellWalkableAt(cz + 1, q.y, q.x)) {
+                if (climbFrom < 0) { climbFrom = at; climb = (Point){q.x, q.y, cz + 1}; }
+                continue;
+            }
+            bool dry = IsCellWalkableAt(q.z, q.y, q.x);
+            bool wet = WATER(q.x, q.y, q.z).level > 0;
+            bool wade = wet && IsCellWalkableAtEx(q.z, q.y, q.x, true);
+            bool swimHere = swim && wet && !WATER(q.x, q.y, q.z).isFrozen && !CellBlocksMovement(GRID(q.x, q.y, q.z));
+            if (!dry && !wade && !swimHere) continue;
+            seen[lz][ly][lx] = true;
+            queue[tail] = q;
+            parent[tail++] = at;
             if (dry) { found = tail - 1; break; }
         }
     }
-    if (found < 0) return false;
-    // The first step out of the start cell: back along the search, or the ramp's top
-    Point step = queue[found];
-    if (step.x == cx && step.y == cy) {
-        step = up;                          // standing on the flooded ramp: climb off it
-    } else {
-        for (;;) {
-            int d = from[step.y - cy + WADE_RADIUS][step.x - cx + WADE_RADIUS] - 1;
-            Point prev = {step.x - ddx[d], step.y - ddy[d], cz};
-            if (prev.x == cx && prev.y == cy) break;
-            step = prev;
-        }
+    if (found < 0 && climbFrom >= 0) {
+        queue[tail] = climb;
+        parent[tail] = climbFrom;
+        found = tail++;
     }
+    if (found < 0) return false;
+    // The first step out of the start cell: back along the search
+    int f = found;
+    while (parent[f] != 0) f = parent[f];
+    Point step = queue[f];
     float tx = step.x * CELL_SIZE + CELL_SIZE * 0.5f, ty = step.y * CELL_SIZE + CELL_SIZE * 0.5f;
     float dx = tx - m->x, dy = ty - m->y, dist = sqrtf(dx * dx + dy * dy);
-    float move = m->speed * (60.0f / dayLength) * 0.5f * dt;   // half walking speed
+    float move = m->speed * (60.0f / dayLength) * 0.5f * dt;   // half walking speed (wading or swimming)
     if (dist <= move || dist < 0.01f) { m->x = tx; m->y = ty; }
     else { m->x += dx / dist * move; m->y += dy / dist * move; }
     if (step.z > cz && (int)(m->x / CELL_SIZE) == step.x && (int)(m->y / CELL_SIZE) == step.y)
         m->z = (float)step.z;               // off the ramp's top onto the next level
+    m->needsRepath = true;                  // plans again once it stands on dry ground
+    return true;
+}
+
+// A swimmer (trait Swimmer) in water it can't stand in: up to the top of the water in its
+// column (it doesn't sink to the bottom and wade), then swim toward the nearest way out:
+// dry ground on that level, a ramp up, a bank to clamber onto. None in reach: it treads
+// water where it is. Others wade along the bottom or wait (WadeTowardDryCell).
+// true = handled (the mover is a swimmer in open water).
+static bool MoverSwimOut(Mover* m, int cx, int cy, int cz, float dt) {
+    if (!MoverHasTrait(m, TRAIT_SWIMMER)) return false;
+    if (CellBlocksMovement(GRID(cx, cy, cz))) return false;
+    if (WATER(cx, cy, cz).level <= 0 || WATER(cx, cy, cz).isFrozen) return false;
+    int sz = cz;
+    while (sz + 1 < gridDepth && !CellBlocksMovement(GRID(cx, cy, sz + 1)) &&
+           WATER(cx, cy, sz + 1).level > 0 && !WATER(cx, cy, sz + 1).isFrozen) sz++;
+    m->z = (float)sz;
+    WadeTowardDryCell(m, cx, cy, sz, dt, true);
     m->needsRepath = true;                  // plans again once it stands on dry ground
     return true;
 }
@@ -209,6 +243,19 @@ static bool TryFallToGround(Mover* m, int cellX, int cellY) {
             m->z = (float)checkZ;
             m->fallTimer = 1.0f;
             // Clear path so mover gets a new goal at the new z-level
+            m->pathLength = 0;
+            m->pathIndex = -1;
+            return true;
+        }
+        // Deep water with ground under it: fall in (the wading in UpdateMovers takes it out
+        // from there). Without this a mover in the air over a lake - on ice that thawed, or
+        // carried past the shore by a long step at high game speed - could not fall, and
+        // wading looked for a way out at the air level: it hung there for good.
+        // (a swimmer lands on the water, whatever is under it: MoverSwimOut takes it from there)
+        if (WATER(cellX, cellY, checkZ).level > 0 && !WATER(cellX, cellY, checkZ).isFrozen &&
+            (MoverHasTrait(m, TRAIT_SWIMMER) || IsCellWalkableAtEx(checkZ, cellY, cellX, true))) {
+            m->z = (float)checkZ;
+            m->fallTimer = 1.0f;
             m->pathLength = 0;
             m->pathIndex = -1;
             return true;
@@ -614,6 +661,36 @@ static inline bool MoverDoorStepOk(int fromX, int fromY, int toX, int toY, int z
     if (fromX == toX && fromY == toY) return true;
     if (GRID(toX, toY, z) == CELL_DOOR) return false;
     return CanStepThroughDoors(fromX, fromY, toX, toY, z);
+}
+
+// A straight move from (x0, y0) to (x1, y1) on level z, starting in cell (cx, cy): does it
+// cross a cell a mover can't stand on (or a door it can't step through)? Walked in half
+// cells; true = blocked, and (*stopX, *stopY) is the first point inside that cell: a move
+// cut there meets the cell as a short step at speed 1 would (a wall: slide along it; air:
+// step in and fall; deep water: fall in, wade out). At high game speed one tick moves a
+// mover 2-11 cells (and a waypoint that close is reached by a snap): checking only where
+// the move ends let movers jump over thawed ice, gaps and closed doors
+// (docs/bugs/high-speed-stuck.md). The end cell itself is not checked here.
+static bool MoverMoveBlocked(int cx, int cy, int z, float x0, float y0, float x1, float y1,
+                             float* stopX, float* stopY) {
+    float sx = x1 - x0, sy = y1 - y0;
+    float len = sqrtf(sx * sx + sy * sy);
+    if (len <= CELL_SIZE * 0.5f) return false;
+    int samples = (int)ceilf(len / (CELL_SIZE * 0.5f));
+    int px = cx, py = cy;
+    for (int k = 1; k < samples; k++) {
+        float t = (float)k / (float)samples;
+        int qx = (int)((x0 + sx * t) / CELL_SIZE), qy = (int)((y0 + sy * t) / CELL_SIZE);
+        if (qx == px && qy == py) continue;
+        if (!IsCellWalkableAt(z, qy, qx) || !MoverDoorStepOk(px, py, qx, qy, z)) {
+            if (stopX) *stopX = x0 + sx * t;
+            if (stopY) *stopY = y0 + sy * t;
+            return true;
+        }
+        px = qx;
+        py = qy;
+    }
+    return false;
 }
 static void MaybeTakeTrain(int i);
 // Seconds this mover needs to walk one cell on plain ground right now: its speed
@@ -1717,6 +1794,7 @@ void UpdateMovers(void) {
 
         // Check if mover is in a non-walkable cell
         if (!IsCellWalkableAt(currentZ, currentY, currentX)) {
+            if (MoverSwimOut(m, currentX, currentY, currentZ, dt)) continue;   // a swimmer in water
             CellType currentCell = GRID(currentX, currentY, currentZ);
             bool isWorkshopBlock = CELL_FLAGS(currentX, currentY, currentZ) & CELL_FLAG_WORKSHOP_BLOCK;
             
@@ -1744,12 +1822,16 @@ void UpdateMovers(void) {
                     // Actual fall
                     if (!TryFallToGround(m, currentX, currentY)) {
                         // Couldn't fall - maybe stuck inside solid ground
-                        // Try to move up if the cell above is walkable
-                        if (currentZ + 1 < gridDepth && IsCellWalkableAt(currentZ + 1, currentY, currentX)) {
-                            m->z = (float)(currentZ + 1);
+                        // Try to move up if the cell above is walkable. Frozen in (the water
+                        // it waded in froze round it): up through the ice onto its top.
+                        int upZ = currentZ + 1;
+                        while (upZ < gridDepth && WATER(currentX, currentY, upZ - 1).isFrozen &&
+                               WATER(currentX, currentY, upZ).isFrozen) upZ++;
+                        if (upZ < gridDepth && IsCellWalkableAt(upZ, currentY, currentX)) {
+                            m->z = (float)upZ;
                             m->needsRepath = true;
                         } else {
-                            WadeTowardDryCell(m, currentX, currentY, currentZ, dt);
+                            WadeTowardDryCell(m, currentX, currentY, currentZ, dt, false);
                         }
                     }
                     continue;
@@ -1790,8 +1872,12 @@ void UpdateMovers(void) {
                 // Flooded rather than walled in (deep water on a ramp that is also a ramp's
                 // top comes down this path): wade out instead. Survival seed 6 lost its
                 // settler here, asleep on a river-bank ramp when the water rose.
-                if (!pushed && WATER(currentX, currentY, currentZ).level > 0 &&
-                    WadeTowardDryCell(m, currentX, currentY, currentZ, dt)) {
+                // No way out seen yet: wait in the water rather than be removed as walled in.
+                // Water moves: a pond sloshing round the deep threshold (3 <-> 4 of 7) shows
+                // a dry cell again a tick later.
+                if (!pushed && WATER(currentX, currentY, currentZ).level > 0) {
+                    WadeTowardDryCell(m, currentX, currentY, currentZ, dt, false);
+                    m->needsRepath = true;
                     continue;
                 }
                 if (!pushed) {
@@ -2081,7 +2167,10 @@ void UpdateMovers(void) {
         // Waypoint arrival check
         // Original: snap to waypoint when very close (m->speed * dt, ~1.67px)
         // Knot fix: advance to next waypoint at larger radius without snapping position
-        float arrivalRadius = m->speed * dayLengthSpeedScale * dt;
+        // (the step this tick, when that is longer: on a fast path 250 px/s against 200, a
+        // mover 101 px from a waypoint at 30x stepped 125 px, past it into a cell it can't
+        // stand on, was refused and stood there repathing to the same waypoint for good)
+        float arrivalRadius = fmaxf(m->speed * dayLengthSpeedScale, effectiveSpeed) * dt;
         bool shouldSnap = true;
 
         // The goal itself counts only once the mover is in its cell: from the next cell
@@ -2092,6 +2181,13 @@ void UpdateMovers(void) {
         if (useKnotFix && dist < KNOT_FIX_ARRIVAL_RADIUS && !atGoalWaypoint) {
             arrivalRadius = KNOT_FIX_ARRIVAL_RADIUS;
             shouldSnap = false;
+        }
+        // At high game speed the radius is many cells (speed * dt: ~10 at 100x) and arriving
+        // snaps the mover onto the waypoint: not across a cell it can't stand on. Not arrived
+        // then; the step below stops before that cell.
+        if (dist < arrivalRadius && target.z == currentZ && useWallSliding &&
+            MoverMoveBlocked(currentX, currentY, currentZ, m->x, m->y, tx, ty, NULL, NULL)) {
+            arrivalRadius = 0.0f;
         }
 
         if (dist < arrivalRadius) {
@@ -2111,13 +2207,15 @@ void UpdateMovers(void) {
                 }
 
                 bool isRampTransition = false;
-                int rampX, rampY;
                 if (target.z > cellZ) {
-                    if (FindRampPointingTo(target.x, target.y, cellZ, &rampX, &rampY)) {
-                        if ((currentX == rampX && currentY == rampY) ||
-                            (currentX == target.x && currentY == target.y)) {
-                            isRampTransition = true;
-                        }
+                    // On the ramp up to the target, or already in the target's cell below it.
+                    // (Comparing with FindRampPointingTo's one answer missed exits with two
+                    // ramps pointing at them: the mover was snapped into the solid cell under
+                    // the exit without climbing.)
+                    if (RampAtPointsTo(currentX, currentY, cellZ, target.x, target.y) ||
+                        (currentX == target.x && currentY == target.y &&
+                         HasRampPointingTo(target.x, target.y, cellZ))) {
+                        isRampTransition = true;
                     }
                 } else {
                     if (CellIsDirectionalRamp(GRID(target.x, target.y, target.z))) {
@@ -2315,7 +2413,13 @@ void UpdateMovers(void) {
             
             // For z-level transitions, check if target cell is a ladder or ramp
             bool targetIsZTransition = (target.z != mz);
-            
+
+            // A long step (high game speed) ends in the first cell on its way a mover can't
+            // stand on: the end-cell handling below then meets it as at speed 1 (slide along
+            // a wall, fall into a gap). Level changes keep their own rules.
+            if (useWallSliding && !targetIsZTransition)
+                MoverMoveBlocked(currentX, currentY, mz, m->x, m->y, newX, newY, &newX, &newY);
+
             if (useWallSliding) {
                 int newCellX = (int)(newX / CELL_SIZE);
                 int newCellY = (int)(newY / CELL_SIZE);
@@ -2344,19 +2448,21 @@ void UpdateMovers(void) {
                                 canMove = true;
                             }
                         }
-                        // Check 2: newCell is exit with ramp pointing to it
-                        if (!canMove && HasRampPointingTo(newCellX, newCellY, mz)) {
+                        // Check 2: newCell is exit with ramp pointing to it (that one can stand
+                        // on top of: a wide ramp's neighbour can end under solid ground)
+                        if (!canMove && HasRampPointingTo(newCellX, newCellY, mz) &&
+                            IsCellWalkableAt(mz + 1, newCellY, newCellX)) {
                             canMove = true;
                         }
-                        // Check 3: target has a ramp and we're on/near it
-                        if (!canMove) {
-                            int rampX, rampY;
-                            if (FindRampPointingTo(target.x, target.y, mz, &rampX, &rampY)) {
-                                if ((currentX == rampX && currentY == rampY) || 
-                                    (newCellX == rampX && newCellY == rampY)) {
-                                    canMove = true;
-                                }
-                            }
+                        // Check 3: stepping onto the target's ramp, or on it toward the target.
+                        // (It allowed any step while on that ramp: a sideways push off a wide
+                        // ramp put movers in the wall beside the exit, and they were removed.)
+                        if (!canMove &&
+                            (RampAtPointsTo(newCellX, newCellY, mz, target.x, target.y) ||
+                             (RampAtPointsTo(currentX, currentY, mz, target.x, target.y) &&
+                              ((newCellX == currentX && newCellY == currentY) ||
+                               (newCellX == target.x && newCellY == target.y))))) {
+                            canMove = true;
                         }
                     }
                     // Going DOWN onto a ramp

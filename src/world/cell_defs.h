@@ -389,6 +389,18 @@ static inline bool HasRampPointingTo(int x, int y, int z) {
     return FindRampPointingTo(x, y, z, (int*)0, (int*)0);
 }
 
+// Is the cell (rx, ry, z) a ramp whose high side is (x, y)? Ask this rather than comparing
+// FindRampPointingTo's answer with a cell: an exit can have up to four ramps pointing to it,
+// and FindRampPointingTo returns only the first one it finds
+static inline bool RampAtPointsTo(int rx, int ry, int z, int x, int y) {
+    if (rx < 0 || rx >= gridWidth || ry < 0 || ry >= gridHeight) return false;
+    CellType c = GRID(rx, ry, z);
+    if (!CellIsDirectionalRamp(c)) return false;
+    int dx, dy;
+    GetRampHighSideOffset(c, &dx, &dy);
+    return rx + dx == x && ry + dy == y;
+}
+
 // Check if position (x,y) at z can transition UP to z+1 via a ramp
 // Either by being on a ramp cell, or being at a ramp's exit cell
 static inline bool CanRampTransitionUp(int x, int y, int z) {
