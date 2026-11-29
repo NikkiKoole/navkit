@@ -92,6 +92,25 @@ describe(widetrack_cells) {
         }
     }
 
+    it("a radius 1 corner fills one 2x2 block (one 16x16 tile), and four make a 4x4 ring") {
+        Fresh();
+        wideCurveRadius = 1;
+        char err[96];
+        int li = WideTrackLay(10, 10, 1, 0, "R", err, sizeof(err));   // east, then turn south about (10,11)
+        expect(li >= 0);
+        expect(wtLines[li].footCount == 4);
+        expect(LineHas(li, 10, 9) && LineHas(li, 11, 9) && LineHas(li, 10, 10) && LineHas(li, 11, 10));
+        // the smallest loop: centre line a 2x2 square with rounded corners, the track the 4x4 around it
+        int ring = WideTrackLoop(10, 20, 1, 2, 2, err, sizeof(err));
+        expect(ring >= 0 && wtLines[ring].closed);
+        expect(wtLines[ring].footCount == 16);
+        int ringCells = 0;
+        for (int y = 19; y <= 22; y++)
+            for (int x = 9; x <= 12; x++) { if (LineHas(ring, x, y)) ringCells++; }
+        expect(ringCells == 16);
+        expect(Near(wtLines[ring].length, 2.0f * PI, 0.05f));
+    }
+
     it("a bad spec or track off the map is refused") {
         Fresh();
         char err[96] = "";

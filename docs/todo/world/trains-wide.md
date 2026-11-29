@@ -90,3 +90,22 @@ Defaults: radius 4, car 3 x 2 cells, bogies 2 apart, loop 30 x 16.
 3. **Switches** (mechanism targets), several carts per line with block reservation, level crossings.
 4. **Building**: track pieces as blueprints with materials and a build job, play HUD tool.
 5. **Slopes, diagonals**, carts stopping for / hitting people, animal-drawn or pushed carts.
+
+## Radius 1: tight corners as 16x16 tiles (2026-11-29)
+
+The user's sketches (`worksheet8x8.ase`, not sliced yet) use the tightest corner: the centre line
+turns about a cell corner at radius 1, so one corner fills exactly one 2x2 block = one 16x16 tile,
+and four corners make the smallest ring (4x4 cells). `wideCurveRadius` now goes down to 1; at 1 a
+corner's footprint is the whole 2x2 block (the arc only clips its outer cell, the tile covers it).
+Sketches also have 45-degree diagonals and straight-to-diagonal pieces: not in the track model yet.
+
+`widetrack-loop` at radius 1, 3000 ticks (envelope = cells a car touches outside the track):
+
+| car | bogies | gap | centre-covered overhang | coupled cars overlapping |
+|---|---|---|---|---|
+| 3x2 (radius 4, before) | 2 | 1 | 8 cells | 0 ticks |
+| 3x2 | 2 | 1 / 2 | 0 | 70 / 0 |
+| 2x2 | 1 | 1 / 1.5 / 1.75 | 0 | 70 / 4 / 0 |
+
+So radius 1 never covers a cell centre outside the track (radius 4 did), but coupled cars need a
+gap of about 1.75 (2x2) or 2 (3x2) on these corners, or their inner corners touch.

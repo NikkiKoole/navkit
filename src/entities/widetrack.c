@@ -110,7 +110,9 @@ int WideTrackPieceCells(const WtPiece* p, int16_t* outX, int16_t* outY, int max)
     for (int j = 0; j <= R; j++)
         for (int i = 0; i <= R; i++) {
             float d = hypotf(i + 0.5f, j + 0.5f);
-            if (fabsf(d - (float)R) >= 1.0f) continue;
+            // radius 1: the corner is the whole 2x2 block (one 16x16 tile); its outer cell is
+            // only clipped by the arc but the tile covers it
+            if (R > 1 && fabsf(d - (float)R) >= 1.0f) continue;
             if (n >= max) return n;
             outX[n] = (int16_t)(cx + (sgx > 0 ? i : -1 - i));
             outY[n] = (int16_t)(cy + (sgy > 0 ? j : -1 - j));
@@ -194,7 +196,7 @@ int WideTrackLay(int x, int y, int z, int dir, const char* spec, char* err, int 
     L->pointCount = 0;
     L->z = z;
     int px = x, py = y, pd = dir;
-    int R = wideCurveRadius < 2 ? 2 : wideCurveRadius;
+    int R = wideCurveRadius < 1 ? 1 : wideCurveRadius;
     AddPoint(L, (float)px, (float)py);
     for (const char* c = spec; *c; c++) {
         int count = 0;
@@ -233,7 +235,7 @@ int WideTrackLay(int x, int y, int z, int dir, const char* spec, char* err, int 
 }
 
 int WideTrackLoop(int x, int y, int z, int w, int h, char* err, int errLen) {
-    int R = wideCurveRadius < 2 ? 2 : wideCurveRadius;
+    int R = wideCurveRadius < 1 ? 1 : wideCurveRadius;
     if (w < 2 * R || h < 2 * R) { SetErr(err, errLen, "loop smaller than two curves"); return -1; }
     char spec[64];
     snprintf(spec, sizeof(spec), "%dR%dR%dR%dR", w - 2 * R, h - 2 * R, w - 2 * R, h - 2 * R);

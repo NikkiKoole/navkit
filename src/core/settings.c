@@ -889,8 +889,8 @@ static const Setting settings[] = {
     // --- 2-wide track (spike, widetrack.h; not saved) ---
     SET_FLOAT("wideCartSpeed", "Cart Speed", "Entities/Wide track", wideCartSpeed, 0.1f, 0.0f, 50.0f,
       "2-wide carts: cells per second along the track.", NULL),
-    SET_INT("wideCurveRadius", "Curve Radius", "Entities/Wide track", wideCurveRadius, 1.0f, 2, 16,
-      "Radius (cells, centre line) of the 90-degree curves laid from now on.", NULL),
+    SET_INT("wideCurveRadius", "Curve Radius", "Entities/Wide track", wideCurveRadius, 1.0f, 1, 16,
+      "Radius (cells, centre line) of the 90-degree curves laid from now on. 1 = a tight corner that fills one 2x2 block (one 16x16 tile).", NULL),
     SET_FLOAT("wideCarLength", "Car Length", "Entities/Wide track", wideCarLength, 0.1f, 1.0f, 8.0f,
       "2-wide car body length in cells.", NULL),
     SET_FLOAT("wideCarWidth", "Car Width", "Entities/Wide track", wideCarWidth, 0.1f, 1.0f, 3.0f,
