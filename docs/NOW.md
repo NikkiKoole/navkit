@@ -41,7 +41,7 @@ Engine threads that the lenses share (each doc has its own state):
 social behaviour (`todo/social/noticing.md`), action queue (`todo/architecture/action-queue-and-need-index.md`),
 explosions (`todo/world/explosions.md`, paused), throwing (`todo/gameplay/throwing.md`),
 water and tide (`todo/world/water.md`, `todo/world/tide.md` parked), belts and trains
-(`todo/world/conveyors.md`, `todo/world/trains.md`), big worlds (`todo/architecture/chunked-world-plan.md`),
+(`todo/world/conveyors.md`, `todo/world/trains.md`; 2-wide track spike `todo/world/trains-wide.md`), big worlds (`todo/architecture/chunked-world-plan.md`),
 infrastructure: doors, locks, mechanisms, pipes (`todo/world/infrastructure.md`: doors open / closed / locked
 and the door chore built, visiting built, levers / pressure plates / links built (save v125, built and
 linked in play, the user's tiles), pipes laid by movers; next: gates), ownership and access: who may enter, use, take

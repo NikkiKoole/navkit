@@ -4,6 +4,8 @@
 
 Horizontal multi-stop transport system. Conceptually: a horizontal elevator with a fixed track and multiple stations.
 
+2-wide track and carts (a spike next to this 1-wide gauge, which stays as the minecart gauge): `trains-wide.md`.
+
 Part of the unified transport layer — see `pathfinding/transport-layer.md` for the shared abstraction (concrete-first approach: build trains end-to-end, extract pattern later).
 
 ---
