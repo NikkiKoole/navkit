@@ -124,7 +124,15 @@ const TraitDef traitDefs[TRAIT_COUNT] = {
         { [MOODLET_FILTHY] = 1.5f } },
     [TRAIT_SLOB] = { "Slob", "Drops trash on the spot, doesn't mind dirt", {0} },
     [TRAIT_SCAVENGER] = { "Scavenger", "Lives off what others throw away", {0} },
+    [TRAIT_SWIMMER] = { "Swimmer", "Can swim out of deep water", {0} },
 };
+
+// The traits AssignRandomTraits picks from (Scavenger is set by a game, not rolled)
+static const TraitType rolledTraits[] = {
+    TRAIT_HARDY, TRAIT_PICKY_EATER, TRAIT_OUTDOORSY, TRAIT_GLUTTON, TRAIT_STOIC,
+    TRAIT_PATIENT, TRAIT_IMPATIENT, TRAIT_TIDY, TRAIT_SLOB, TRAIT_SWIMMER,
+};
+#define ROLLED_TRAIT_COUNT ((int)(sizeof(rolledTraits) / sizeof(rolledTraits[0])))
 
 // --- Trait adjustment ---
 
@@ -552,16 +560,21 @@ static void UpdateContinuousMoodlets(Mover* m, int moverIdx, float dt) {
 
 // --- Trait assignment ---
 
+bool MoverHasTrait(const Mover* m, TraitType t) {
+    for (int i = 0; i < MAX_TRAITS; i++) if (m->traits[i] == t) return true;
+    return false;
+}
+
 void AssignRandomTraits(Mover* m) {
     m->traits[0] = TRAIT_NONE;
     m->traits[1] = TRAIT_NONE;
 
     // 70% chance of first trait, 30% chance of second
     if ((rand() % 100) < 70) {
-        m->traits[0] = 1 + (rand() % (TRAIT_ROLLED_COUNT - 1));  // skip TRAIT_NONE
+        m->traits[0] = rolledTraits[rand() % ROLLED_TRAIT_COUNT];
     }
     if ((rand() % 100) < 30) {
-        TraitType second = 1 + (rand() % (TRAIT_ROLLED_COUNT - 1));
+        TraitType second = rolledTraits[rand() % ROLLED_TRAIT_COUNT];
         // No duplicates
         if (second != m->traits[0]) {
             m->traits[1] = second;

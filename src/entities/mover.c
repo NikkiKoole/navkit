@@ -140,11 +140,12 @@ static inline int clampi(int v, int lo, int hi) {
 // a flooded ramp leads up even when its top is under water too (a thawed pond: the dry
 // bank was one level up, past a flooded ramp top, and the mover was removed as walled in).
 // A bank one level up (solid, dry ground on top) is a way out too: it clambers onto it.
+// swim (trait Swimmer, MoverSwimOut): water with nothing under it can be crossed too.
 // false = no way out found (stays put as before).
 // 24, not 8: the tide floods wide mud flats around movers out there (tide.c); within 8 cells
 // there is often no dry cell and they stood in deep water until it ebbed.
 #define WADE_RADIUS 24
-static bool WadeTowardDryCell(Mover* m, int cx, int cy, int cz, float dt) {
+static bool WadeTowardDryCell(Mover* m, int cx, int cy, int cz, float dt, bool swim) {
     enum { W = 2 * WADE_RADIUS + 1 };
     static bool seen[2][W][W];              // [level - cz][y][x] around the start
     static Point queue[2 * W * W + 1];      // (+1: the bank to clamber onto)
@@ -184,7 +185,10 @@ static bool WadeTowardDryCell(Mover* m, int cx, int cy, int cz, float dt) {
                 continue;
             }
             bool dry = IsCellWalkableAt(q.z, q.y, q.x);
-            if (!dry && !(IsCellWalkableAtEx(q.z, q.y, q.x, true) && WATER(q.x, q.y, q.z).level > 0)) continue;
+            bool wet = WATER(q.x, q.y, q.z).level > 0;
+            bool wade = wet && IsCellWalkableAtEx(q.z, q.y, q.x, true);
+            bool swimHere = swim && wet && !WATER(q.x, q.y, q.z).isFrozen && !CellBlocksMovement(GRID(q.x, q.y, q.z));
+            if (!dry && !wade && !swimHere) continue;
             seen[lz][ly][lx] = true;
             queue[tail] = q;
             parent[tail++] = at;
@@ -203,11 +207,29 @@ static bool WadeTowardDryCell(Mover* m, int cx, int cy, int cz, float dt) {
     Point step = queue[f];
     float tx = step.x * CELL_SIZE + CELL_SIZE * 0.5f, ty = step.y * CELL_SIZE + CELL_SIZE * 0.5f;
     float dx = tx - m->x, dy = ty - m->y, dist = sqrtf(dx * dx + dy * dy);
-    float move = m->speed * (60.0f / dayLength) * 0.5f * dt;   // half walking speed
+    float move = m->speed * (60.0f / dayLength) * 0.5f * dt;   // half walking speed (wading or swimming)
     if (dist <= move || dist < 0.01f) { m->x = tx; m->y = ty; }
     else { m->x += dx / dist * move; m->y += dy / dist * move; }
     if (step.z > cz && (int)(m->x / CELL_SIZE) == step.x && (int)(m->y / CELL_SIZE) == step.y)
         m->z = (float)step.z;               // off the ramp's top onto the next level
+    m->needsRepath = true;                  // plans again once it stands on dry ground
+    return true;
+}
+
+// A swimmer (trait Swimmer) in water it can't stand in: up to the top of the water in its
+// column (it doesn't sink to the bottom and wade), then swim toward the nearest way out:
+// dry ground on that level, a ramp up, a bank to clamber onto. None in reach: it treads
+// water where it is. Others wade along the bottom or wait (WadeTowardDryCell).
+// true = handled (the mover is a swimmer in open water).
+static bool MoverSwimOut(Mover* m, int cx, int cy, int cz, float dt) {
+    if (!MoverHasTrait(m, TRAIT_SWIMMER)) return false;
+    if (CellBlocksMovement(GRID(cx, cy, cz))) return false;
+    if (WATER(cx, cy, cz).level <= 0 || WATER(cx, cy, cz).isFrozen) return false;
+    int sz = cz;
+    while (sz + 1 < gridDepth && !CellBlocksMovement(GRID(cx, cy, sz + 1)) &&
+           WATER(cx, cy, sz + 1).level > 0 && !WATER(cx, cy, sz + 1).isFrozen) sz++;
+    m->z = (float)sz;
+    WadeTowardDryCell(m, cx, cy, sz, dt, true);
     m->needsRepath = true;                  // plans again once it stands on dry ground
     return true;
 }
@@ -229,7 +251,9 @@ static bool TryFallToGround(Mover* m, int cellX, int cellY) {
         // from there). Without this a mover in the air over a lake - on ice that thawed, or
         // carried past the shore by a long step at high game speed - could not fall, and
         // wading looked for a way out at the air level: it hung there for good.
-        if (WATER(cellX, cellY, checkZ).level > 0 && IsCellWalkableAtEx(checkZ, cellY, cellX, true)) {
+        // (a swimmer lands on the water, whatever is under it: MoverSwimOut takes it from there)
+        if (WATER(cellX, cellY, checkZ).level > 0 && !WATER(cellX, cellY, checkZ).isFrozen &&
+            (MoverHasTrait(m, TRAIT_SWIMMER) || IsCellWalkableAtEx(checkZ, cellY, cellX, true))) {
             m->z = (float)checkZ;
             m->fallTimer = 1.0f;
             m->pathLength = 0;
@@ -1770,6 +1794,7 @@ void UpdateMovers(void) {
 
         // Check if mover is in a non-walkable cell
         if (!IsCellWalkableAt(currentZ, currentY, currentX)) {
+            if (MoverSwimOut(m, currentX, currentY, currentZ, dt)) continue;   // a swimmer in water
             CellType currentCell = GRID(currentX, currentY, currentZ);
             bool isWorkshopBlock = CELL_FLAGS(currentX, currentY, currentZ) & CELL_FLAG_WORKSHOP_BLOCK;
             
@@ -1806,7 +1831,7 @@ void UpdateMovers(void) {
                             m->z = (float)upZ;
                             m->needsRepath = true;
                         } else {
-                            WadeTowardDryCell(m, currentX, currentY, currentZ, dt);
+                            WadeTowardDryCell(m, currentX, currentY, currentZ, dt, false);
                         }
                     }
                     continue;
@@ -1851,7 +1876,7 @@ void UpdateMovers(void) {
                 // Water moves: a pond sloshing round the deep threshold (3 <-> 4 of 7) shows
                 // a dry cell again a tick later.
                 if (!pushed && WATER(currentX, currentY, currentZ).level > 0) {
-                    WadeTowardDryCell(m, currentX, currentY, currentZ, dt);
+                    WadeTowardDryCell(m, currentX, currentY, currentZ, dt, false);
                     m->needsRepath = true;
                     continue;
                 }

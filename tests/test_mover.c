@@ -383,6 +383,86 @@ describe(wading_out_of_water) {
     }
 }
 
+// A pond two levels deep (water on z=1 and z=2, x 1..5 of row y=1), its sides built walls (no
+// bank to clamber onto), shore only at the surface: (0,1,2) and (6,1,2). Walking on the bottom
+// (z=1) there is no way out.
+static void SetupDeepPond(void) {
+    InitTestGrid(7, 3);
+    gridDepth = 4;
+    for (int z = 0; z < 4; z++) for (int y = 0; y < 3; y++) for (int x = 0; x < 7; x++)
+        GRID(x, y, z) = (z == 0 || z == 1 || (z == 2 && y != 1)) ? CELL_WALL : CELL_AIR;
+    for (int x = 1; x <= 5; x++) GRID(x, 1, 1) = CELL_AIR;
+    InitWater();
+    for (int x = 1; x <= 5; x++) { SetWaterLevel(x, 1, 1, 7); SetWaterLevel(x, 1, 2, 7); }
+}
+
+static Mover* PondMover(float x, float z, bool swimmer) {
+    ClearMovers();
+    endlessMoverMode = false;
+    Mover* m = &movers[0];
+    InitMover(m, x * CELL_SIZE + CELL_SIZE * 0.5f, 1 * CELL_SIZE + CELL_SIZE * 0.5f, z, (Point){(int)x, 1, (int)z}, 100.0f);
+    moverCount = 1;
+    m->traits[0] = swimmer ? TRAIT_SWIMMER : TRAIT_NONE;
+    m->traits[1] = TRAIT_NONE;
+    return m;
+}
+
+describe(swimming) {
+    it("a swimmer at the bottom of a deep pond comes up and swims to the shore") {
+        SetupDeepPond();
+        bool wasEnabled = waterEnabled;
+        waterEnabled = false;                    // keep the pond as it is
+        Mover* m = PondMover(3, 1.0f, true);
+        bool out = false;
+        for (int t = 0; t < 60 * 30 && !out; t++) {
+            Tick();
+            out = m->z == 2.0f && IsCellWalkableAt(2, (int)(m->y / CELL_SIZE), (int)(m->x / CELL_SIZE));
+        }
+        expect(out);
+        expect(m->active);
+        waterEnabled = wasEnabled;
+        endlessMoverMode = true;
+        InitWater();
+    }
+
+    it("someone who can't swim stays at the bottom, waiting, not removed") {
+        SetupDeepPond();
+        bool wasEnabled = waterEnabled;
+        waterEnabled = false;
+        Mover* m = PondMover(3, 1.0f, false);
+        for (int t = 0; t < 60 * 10; t++) Tick();
+        expect(m->active);
+        expect((int)m->z == 1);
+        expect(!IsCellWalkableAt(1, (int)(m->y / CELL_SIZE), (int)(m->x / CELL_SIZE)));
+        waterEnabled = wasEnabled;
+        endlessMoverMode = true;
+        InitWater();
+    }
+
+    it("a swimmer falling into the pond lands on the water, not the bottom") {
+        SetupDeepPond();
+        bool wasEnabled = waterEnabled;
+        waterEnabled = false;
+        Mover* m = PondMover(3, 3.0f, true);   // in the air above the pond
+        Tick();
+        expect((int)m->z == 2);
+        waterEnabled = wasEnabled;
+        endlessMoverMode = true;
+        InitWater();
+    }
+
+    it("rolled at random: some movers get the Swimmer trait") {
+        srand(1);
+        int swimmers = 0;
+        ClearMovers();
+        for (int k = 0; k < 1000; k++) {
+            AssignRandomTraits(&movers[0]);
+            if (MoverHasTrait(&movers[0], TRAIT_SWIMMER)) swimmers++;
+        }
+        expect(swimmers > 50 && swimmers < 200);   // ~10%
+    }
+}
+
 describe(line_of_sight_repath) {
     it("should trigger repath when wall blocks path to next waypoint") {
         InitTestGridFromAscii(
@@ -3174,5 +3254,6 @@ int main(int argc, char* argv[]) {
     test(avoidance_levels);
     test(goal_arrival);
     test(wading_out_of_water);
+    test(swimming);
     return summary();
 }

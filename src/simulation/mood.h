@@ -81,9 +81,12 @@ typedef enum {
     // Not rolled at random (TRAIT_ROLLED_COUNT): set by a game or scenario
     TRAIT_SCAVENGER,    // Lives off bins: searches them when hungry (before starving), keeps
                         // leftovers. Buys like anyone else: shops are "can't pay" when broke.
+    // Append only (saved movers store the trait number). Rolled at random: rolledTraits[]
+    TRAIT_SWIMMER,      // Swims: in water too deep to wade it floats up and swims to a way out
+                        // (mover.c WadeTowardDryCell); others sink to the bottom and wade or wait.
     TRAIT_COUNT
 } TraitType;
-#define TRAIT_ROLLED_COUNT TRAIT_SCAVENGER   // AssignRandomTraits picks from traits below this
+#define TRAIT_ROLLED_COUNT TRAIT_SCAVENGER   // (the first run of rolled traits; see rolledTraits[])
 
 #define MAX_MOODLETS 8
 #define MAX_TRAITS   2
@@ -130,6 +133,7 @@ void RecomputeMood(struct Mover* m);
 float GetMoodSpeedMult(struct Mover* m);
 float GetTraitAdjustedValue(struct Mover* m, MoodletType type, float baseValue);
 void AssignRandomTraits(struct Mover* m);
+bool MoverHasTrait(const struct Mover* m, TraitType t);
 const char* MoodLevelName(float mood);
 
 extern bool moodEnabled;

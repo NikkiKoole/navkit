@@ -271,7 +271,8 @@ static void DescribeMoverMood(const Mover* m, DescLines* d) {
         if (m->traits[0] != TRAIT_NONE)
             strncat(traitBuf, traitDefs[m->traits[0]].name, sizeof(traitBuf) - strlen(traitBuf) - 1);
         if (m->traits[1] != TRAIT_NONE) {
-            strncat(traitBuf, ", ", sizeof(traitBuf) - strlen(traitBuf) - 1);
+            // (only the second slot rolled: no ", Tidy")
+            if (m->traits[0] != TRAIT_NONE) strncat(traitBuf, ", ", sizeof(traitBuf) - strlen(traitBuf) - 1);
             strncat(traitBuf, traitDefs[m->traits[1]].name, sizeof(traitBuf) - strlen(traitBuf) - 1);
         }
         DescAdd(d, DESC_INFO, "%s", traitBuf);

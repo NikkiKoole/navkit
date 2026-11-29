@@ -106,6 +106,10 @@ check never saw).
   `needsRepath` and no path, each new goal (every ~90 ticks) giving none, though walkable ground
   is next to it. Probably not speed-bound; look at why the repath fails there (the ramp at
   65,221,7 points at air: an invalid ramp the graph may not connect).
-- **No swimming.** A mover in a basin with only deep water round it and no bank or ramp within
-  reach waits until the water drops or freezes. (Speed 10, seed 4 had two of them; the bank
-  rule got them out. The one left in the table above, seed 10, is still wading.)
+- **Only swimmers swim.** Trait Swimmer (2026-11-29, rolled like the other traits, ~10% of
+  movers): in water too deep to stand in, a swimmer floats up to the top of the water and swims
+  to the nearest way out (dry ground, a ramp, a bank); one falling in lands on the water. The
+  rest wade along the bottom or wait until the water drops or freezes. Getting out only: routes
+  are not planned across water (that would need a per-mover walkability in `nav/`). After it,
+  the 36 runs: nothing stuck, in water or in walls (the new roll also changed every seed's
+  traits, so part of that is a different run). Tests: `test_mover` "swimming".
