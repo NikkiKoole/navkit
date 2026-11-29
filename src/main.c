@@ -12,6 +12,7 @@
 #include "entities/jobs.h"
 #include "entities/workshops.h"
 #include "entities/town.h"
+#include "entities/widetrack.h"
 #include "assets/fonts/comic_embedded.h"
 #include "assets/fonts/times_roman_embedded.h"
 #include "sound/sound_phrase.h"
@@ -1961,6 +1962,7 @@ int main(int argc, char** argv) {
             WorldBatchEnd();
         }
         DrawLightSources();
+        DrawWideTrack();
         DrawTrackLines();
         if (showMovers) {
             PROFILE_BEGIN(DrawMovers);
@@ -1969,6 +1971,7 @@ int main(int argc, char** argv) {
         }
         DrawAnimals();
         DrawTrains();
+        DrawWideCarts();
         DrawElevators();
         DrawJobLines();
         DrawEffects();   // blasts, dust, chunks, sparks (render/effects_draw.c)

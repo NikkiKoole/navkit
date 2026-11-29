@@ -483,6 +483,12 @@ void DrawUI(void) {
         DrawSettingsGroup("Entities/Trains", ix + 10, &y);
         y += 22;
 
+        // --- 2-wide track (spike) ---
+        DrawTextShadow("Wide track:", ix, y, 14, GRAY);
+        y += 18;
+        DrawSettingsGroup("Entities/Wide track", ix + 10, &y);
+        y += 22;
+
         // --- Elevators ---
         DrawTextShadow("Elevators:", ix, y, 14, GRAY);
         y += 18;
