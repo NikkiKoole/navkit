@@ -668,6 +668,12 @@ void DescribeCell(int x, int y, int z, DescLines* out) {
     }
     if (IsLadderCell(ct) && ONE_WAY(x, y, z) == ONEWAY_UP) DescAdd(out, DESC_INFO, "One-way: up only");
     if (IsLadderCell(ct) && ONE_WAY(x, y, z) == ONEWAY_DOWN) DescAdd(out, DESC_INFO, "One-way: down only");
+    // A mover can't stand here (cell_defs.h IsCellWalkableAt): air with nothing under it, or
+    // water too deep ("too deep": only the water is in the way). Said only when it can't.
+    if (!CellBlocksMovement(ct) && !IsCellWalkableAt(z, y, x)) {
+        if (IsCellWalkableAtEx(z, y, x, true)) DescAdd(out, DESC_WARN, "Not walkable: too deep");
+        else DescAdd(out, DESC_MUTED, "Not walkable");
+    }
     {   // Ownership (places.h): whose home or place this is
         int pl = PlaceAt(x, y, z);
         if (pl > 0) {
