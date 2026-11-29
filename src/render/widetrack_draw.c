@@ -5,7 +5,8 @@
 //   WtDrawPiece - one track piece. A straight is a 1x2 tile across the line, a curve of radius R
 //                 a (R+1)x(R+1) block of the cells WideTrackPieceCells gives; dir / turn say
 //                 how to rotate and flip it.
-//   WtDrawCar   - one car body: centre and size in cells, heading in radians (0 = east).
+//   WtDrawCar   - one car body from the car-frame-2x2 tiles: centre and size in cells, heading
+//                 in radians (0 = east).
 // Only the viewed level is drawn.
 #include "../entities/widetrack.h"
 
@@ -13,8 +14,6 @@
 #define WT_SLEEPER   (Color){ 92, 64, 40, 255 }
 #define WT_RAIL      (Color){ 200, 205, 215, 255 }
 #define WT_CAR_FILL  (Color){ 196, 72, 48, 255 }
-#define WT_CAR_EDGE  (Color){ 60, 24, 16, 255 }
-#define WT_CAR_NOSE  (Color){ 250, 220, 90, 255 }
 #define WT_ENV_TOUCH (Color){ 240, 150, 40, 90 }    // a body corner clips the cell
 #define WT_ENV_COVER (Color){ 230, 40, 40, 130 }    // a body covers the cell's centre
 #define WT_RAIL_OFF  0.6f    // cells from the centre line to each rail
@@ -115,24 +114,31 @@ void DrawWideTrack(void) {
     }
 }
 
-static void WtDrawCar(float cx, float cy, float heading, float length, float width, bool lead, int dirSign) {
+// One tile of a car, rotated with it: (u, v) cells forward / to the right of travel from the
+// car's centre, lu x lv cells
+static void WtCarTile(float cx, float cy, float heading, int sprite, float u, float v, float lu, float lv) {
     float cell = CELL_SIZE * zoom;
-    Vector2 c = WtScreen(cx, cy);
-    float deg = heading * RAD2DEG;
-    float edge = fmaxf(1.0f, cell * 0.1f);
-    DrawRectanglePro((Rectangle){ c.x, c.y, length * cell, width * cell },
-                     (Vector2){ length * cell * 0.5f, width * cell * 0.5f }, deg, WT_CAR_EDGE);
-    float il = length * cell - 2 * edge, iw = width * cell - 2 * edge;
-    DrawRectanglePro((Rectangle){ c.x, c.y, il, iw }, (Vector2){ il * 0.5f, iw * 0.5f }, deg, WT_CAR_FILL);
-    if (!lead) return;
-    // the nose: a triangle at the end that runs first
-    float hx = cosf(heading) * dirSign, hy = sinf(heading) * dirSign, nx = -hy, ny = hx;
-    float tip = length * 0.5f - 0.15f, base = length * 0.5f - 0.9f, half = width * 0.3f;
-    Vector2 t = WtScreen(cx + hx * tip, cy + hy * tip);
-    Vector2 b1 = WtScreen(cx + hx * base + nx * half, cy + hy * base + ny * half);
-    Vector2 b2 = WtScreen(cx + hx * base - nx * half, cy + hy * base - ny * half);
-    DrawTriangle(t, b1, b2, WT_CAR_NOSE);   // raylib draws one winding only: try both
-    DrawTriangle(t, b2, b1, WT_CAR_NOSE);
+    float ch = cosf(heading), sh = sinf(heading);
+    Vector2 p = WtScreen(cx + ch * u - sh * v, cy + sh * u + ch * v);
+    DrawTexturePro(atlas, SpriteGetRect(sprite), (Rectangle){ p.x, p.y, lu * cell, lv * cell },
+                   (Vector2){ lu * cell * 0.5f, lv * cell * 0.5f }, heading * RAD2DEG, WT_CAR_FILL);
+}
+
+// A car from the car-frame-2x2 tiles (worksheet8x8.ase), facing the way the cart runs: a front
+// column, one middle column per cell of length past two, a back column; left / right halves
+// across. Tinted the car colour (the frames are white with a dark rim).
+static void WtDrawCar(float cx, float cy, float heading, float length, float width, int dirSign) {
+    if (dirSign < 0) heading += PI;
+    int cols = (int)lroundf(length);
+    if (cols < 2) cols = 2;
+    float lu = length / cols, lv = width * 0.5f;
+    for (int i = 0; i < cols; i++) {
+        float u = length * 0.5f - lu * (i + 0.5f);   // i = 0 is the front column
+        int left  = i == 0 ? SPRITE_car_frame_2x2_front_left  : i == cols - 1 ? SPRITE_car_frame_2x2_back_left  : SPRITE_car_frame_2x2_middle_left;
+        int right = i == 0 ? SPRITE_car_frame_2x2_front_right : i == cols - 1 ? SPRITE_car_frame_2x2_back_right : SPRITE_car_frame_2x2_middle_right;
+        WtCarTile(cx, cy, heading, left,  u, -lv * 0.5f, lu, lv);   // left = -v: the sprite's top row at heading 0
+        WtCarTile(cx, cy, heading, right, u,  lv * 0.5f, lu, lv);
+    }
 }
 
 void DrawWideCarts(void) {
@@ -142,7 +148,7 @@ void DrawWideCarts(void) {
         for (int k = 0; k < c->cars; k++) {
             float cx, cy, h;
             WideCarPose(i, k, &cx, &cy, &h);
-            WtDrawCar(cx, cy, h, wideCarLength, wideCarWidth, k == 0, c->dirSign);
+            WtDrawCar(cx, cy, h, wideCarLength, wideCarWidth, c->dirSign);
         }
     }
 }

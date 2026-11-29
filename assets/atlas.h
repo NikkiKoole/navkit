@@ -41,6 +41,7 @@
     #define SPRITE_car_frame_2x2_back_right SPRITE8X8_car_frame_2x2_back_right
     #define SPRITE_grass_trampled SPRITE8X8_grass_trampled
     #define SPRITE_valve_shut SPRITE8X8_valve_shut
+    #define SPRITE_car_frame_2x2_middle_left SPRITE8X8_car_frame_2x2_middle_left
     #define SPRITE_tree_bark_birch SPRITE8X8_tree_bark_birch
     #define SPRITE_tile_border SPRITE8X8_tile_border
     #define SPRITE_track_ew SPRITE8X8_track_ew
@@ -168,6 +169,7 @@
     #define SPRITE_tree_planks_birch SPRITE8X8_tree_planks_birch
     #define SPRITE_table SPRITE8X8_table
     #define SPRITE_bush SPRITE8X8_bush
+    #define SPRITE_car_frame_2x2_middle_right SPRITE8X8_car_frame_2x2_middle_right
     #define SPRITE_tree_stick SPRITE8X8_tree_stick
     #define SPRITE_tree_sapling_oak SPRITE8X8_tree_sapling_oak
     #define SPRITE_granite SPRITE8X8_granite
@@ -216,6 +218,7 @@
     #define SPRITE_car_frame_2x2_back_right SPRITE16X16_car_frame_2x2_back_right
     #define SPRITE_grass_trampled SPRITE16X16_grass_trampled
     #define SPRITE_valve_shut SPRITE16X16_valve_shut
+    #define SPRITE_car_frame_2x2_middle_left SPRITE16X16_car_frame_2x2_middle_left
     #define SPRITE_tree_bark_birch SPRITE16X16_tree_bark_birch
     #define SPRITE_tile_border SPRITE16X16_tile_border
     #define SPRITE_track_ew SPRITE16X16_track_ew
@@ -343,6 +346,7 @@
     #define SPRITE_tree_planks_birch SPRITE16X16_tree_planks_birch
     #define SPRITE_table SPRITE16X16_table
     #define SPRITE_bush SPRITE16X16_bush
+    #define SPRITE_car_frame_2x2_middle_right SPRITE16X16_car_frame_2x2_middle_right
     #define SPRITE_tree_stick SPRITE16X16_tree_stick
     #define SPRITE_tree_sapling_oak SPRITE16X16_tree_sapling_oak
     #define SPRITE_granite SPRITE16X16_granite
