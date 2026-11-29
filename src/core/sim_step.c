@@ -9,6 +9,7 @@
 #include "../entities/chase.h"
 #include "../entities/social.h"
 #include "../entities/trains.h"
+#include "../entities/widetrack.h"
 #include "../entities/belts.h"
 #include "../entities/town.h"
 #include "../entities/jobs.h"
@@ -61,6 +62,7 @@ void SimStep(float dt) {
 
     PROFILE_BEGIN(Trains);
     TrainsTick(dt);
+    WideTrackTick(dt);
     PROFILE_END(Trains);
 
     PROFILE_BEGIN(Belts);

@@ -132,6 +132,7 @@ bool bladderEnabled = false;
 #include "../src/entities/stockpiles.c"
 #include "../src/entities/animals.c"
 #include "../src/entities/trains.c"
+#include "../src/entities/widetrack.c"
 #include "../src/entities/belts.c"
 #include "../src/entities/throwing.c"
 #include "../src/entities/service.c"

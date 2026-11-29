@@ -35,6 +35,7 @@
 #include "../entities/belts.h"
 #include "../simulation/tide.h"
 #include "../entities/elevators.h"
+#include "../entities/widetrack.h"
 #include "../world/construction.h"
 #include "../core/sim_manager.h"
 #include "../core/input_mode.h"
@@ -868,6 +869,7 @@ bool StartGame(const char* name) {
     ClearBelts();   // games that don't go through ScenarioResetWorld (survival, island, dollhouse)
     ClearTide();
     ClearElevators();
+    ClearWideTrack();
     g->start();
     devUI = g->devUI;
     buildNow = g->buildNow;

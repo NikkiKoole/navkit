@@ -1,0 +1,239 @@
+// 2-wide track spike (src/entities/widetrack.c, docs/todo/world/trains-wide.md): the centre line on
+// cell corners, the cells straights and curves cover, positions along a loop, car bodies on cells,
+// carts running and reversing, and that the track never reaches a save.
+#include "../vendor/c89spec.h"
+#include "../vendor/raylib.h"
+
+static bool test_verbose = false;
+
+#include "../src/game_state.h"
+#include "../src/world/grid.h"
+#include "../src/entities/widetrack.h"
+#include "../src/core/time.h"
+#include "test_helpers.h"
+#include <math.h>
+#include <string.h>
+
+bool SaveWorld(const char* filename);
+bool LoadWorld(const char* filename);
+
+static void Fresh(void) {
+    InitTestGrid(48, 40);   // a new grid clears the wide track too
+    wideCurveRadius = 4;
+    wideCarLength = 3.0f;
+    wideCarWidth = 2.0f;
+    wideCarBogies = 2.0f;
+    wideCarGap = 1.0f;
+    wideCartSpeed = 6.0f;
+}
+
+static bool LineHas(int line, int x, int y) {
+    const WtLine* L = &wtLines[line];
+    for (int i = 0; i < L->footCount; i++) if (L->footX[i] == x && L->footY[i] == y) return true;
+    return false;
+}
+
+static bool Near(float a, float b, float tol) { return fabsf(a - b) <= tol; }
+
+describe(widetrack_cells) {
+    it("a straight on the line between two rows covers exactly those two rows") {
+        Fresh();
+        char err[96];
+        int li = WideTrackLay(5, 10, 1, 0, "3", err, sizeof(err));   // east from corner (5,10)
+        expect(li >= 0);
+        expect(wtLines[li].footCount == 6);
+        for (int x = 5; x <= 7; x++) { expect(LineHas(li, x, 9)); expect(LineHas(li, x, 10)); }
+        expect(!wtLines[li].closed);
+        expect(Near(wtLines[li].length, 3.0f, 1e-4f));
+    }
+
+    it("straights going south and west cover the two cells either side too") {
+        Fresh();
+        char err[96];
+        int s = WideTrackLay(10, 5, 1, 1, "2", err, sizeof(err));    // south: columns 9 and 10
+        expect(s >= 0 && wtLines[s].footCount == 4);
+        expect(LineHas(s, 9, 5) && LineHas(s, 10, 5) && LineHas(s, 9, 6) && LineHas(s, 10, 6));
+        int w = WideTrackLay(30, 20, 1, 2, "2", err, sizeof(err));   // west: x 28, 29, rows 19 and 20
+        expect(w >= 0 && wtLines[w].footCount == 4);
+        expect(LineHas(w, 28, 19) && LineHas(w, 29, 19) && LineHas(w, 28, 20) && LineHas(w, 29, 20));
+    }
+
+    it("a radius 4 curve covers a ring of 12 cells that meets the straights on both sides") {
+        Fresh();
+        char err[96];
+        int li = WideTrackLay(10, 10, 1, 0, "R", err, sizeof(err));   // east, then turn south about (10,14)
+        expect(li >= 0);
+        const WtPiece* p = &wtLines[li].pieces[0];
+        int16_t xs[64], ys[64];
+        expect(WideTrackPieceCells(p, xs, ys, 64) == 12);
+        expect(wtLines[li].footCount == 12);
+        // where it starts: the two rows of an east-west straight on y = 10
+        expect(LineHas(li, 10, 9) && LineHas(li, 10, 10));
+        // where it ends: corner (14,14) heading south, the two columns of a north-south straight
+        expect(LineHas(li, 13, 13) && LineHas(li, 14, 13));
+        // every cell's centre lies within 1 cell of the centre line (radius 4 about (10,14))
+        for (int i = 0; i < 12; i++) {
+            float d = hypotf(xs[i] + 0.5f - 10.0f, ys[i] + 0.5f - 14.0f);
+            expect(fabsf(d - 4.0f) < 1.0f);
+        }
+        // the band at 45 degrees is a 2x2 block of cells
+        expect(LineHas(li, 12, 10) && LineHas(li, 13, 10) && LineHas(li, 12, 11) && LineHas(li, 13, 11));
+    }
+
+    it("curve cells grow with the radius") {
+        static const int expected[][2] = { { 2, 7 }, { 3, 10 }, { 4, 12 }, { 6, 19 }, { 8, 25 } };
+        for (int k = 0; k < 5; k++) {
+            Fresh();
+            wideCurveRadius = expected[k][0];
+            char err[96];
+            int li = WideTrackLay(10, 10, 1, 0, "L", err, sizeof(err));   // a left turn: north about (10,10-R)
+            expect(li >= 0);
+            expect(wtLines[li].footCount == expected[k][1]);
+        }
+    }
+
+    it("a bad spec or track off the map is refused") {
+        Fresh();
+        char err[96] = "";
+        expect(WideTrackLay(5, 5, 1, 0, "3X", err, sizeof(err)) < 0);
+        expect(strlen(err) > 0);
+        expect(WideTrackLay(46, 5, 1, 0, "6", err, sizeof(err)) < 0);   // runs off the east edge
+        expect(WideTrackLay(5, 5, 1, 0, "", err, sizeof(err)) < 0);
+        expect(!WideTrackAny());   // a refused line leaves nothing behind
+    }
+}
+
+describe(widetrack_loop) {
+    it("a loop closes, and its length is the straights plus a circle") {
+        Fresh();
+        char err[96];
+        int li = WideTrackLoop(8, 6, 1, 30, 16, err, sizeof(err));
+        expect(li >= 0);
+        expect(wtLines[li].closed);
+        float want = 2.0f * (30 - 8) + 2.0f * (16 - 8) + 2.0f * 3.14159265f * 4.0f;
+        expect(Near(wtLines[li].length, want, 0.05f));
+        // 60 straights of 2 cells + 4 curves of 12
+        expect(wtLines[li].footCount == 60 * 2 + 4 * 12);
+    }
+
+    it("positions along the loop: start, end of the first straight, the middle of a curve, wrapping") {
+        Fresh();
+        char err[96];
+        int li = WideTrackLoop(8, 6, 1, 30, 16, err, sizeof(err));
+        float x, y, h;
+        WideTrackPointAt(li, 0.0f, &x, &y, &h);
+        expect(Near(x, 12.0f, 1e-3f) && Near(y, 6.0f, 1e-3f) && Near(h, 0.0f, 1e-3f));
+        WideTrackPointAt(li, 22.0f, &x, &y, &h);                  // the first straight is 22 long
+        expect(Near(x, 34.0f, 1e-3f) && Near(y, 6.0f, 1e-3f));
+        float quarter = 2.0f * 3.14159265f * 4.0f / 4.0f;
+        WideTrackPointAt(li, 22.0f + quarter * 0.5f, &x, &y, &h);  // halfway round the first curve, centre (34,10)
+        expect(Near(hypotf(x - 34.0f, y - 10.0f), 4.0f, 0.01f));
+        expect(Near(x - 34.0f, 4.0f * 0.7071f, 0.05f) && Near(y - 10.0f, -4.0f * 0.7071f, 0.05f));
+        expect(Near(h, 3.14159265f / 4.0f, 0.1f));                 // heading south-east
+        WideTrackPointAt(li, 22.0f + quarter, &x, &y, &h);         // out of the curve: corner (38,10) going south
+        expect(Near(x, 38.0f, 0.01f) && Near(y, 10.0f, 0.01f));
+        float x2, y2, h2;
+        WideTrackPointAt(li, 5.0f, &x, &y, &h);
+        WideTrackPointAt(li, wtLines[li].length + 5.0f, &x2, &y2, &h2);
+        expect(Near(x, x2, 1e-3f) && Near(y, y2, 1e-3f));
+        WideTrackPointAt(li, -1.0f, &x2, &y2, &h2);
+        WideTrackPointAt(li, wtLines[li].length - 1.0f, &x, &y, &h);
+        expect(Near(x, x2, 1e-3f) && Near(y, y2, 1e-3f));
+    }
+}
+
+describe(widetrack_cars) {
+    it("a 3x2 body lying on a straight covers its 6 cells, turned 45 degrees it touches more") {
+        Fresh();
+        int16_t xs[64], ys[64];
+        expect(WideCarCells(6.5f, 10.0f, 0.0f, 3.0f, 2.0f, xs, ys, 64) == 6);
+        expect(WideCarCells(10.0f, 6.5f, 3.14159265f * 0.5f, 3.0f, 2.0f, xs, ys, 64) == 6);
+        expect(WideCarCells(10.0f, 10.0f, 3.14159265f * 0.25f, 3.0f, 2.0f, xs, ys, 64) > 6);
+    }
+
+    it("on a straight no car leaves the track; round a curve a corner does") {
+        Fresh();
+        char err[96];
+        int li = WideTrackLoop(8, 6, 1, 30, 16, err, sizeof(err));
+        int c = WideCartSpawn(li, 12.0f, 2);
+        expect(c >= 0);
+        expect(WideCarCellsOffTrack(c, 0) == 0 && WideCarCellsOffTrack(c, 1) == 0);
+        float quarter = 2.0f * 3.14159265f * 4.0f / 4.0f;
+        wtCarts[c].s = 22.0f + quarter * 0.5f + 1.5f;   // the first car centred in the first curve
+        expect(WideCarCellsOffTrack(c, 0) > 0);
+        int touched, covered;
+        int env = WideTrackEnvelope(li, &touched, &covered);
+        expect(env > wtLines[li].footCount);
+        expect(touched > covered);   // most of it is corners clipping cells, not overhang
+    }
+
+    it("coupled cars follow the line one car plus the gap apart, and don't overlap with gap 1 on radius 4") {
+        Fresh();
+        char err[96];
+        int li = WideTrackLoop(8, 6, 1, 30, 16, err, sizeof(err));
+        int c = WideCartSpawn(li, 10.0f, 2);
+        float x0, y0, h0, x1, y1, h1;
+        WideCarPose(c, 0, &x0, &y0, &h0);
+        WideCarPose(c, 1, &x1, &y1, &h1);
+        expect(Near(x0 - x1, 4.0f, 1e-3f) && Near(y0, y1, 1e-3f));   // length 3 + gap 1
+        bool overlap = false;
+        for (float s = 0.0f; s < wtLines[li].length; s += 0.1f) {
+            wtCarts[c].s = s;
+            if (WideCarsOverlap(c)) overlap = true;
+        }
+        expect(!overlap);
+        wideCarGap = 0.3f;   // too tight for a radius 4 curve: inner corners meet
+        overlap = false;
+        for (float s = 0.0f; s < wtLines[li].length; s += 0.1f) {
+            wtCarts[c].s = s;
+            if (WideCarsOverlap(c)) overlap = true;
+        }
+        expect(overlap);
+    }
+
+    it("a cart runs round a loop and back and forth on an open line") {
+        Fresh();
+        gameSpeed = 1.0f;
+        char err[96];
+        int loop = WideTrackLoop(8, 6, 1, 30, 16, err, sizeof(err));
+        int open = WideTrackLay(8, 36, 1, 0, "12", err, sizeof(err));
+        int a = WideCartSpawn(loop, 0.0f, 2);
+        int b = WideCartSpawn(open, 0.0f, 1);
+        expect(Near(wtCarts[b].s, 3.0f, 1e-4f));   // the whole car on the line
+        WideTrackTick(1.0f);
+        expect(Near(wtCarts[a].s, 6.0f, 1e-3f));
+        expect(Near(wtCarts[b].s, 9.0f, 1e-3f) && wtCarts[b].dirSign == 1);
+        WideTrackTick(0.5f);                        // nose to 12: the end
+        expect(wtCarts[b].dirSign == -1);
+        expect(Near(wtCarts[b].s, 9.0f, 1e-3f));    // the other end of the car leads now
+        for (int i = 0; i < 30; i++) WideTrackTick(1.0f);
+        expect(wtCarts[a].travelled > wtLines[loop].length);
+        expect(wtCarts[a].s >= 0.0f && wtCarts[a].s < wtLines[loop].length);
+        expect(wtCarts[b].s >= 0.0f && wtCarts[b].s <= wtLines[open].length);
+    }
+}
+
+describe(widetrack_not_saved) {
+    it("a save holds no wide track, and a load clears it") {
+        Fresh();
+        char err[96];
+        int li = WideTrackLoop(8, 6, 1, 30, 16, err, sizeof(err));
+        WideCartSpawn(li, 0.0f, 2);
+        expect(SaveWorld("/tmp/test_widetrack_save.bin"));
+        expect(WideTrackAny());                     // saving leaves it alone
+        expect(LoadWorld("/tmp/test_widetrack_save.bin"));
+        expect(!WideTrackAny());
+        expect(WideCartCount() == 0);
+        remove("/tmp/test_widetrack_save.bin");
+    }
+}
+
+int main(int argc, char* argv[]) {
+    test_verbose = c89spec_parse_args(argc, argv);
+    if (!test_verbose) SetTraceLogLevel(LOG_NONE);
+    test(widetrack_cells);
+    test(widetrack_loop);
+    test(widetrack_cars);
+    test(widetrack_not_saved);
+    return summary();
+}

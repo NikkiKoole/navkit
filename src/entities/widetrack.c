@@ -1,0 +1,538 @@
+// widetrack.c - 2-wide track and carts, spike (see widetrack.h, docs/todo/world/trains-wide.md)
+#include "widetrack.h"
+#include "mover.h"
+#include "../world/grid.h"
+#include "../world/cell_defs.h"
+#include "../core/time.h"
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+WtLine wtLines[WT_MAX_LINES];
+WtCart wtCarts[WT_MAX_CARTS];
+
+float wideCartSpeed = 6.0f;
+int   wideCurveRadius = 4;
+float wideCarLength = 3.0f;
+float wideCarWidth = 2.0f;
+float wideCarBogies = 2.0f;
+float wideCarGap = 1.0f;
+bool  wideTrackEnvelope = false;
+
+int wideTrackShoves = 0;
+int wideTrackMaxOffTrack = 0;
+
+static const int wtDx[4] = { 1, 0, -1, 0 };
+static const int wtDy[4] = { 0, 1, 0, -1 };
+
+#define WT_CURVE_STEP 0.25f   // cells of arc per polyline segment
+#define WT_PI 3.14159265f
+#define WT_EPS 0.01f          // a body edge lying exactly on a cell edge doesn't cover that cell
+
+// Envelope cache (per line), redone when the line or the car shape changes
+typedef struct {
+    int gen;
+    float length, width, bogies;
+    int16_t x[WT_MAX_ENVELOPE], y[WT_MAX_ENVELOPE];
+    uint8_t off[WT_MAX_ENVELOPE];
+    int count, offCount, offCovered;
+} WtEnvelope;
+static WtEnvelope wtEnv[WT_MAX_LINES];
+static int wtLineGen[WT_MAX_LINES];
+
+void ClearWideTrack(void) {
+    for (int i = 0; i < WT_MAX_LINES; i++) {
+        wtLines[i].active = false;
+        wtLineGen[i]++;
+    }
+    memset(wtCarts, 0, sizeof(wtCarts));
+    wideTrackShoves = 0;
+    wideTrackMaxOffTrack = 0;
+}
+
+bool WideTrackAny(void) {
+    for (int i = 0; i < WT_MAX_LINES; i++) if (wtLines[i].active) return true;
+    return false;
+}
+
+static void SetErr(char* err, int errLen, const char* msg) {
+    if (err && errLen > 0) snprintf(err, (size_t)errLen, "%s", msg);
+}
+
+// ---------------------------------------------------------------------------
+// Pieces
+// ---------------------------------------------------------------------------
+
+static void PieceEnd(const WtPiece* p, int* ex, int* ey, int* edir) {
+    int dx = wtDx[p->dir], dy = wtDy[p->dir];
+    if (p->kind == WT_STRAIGHT) {
+        *ex = p->x + dx; *ey = p->y + dy; *edir = p->dir;
+        return;
+    }
+    // side: right of heading (-dy, dx) on screen (y down), left (dy, -dx)
+    int sx = p->turn > 0 ? -dy : dy, sy = p->turn > 0 ? dx : -dx;
+    *ex = p->x + p->radius * (dx + sx);
+    *ey = p->y + p->radius * (dy + sy);
+    *edir = (p->dir + (p->turn > 0 ? 1 : 3)) % 4;
+}
+
+static void CurveCentre(const WtPiece* p, int* cx, int* cy) {
+    int dx = wtDx[p->dir], dy = wtDy[p->dir];
+    int sx = p->turn > 0 ? -dy : dy, sy = p->turn > 0 ? dx : -dx;
+    *cx = p->x + p->radius * sx;
+    *cy = p->y + p->radius * sy;
+}
+
+// Cells whose centre lies within the 2-wide band (|distance to the centre line| < 1).
+// A straight: the two cells either side. A curve: the ring of cells round its centre vertex.
+int WideTrackPieceCells(const WtPiece* p, int16_t* outX, int16_t* outY, int max) {
+    int n = 0;
+    if (p->kind == WT_STRAIGHT) {
+        int dx = wtDx[p->dir], dy = wtDy[p->dir];
+        // the unit square the piece runs along: top-left corner (mx, my)
+        int mx = dx < 0 ? p->x - 1 : p->x, my = dy < 0 ? p->y - 1 : p->y;
+        if (dy == 0) {   // east-west on the horizontal line y: rows y-1 and y
+            if (n < max) { outX[n] = (int16_t)mx; outY[n] = (int16_t)(p->y - 1); n++; }
+            if (n < max) { outX[n] = (int16_t)mx; outY[n] = (int16_t)p->y; n++; }
+        } else {         // north-south on the vertical line x: columns x-1 and x
+            if (n < max) { outX[n] = (int16_t)(p->x - 1); outY[n] = (int16_t)my; n++; }
+            if (n < max) { outX[n] = (int16_t)p->x; outY[n] = (int16_t)my; n++; }
+        }
+        return n;
+    }
+    int cx, cy, ex, ey, ed;
+    CurveCentre(p, &cx, &cy);
+    PieceEnd(p, &ex, &ey, &ed);
+    int qx = (p->x - cx) + (ex - cx), qy = (p->y - cy) + (ey - cy);   // the quadrant it sweeps
+    int sgx = qx > 0 ? 1 : -1, sgy = qy > 0 ? 1 : -1;
+    int R = p->radius;
+    for (int j = 0; j <= R; j++)
+        for (int i = 0; i <= R; i++) {
+            float d = hypotf(i + 0.5f, j + 0.5f);
+            if (fabsf(d - (float)R) >= 1.0f) continue;
+            if (n >= max) return n;
+            outX[n] = (int16_t)(cx + (sgx > 0 ? i : -1 - i));
+            outY[n] = (int16_t)(cy + (sgy > 0 ? j : -1 - j));
+            n++;
+        }
+    return n;
+}
+
+// ---------------------------------------------------------------------------
+// Laying
+// ---------------------------------------------------------------------------
+
+static bool AddPoint(WtLine* L, float x, float y) {
+    if (L->pointCount >= WT_MAX_POINTS) return false;
+    int i = L->pointCount++;
+    L->ptX[i] = x; L->ptY[i] = y;
+    L->ptS[i] = i == 0 ? 0.0f : L->ptS[i - 1] + hypotf(x - L->ptX[i - 1], y - L->ptY[i - 1]);
+    return true;
+}
+
+static bool CompilePiece(WtLine* L, WtPiece* p) {
+    p->p0 = L->pointCount - 1;
+    int ex, ey, ed;
+    PieceEnd(p, &ex, &ey, &ed);
+    if (p->kind == WT_STRAIGHT) {
+        if (!AddPoint(L, (float)ex, (float)ey)) return false;
+    } else {
+        int cx, cy;
+        CurveCentre(p, &cx, &cy);
+        float a0 = atan2f((float)(p->y - cy), (float)(p->x - cx));
+        float sweep = (p->turn > 0 ? 1.0f : -1.0f) * WT_PI * 0.5f;   // right = clockwise on screen
+        int segs = (int)ceilf((float)p->radius * WT_PI * 0.5f / WT_CURVE_STEP);
+        for (int k = 1; k <= segs; k++) {
+            float a = a0 + sweep * (float)k / (float)segs;
+            float x = k == segs ? (float)ex : cx + p->radius * cosf(a);
+            float y = k == segs ? (float)ey : cy + p->radius * sinf(a);
+            if (!AddPoint(L, x, y)) return false;
+        }
+    }
+    p->p1 = L->pointCount - 1;
+    return true;
+}
+
+static bool BuildFootprint(WtLine* L, char* err, int errLen) {
+    uint8_t* seen = calloc((size_t)gridWidth * (size_t)gridHeight, 1);
+    if (!seen) { SetErr(err, errLen, "out of memory"); return false; }
+    L->footCount = 0;
+    int16_t cx[64], cy[64];
+    for (int i = 0; i < L->pieceCount; i++) {
+        int n = WideTrackPieceCells(&L->pieces[i], cx, cy, 64);
+        for (int k = 0; k < n; k++) {
+            if (cx[k] < 0 || cy[k] < 0 || cx[k] >= gridWidth || cy[k] >= gridHeight) {
+                free(seen);
+                SetErr(err, errLen, "the track runs off the map");
+                return false;
+            }
+            size_t idx = (size_t)cy[k] * (size_t)gridWidth + (size_t)cx[k];
+            if (seen[idx]) continue;
+            if (L->footCount >= WT_MAX_FOOT) { free(seen); SetErr(err, errLen, "track too long"); return false; }
+            seen[idx] = 1;
+            L->footX[L->footCount] = cx[k];
+            L->footY[L->footCount] = cy[k];
+            L->footCount++;
+        }
+    }
+    free(seen);
+    return true;
+}
+
+int WideTrackLay(int x, int y, int z, int dir, const char* spec, char* err, int errLen) {
+    if (z < 0 || z >= gridDepth || x < 0 || y < 0 || x > gridWidth || y > gridHeight) {
+        SetErr(err, errLen, "start is off the map");
+        return -1;
+    }
+    if (dir < 0 || dir > 3) { SetErr(err, errLen, "heading must be 0-3 (e, s, w, n)"); return -1; }
+    int li = -1;
+    for (int i = 0; i < WT_MAX_LINES; i++) if (!wtLines[i].active) { li = i; break; }
+    if (li < 0) { SetErr(err, errLen, "too many lines"); return -1; }
+    WtLine* L = &wtLines[li];
+    L->pieceCount = 0;
+    L->pointCount = 0;
+    L->z = z;
+    int px = x, py = y, pd = dir;
+    int R = wideCurveRadius < 2 ? 2 : wideCurveRadius;
+    AddPoint(L, (float)px, (float)py);
+    for (const char* c = spec; *c; c++) {
+        int count = 0;
+        WtPiece proto = { 0 };
+        if (*c >= '0' && *c <= '9') {
+            while (c[0] >= '0' && c[0] <= '9') { count = count * 10 + (c[0] - '0'); c++; }
+            c--;
+            proto.kind = WT_STRAIGHT;
+        } else if (*c == 'R' || *c == 'r' || *c == 'L' || *c == 'l') {
+            count = 1;
+            proto.kind = WT_CURVE;
+            proto.turn = (*c == 'R' || *c == 'r') ? 1 : -1;
+            proto.radius = (int16_t)R;
+        } else if (*c == ' ' || *c == ',') {
+            continue;
+        } else {
+            SetErr(err, errLen, "spec: numbers (straights), R and L (curves) only");
+            return -1;
+        }
+        for (int k = 0; k < count; k++) {
+            if (L->pieceCount >= WT_MAX_PIECES) { SetErr(err, errLen, "too many pieces"); return -1; }
+            WtPiece* p = &L->pieces[L->pieceCount++];
+            *p = proto;
+            p->x = (int16_t)px; p->y = (int16_t)py; p->dir = (uint8_t)pd;
+            if (!CompilePiece(L, p)) { SetErr(err, errLen, "track too long"); return -1; }
+            PieceEnd(p, &px, &py, &pd);
+        }
+    }
+    if (L->pieceCount == 0) { SetErr(err, errLen, "empty spec"); return -1; }
+    if (!BuildFootprint(L, err, errLen)) return -1;
+    L->length = L->ptS[L->pointCount - 1];
+    L->closed = (px == x && py == y && pd == dir);
+    L->active = true;
+    wtLineGen[li]++;
+    return li;
+}
+
+int WideTrackLoop(int x, int y, int z, int w, int h, char* err, int errLen) {
+    int R = wideCurveRadius < 2 ? 2 : wideCurveRadius;
+    if (w < 2 * R || h < 2 * R) { SetErr(err, errLen, "loop smaller than two curves"); return -1; }
+    char spec[64];
+    snprintf(spec, sizeof(spec), "%dR%dR%dR%dR", w - 2 * R, h - 2 * R, w - 2 * R, h - 2 * R);
+    return WideTrackLay(x + R, y, z, 0, spec, err, errLen);
+}
+
+bool WideTrackRemove(int line) {
+    if (line < 0 || line >= WT_MAX_LINES || !wtLines[line].active) return false;
+    wtLines[line].active = false;
+    wtLineGen[line]++;
+    for (int i = 0; i < WT_MAX_CARTS; i++) if (wtCarts[i].active && wtCarts[i].line == line) wtCarts[i].active = false;
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// Geometry
+// ---------------------------------------------------------------------------
+
+void WideTrackPointAt(int line, float s, float* x, float* y, float* heading) {
+    const WtLine* L = &wtLines[line];
+    if (L->pointCount < 2) { *x = L->ptX[0]; *y = L->ptY[0]; *heading = 0.0f; return; }
+    if (L->closed) {
+        s = fmodf(s, L->length);
+        if (s < 0.0f) s += L->length;
+    } else {
+        if (s < 0.0f) s = 0.0f;
+        if (s > L->length) s = L->length;
+    }
+    int lo = 0, hi = L->pointCount - 2;
+    while (lo < hi) {   // last segment i with ptS[i] <= s
+        int mid = (lo + hi + 1) / 2;
+        if (L->ptS[mid] <= s) lo = mid; else hi = mid - 1;
+    }
+    float segLen = L->ptS[lo + 1] - L->ptS[lo];
+    float t = segLen > 0.0f ? (s - L->ptS[lo]) / segLen : 0.0f;
+    float dx = L->ptX[lo + 1] - L->ptX[lo], dy = L->ptY[lo + 1] - L->ptY[lo];
+    *x = L->ptX[lo] + dx * t;
+    *y = L->ptY[lo] + dy * t;
+    *heading = atan2f(dy, dx);
+}
+
+static bool LineHasCell(const WtLine* L, int x, int y) {
+    for (int i = 0; i < L->footCount; i++)
+        if (L->footX[i] == x && L->footY[i] == y) return true;
+    return false;
+}
+
+int WideTrackLineAt(int x, int y, int z) {
+    for (int i = 0; i < WT_MAX_LINES; i++)
+        if (wtLines[i].active && wtLines[i].z == z && LineHasCell(&wtLines[i], x, y)) return i;
+    return -1;
+}
+
+// Rotated rectangle against unit cell squares: separating axes x, y, heading, normal
+int WideCarCells(float cx, float cy, float heading, float length, float width,
+                 int16_t* outX, int16_t* outY, int max) {
+    float hx = cosf(heading), hy = sinf(heading), nx = -hy, ny = hx;
+    float hl = length * 0.5f - WT_EPS, hw = width * 0.5f - WT_EPS;
+    float ex = hl * fabsf(hx) + hw * fabsf(nx), ey = hl * fabsf(hy) + hw * fabsf(ny);
+    int x0 = (int)floorf(cx - ex), x1 = (int)floorf(cx + ex);
+    int y0 = (int)floorf(cy - ey), y1 = (int)floorf(cy + ey);
+    float sqH = 0.5f * (fabsf(hx) + fabsf(hy)), sqN = 0.5f * (fabsf(nx) + fabsf(ny));
+    int n = 0;
+    for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++) {
+            float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
+            if (fabsf(dx) >= 0.5f + ex || fabsf(dy) >= 0.5f + ey) continue;
+            if (fabsf(dx * hx + dy * hy) >= hl + sqH) continue;
+            if (fabsf(dx * nx + dy * ny) >= hw + sqN) continue;
+            if (n >= max) return n;
+            outX[n] = (int16_t)x; outY[n] = (int16_t)y;
+            n++;
+        }
+    return n;
+}
+
+static bool BodyCoversCentre(float cx, float cy, float heading, float length, float width, int x, int y) {
+    float dx = x + 0.5f - cx, dy = y + 0.5f - cy, hx = cosf(heading), hy = sinf(heading);
+    return fabsf(dx * hx + dy * hy) < length * 0.5f && fabsf(-dx * hy + dy * hx) < width * 0.5f;
+}
+
+static float CarBogies(void) {
+    return wideCarBogies > wideCarLength ? wideCarLength : wideCarBogies;
+}
+
+// A car centred at sc along the line: bogies at sc +- bogies/2, body along the chord
+static void CarPoseAt(int line, float sc, float* cx, float* cy, float* heading) {
+    float b = CarBogies() * 0.5f;
+    float fx, fy, rx, ry, h;
+    WideTrackPointAt(line, sc + b, &fx, &fy, &h);
+    WideTrackPointAt(line, sc - b, &rx, &ry, &h);
+    *cx = (fx + rx) * 0.5f;
+    *cy = (fy + ry) * 0.5f;
+    if (b > 0.0f && (fabsf(fx - rx) > 1e-5f || fabsf(fy - ry) > 1e-5f)) *heading = atan2f(fy - ry, fx - rx);
+    else WideTrackPointAt(line, sc, cx, cy, heading);
+}
+
+int WideCartSpawn(int line, float s, int cars) {
+    if (line < 0 || line >= WT_MAX_LINES || !wtLines[line].active) return -1;
+    if (cars < 1) cars = 1;
+    if (cars > WT_MAX_CARS) cars = WT_MAX_CARS;
+    for (int i = 0; i < WT_MAX_CARTS; i++) {
+        if (wtCarts[i].active) continue;
+        WtCart* c = &wtCarts[i];
+        memset(c, 0, sizeof(*c));
+        c->active = true;
+        c->line = line;
+        c->dirSign = 1;
+        c->cars = cars;
+        float total = cars * wideCarLength + (cars - 1) * wideCarGap;
+        const WtLine* L = &wtLines[line];
+        if (!L->closed) {   // keep the whole train on an open line
+            if (s < total) s = total;
+            if (s > L->length) s = L->length;
+        }
+        c->s = s;
+        return i;
+    }
+    return -1;
+}
+
+int WideCartCount(void) {
+    int n = 0;
+    for (int i = 0; i < WT_MAX_CARTS; i++) if (wtCarts[i].active) n++;
+    return n;
+}
+
+void WideCarPose(int cart, int car, float* cx, float* cy, float* heading) {
+    const WtCart* c = &wtCarts[cart];
+    float sc = c->s - c->dirSign * (wideCarLength * 0.5f + car * (wideCarLength + wideCarGap));
+    CarPoseAt(c->line, sc, cx, cy, heading);
+}
+
+int WideCarCellsOffTrack(int cart, int car) {
+    float cx, cy, h;
+    WideCarPose(cart, car, &cx, &cy, &h);
+    int16_t xs[128], ys[128];
+    int n = WideCarCells(cx, cy, h, wideCarLength, wideCarWidth, xs, ys, 128);
+    const WtLine* L = &wtLines[wtCarts[cart].line];
+    int off = 0;
+    for (int i = 0; i < n; i++) if (!LineHasCell(L, xs[i], ys[i])) off++;
+    return off;
+}
+
+static void RectCorners(float cx, float cy, float h, float hl, float hw, float* xs, float* ys) {
+    float hx = cosf(h), hy = sinf(h), nx = -hy, ny = hx;
+    for (int k = 0; k < 4; k++) {
+        float a = (k == 0 || k == 3) ? hl : -hl, b = (k < 2) ? hw : -hw;
+        xs[k] = cx + a * hx + b * nx;
+        ys[k] = cy + a * hy + b * ny;
+    }
+}
+
+bool WideCarsOverlap(int cart) {
+    const WtCart* c = &wtCarts[cart];
+    float hl = wideCarLength * 0.5f - WT_EPS, hw = wideCarWidth * 0.5f - WT_EPS;
+    for (int k = 0; k + 1 < c->cars; k++) {
+        float ax[4], ay[4], bx[4], by[4], cx, cy, h1, h2;
+        WideCarPose(cart, k, &cx, &cy, &h1);
+        RectCorners(cx, cy, h1, hl, hw, ax, ay);
+        WideCarPose(cart, k + 1, &cx, &cy, &h2);
+        RectCorners(cx, cy, h2, hl, hw, bx, by);
+        bool separated = false;
+        float axes[4] = { h1, h1 + WT_PI * 0.5f, h2, h2 + WT_PI * 0.5f };
+        for (int a = 0; a < 4 && !separated; a++) {
+            float ux = cosf(axes[a]), uy = sinf(axes[a]);
+            float amin = 1e9f, amax = -1e9f, bmin = 1e9f, bmax = -1e9f;
+            for (int i = 0; i < 4; i++) {
+                float pa = ax[i] * ux + ay[i] * uy, pb = bx[i] * ux + by[i] * uy;
+                amin = fminf(amin, pa); amax = fmaxf(amax, pa);
+                bmin = fminf(bmin, pb); bmax = fmaxf(bmax, pb);
+            }
+            if (amax <= bmin || bmax <= amin) separated = true;
+        }
+        if (!separated) return true;
+    }
+    return false;
+}
+
+int WideTrackEnvelope(int line, int* offTouched, int* offCovered) {
+    if (line < 0 || line >= WT_MAX_LINES || !wtLines[line].active) {
+        if (offTouched) *offTouched = 0;
+        if (offCovered) *offCovered = 0;
+        return 0;
+    }
+    WtEnvelope* e = &wtEnv[line];
+    if (e->gen != wtLineGen[line] || e->length != wideCarLength || e->width != wideCarWidth || e->bogies != wideCarBogies) {
+        const WtLine* L = &wtLines[line];
+        size_t cells = (size_t)gridWidth * (size_t)gridHeight;
+        uint8_t* onTrack = calloc(cells, 1);
+        int* slot = malloc(cells * sizeof(int));
+        e->count = e->offCount = e->offCovered = 0;
+        if (onTrack && slot) {
+            for (size_t i = 0; i < cells; i++) slot[i] = -1;
+            for (int i = 0; i < L->footCount; i++) onTrack[(size_t)L->footY[i] * gridWidth + L->footX[i]] = 1;
+            float start = L->closed ? 0.0f : wideCarLength * 0.5f;
+            float end = L->closed ? L->length : L->length - wideCarLength * 0.5f;
+            int16_t xs[128], ys[128];
+            for (float sc = start; sc <= end; sc += 0.05f) {
+                float cx, cy, h;
+                CarPoseAt(line, sc, &cx, &cy, &h);
+                int n = WideCarCells(cx, cy, h, wideCarLength, wideCarWidth, xs, ys, 128);
+                for (int k = 0; k < n; k++) {
+                    if (xs[k] < 0 || ys[k] < 0 || xs[k] >= gridWidth || ys[k] >= gridHeight) continue;
+                    size_t idx = (size_t)ys[k] * gridWidth + xs[k];
+                    int si = slot[idx];
+                    if (si < 0) {
+                        if (e->count >= WT_MAX_ENVELOPE) continue;
+                        si = slot[idx] = e->count++;
+                        e->x[si] = xs[k]; e->y[si] = ys[k];
+                        e->off[si] = onTrack[idx] ? 0 : 1;
+                        if (e->off[si]) e->offCount++;
+                    }
+                    if (e->off[si] == 1 && BodyCoversCentre(cx, cy, h, wideCarLength, wideCarWidth, xs[k], ys[k])) {
+                        e->off[si] = 2;
+                        e->offCovered++;
+                    }
+                }
+            }
+        }
+        free(onTrack);
+        free(slot);
+        e->gen = wtLineGen[line];
+        e->length = wideCarLength; e->width = wideCarWidth; e->bogies = wideCarBogies;
+    }
+    if (offTouched) *offTouched = e->offCount;
+    if (offCovered) *offCovered = e->offCovered;
+    return e->count;
+}
+
+int WideTrackEnvelopeCells(int line, const int16_t** xs, const int16_t** ys, const uint8_t** off) {
+    int n = WideTrackEnvelope(line, NULL, NULL);
+    *xs = wtEnv[line].x;
+    *ys = wtEnv[line].y;
+    *off = wtEnv[line].off;
+    return n;
+}
+
+// ---------------------------------------------------------------------------
+// Tick
+// ---------------------------------------------------------------------------
+
+#define WT_SHOVE_RADIUS 0.25f   // cells: a mover's half width for the shove
+
+// A mover inside a car's body (grown by its radius) steps out sideways, to the nearer side
+// (the other one if that is a wall); the same rule as the 1-wide trains' shove, but square.
+static void ShoveMovers(int z, float cx, float cy, float heading) {
+    float hx = cosf(heading), hy = sinf(heading), nx = -hy, ny = hx;
+    float hl = wideCarLength * 0.5f + WT_SHOVE_RADIUS, hw = wideCarWidth * 0.5f + WT_SHOVE_RADIUS;
+    for (int i = 0; i < moverCount; i++) {
+        Mover* m = &movers[i];
+        if (!m->active || (int)m->z != z) continue;
+        float dx = m->x / CELL_SIZE - cx, dy = m->y / CELL_SIZE - cy;
+        float lx = dx * hx + dy * hy, ly = dx * nx + dy * ny;
+        if (fabsf(lx) >= hl || fabsf(ly) >= hw) continue;
+        float side = ly >= 0.0f ? 1.0f : -1.0f;
+        for (int attempt = 0; attempt < 2; attempt++, side = -side) {
+            float out = side * (hw + 0.02f);
+            float wx = cx + lx * hx + out * nx, wy = cy + lx * hy + out * ny;
+            int gx = (int)floorf(wx), gy = (int)floorf(wy);
+            if (gx < 0 || gy < 0 || gx >= gridWidth || gy >= gridHeight) continue;
+            if (!IsCellWalkableAt(z, gy, gx)) continue;
+            m->x = wx * CELL_SIZE;
+            m->y = wy * CELL_SIZE;
+            wideTrackShoves++;
+            break;
+        }
+    }
+}
+
+void WideTrackTick(float dt) {
+    float gdt = dt * gameSpeed;
+    if (gdt <= 0.0f) return;
+    for (int i = 0; i < WT_MAX_CARTS; i++) {
+        WtCart* c = &wtCarts[i];
+        if (!c->active) continue;
+        const WtLine* L = &wtLines[c->line];
+        if (!L->active) { c->active = false; continue; }
+        float total = c->cars * wideCarLength + (c->cars - 1) * wideCarGap;
+        float ds = wideCartSpeed * gdt;
+        if (L->closed) {
+            c->s = fmodf(c->s + c->dirSign * ds, L->length);
+            if (c->s < 0.0f) c->s += L->length;
+            c->travelled += ds;
+        } else if (L->length > total) {
+            c->s += c->dirSign * ds;
+            c->travelled += ds;
+            if ((c->dirSign > 0 && c->s >= L->length) || (c->dirSign < 0 && c->s <= 0.0f)) {
+                float over = c->dirSign > 0 ? c->s - L->length : -c->s;
+                c->s = (c->dirSign > 0 ? L->length : 0.0f) - c->dirSign * (total + over);   // the tail leads now
+                c->dirSign = -c->dirSign;
+            }
+        }
+        for (int k = 0; k < c->cars; k++) {
+            float cx, cy, h;
+            WideCarPose(i, k, &cx, &cy, &h);
+            int off = WideCarCellsOffTrack(i, k);
+            if (off > wideTrackMaxOffTrack) wideTrackMaxOffTrack = off;
+            ShoveMovers(L->z, cx, cy, h);
+        }
+    }
+}

@@ -6,6 +6,7 @@
 #include "soil_mix.h"
 #include "pumps.h"
 #include "mechanisms.h"
+#include "../entities/widetrack.h"
 #include "../simulation/water.h"
 #include "../simulation/fire.h"
 #include "../core/event_log.h"
@@ -140,6 +141,7 @@ void InitGridWithDimensions(int width, int height, int depth, int chunkW, int ch
     ClearSoilMixes();       // ... and no soil mixes: every soil its plain row (soil_mix.h)
     ClearPumps();           // ... or pumps (pumps.h)
     ClearMechanisms();      // ... no levers, plates or links (mechanisms.h)
+    ClearWideTrack();       // ... and no 2-wide track (widetrack.h, not saved)
     InitMaterials();
     
     for (int z = 0; z < gridDepth; z++) {

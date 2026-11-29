@@ -18,6 +18,7 @@
 #include "../entities/animals.h"
 #include "../entities/items.h"
 #include "../entities/trains.h"
+#include "../entities/widetrack.h"
 #include "../entities/belts.h"
 #include "../entities/furniture.h"   // fridgeSpoilageFactor
 #include "../entities/inventory.h"   // carryLimitKg
@@ -882,6 +883,22 @@ static const Setting settings[] = {
       "Trains carry loads between cargo stockpiles (a stockpile within 2 cells of a platform), to a stop whose cargo stockpile has a higher priority. Haulers that would ride with an item leave it at the boarding stop's cargo stockpile instead."),
     SET_BOOL("useTrainTransfers", "Transfers", "Entities/Trains", useTrainTransfers,
       "Trip choice may plan a change of line: ride one line, walk to another line's platform, ride on. Off = one line per trip (a mover may still change by chance after a ride)."),
+
+    // --- 2-wide track (spike, widetrack.h; not saved) ---
+    SET_FLOAT("wideCartSpeed", "Cart Speed", "Entities/Wide track", wideCartSpeed, 0.1f, 0.0f, 50.0f,
+      "2-wide carts: cells per second along the track.", NULL),
+    SET_INT("wideCurveRadius", "Curve Radius", "Entities/Wide track", wideCurveRadius, 1.0f, 2, 16,
+      "Radius (cells, centre line) of the 90-degree curves laid from now on.", NULL),
+    SET_FLOAT("wideCarLength", "Car Length", "Entities/Wide track", wideCarLength, 0.1f, 1.0f, 8.0f,
+      "2-wide car body length in cells.", NULL),
+    SET_FLOAT("wideCarWidth", "Car Width", "Entities/Wide track", wideCarWidth, 0.1f, 1.0f, 3.0f,
+      "2-wide car body width in cells (2 = exactly the track).", NULL),
+    SET_FLOAT("wideCarBogies", "Bogie Spacing", "Entities/Wide track", wideCarBogies, 0.1f, 0.0f, 8.0f,
+      "Cells between a car's two bogies on the track. The body is the chord between them: on a curve its middle cuts inside, its ends swing outside. 0 = the body follows the track's direction at its centre.", NULL),
+    SET_FLOAT("wideCarGap", "Coupling Gap", "Entities/Wide track", wideCarGap, 0.1f, 0.0f, 3.0f,
+      "Cells of track between two coupled cars. 3-long cars on radius 4-6 curves need about 1 (their inner corners meet on a curve); 0.5 is enough from radius 8.", NULL),
+    SET_BOOL("wideTrackEnvelope", "Show Envelope", "Entities/Wide track", wideTrackEnvelope,
+      "Mark the cells a car sweeps outside the 2-wide track: red = the body covers the cell's centre (real overhang on curves), orange = only a corner clips it."),
 
     // --- Elevators ---
     SET_FLOAT("elevatorSpeed", "Speed (levels/s)", "Entities/Elevators", elevatorSpeed, 0.1f, 0.2f, 10.0f,

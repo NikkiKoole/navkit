@@ -37,6 +37,7 @@ void RebuildPostLoadState(void);
 #include "../entities/tool_quality.h"
 #include "../entities/throwing.h"
 #include "../entities/namegen.h"
+#include "../entities/widetrack.h"
 #include "save_migrations.h"
 #include "save_rle.h"
 
@@ -1894,6 +1895,7 @@ bool LoadWorld(const char* filename) {
     // Levers, plates, links (v125+); older saves: none
     ClearMechanisms();
     if (version >= V125_MECHANISMS) MechanismsLoad(f);
+    ClearWideTrack();   // 2-wide track (spike) is not saved: a load has none
     
     // === END MARKER ===
     fread(&marker, sizeof(marker), 1, f);
