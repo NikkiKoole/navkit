@@ -1,6 +1,7 @@
 // widetrack_draw.c - placeholder drawing for the 2-wide track spike (entities/widetrack.h)
 //
-// No tiles yet: coloured cells, lines and rectangles. The two places real art goes:
+// Track pieces use the wtrack_* tiles where they exist (straights, radius-1 corners); the rest
+// is placeholder: coloured cells, lines and rectangles. The two places art goes:
 //   WtDrawPiece - one track piece. A straight is a 1x2 tile across the line, a curve of radius R
 //                 a (R+1)x(R+1) block of the cells WideTrackPieceCells gives; dir / turn say
 //                 how to rotate and flip it.
@@ -23,11 +24,55 @@ static Vector2 WtScreen(float cx, float cy) {
     return (Vector2){ offset.x + cx * CELL_SIZE * zoom, offset.y + cy * CELL_SIZE * zoom };
 }
 
+// The side of a 2x2 block a heading leaves through, as a bit: N 1, E 2, S 4, W 8
+static int WtSideBit(int heading) {
+    static const int bit[4] = { 2, 4, 8, 1 };   // e, s, w, n
+    return bit[heading & 3];
+}
+
+// The user's 16x16 tiles (wtrack_*): a straight (1 cell long, 2 across) takes the 8px half of
+// wtrack_ns / wtrack_ew that matches its cell's parity, so a run repeats the tile seamlessly;
+// a radius-1 corner is one whole tile, named after the two sides it joins. Curves of a bigger
+// radius have no tile yet: false, and the placeholder draws them.
+static bool WtDrawPieceTile(const WtPiece* p, const int16_t* xs, const int16_t* ys, int n) {
+    if (n <= 0) return false;
+    float cell = CELL_SIZE * zoom;
+    int minX = xs[0], minY = ys[0];
+    for (int i = 1; i < n; i++) {
+        if (xs[i] < minX) minX = xs[i];
+        if (ys[i] < minY) minY = ys[i];
+    }
+    Vector2 a = WtScreen(minX, minY);
+    Rectangle src, dest;
+    if (p->kind == WT_STRAIGHT) {
+        bool ew = (p->dir & 1) == 0;
+        src = SpriteGetRect(ew ? SPRITE_wtrack_ew : SPRITE_wtrack_ns);
+        if (ew) { src.x += (minX & 1) * 8; src.width = 8; dest = (Rectangle){ a.x, a.y, cell, 2 * cell }; }
+        else    { src.y += (minY & 1) * 8; src.height = 8; dest = (Rectangle){ a.x, a.y, 2 * cell, cell }; }
+    } else {
+        if (p->radius != 1) return false;
+        int sides = WtSideBit(p->dir + 2) | WtSideBit(p->dir + p->turn + 4);   // came in, goes out
+        int sprite;
+        switch (sides) {
+            case 1 | 2: sprite = SPRITE_wtrack_ne; break;
+            case 4 | 2: sprite = SPRITE_wtrack_se; break;
+            case 4 | 8: sprite = SPRITE_wtrack_sw; break;
+            case 1 | 8: sprite = SPRITE_wtrack_nw; break;
+            default: return false;
+        }
+        src = SpriteGetRect(sprite);
+        dest = (Rectangle){ a.x, a.y, 2 * cell, 2 * cell };
+    }
+    DrawTexturePro(atlas, src, dest, (Vector2){ 0, 0 }, 0, WHITE);
+    return true;
+}
+
 static void WtDrawPiece(int line, const WtPiece* p) {
     const WtLine* L = &wtLines[line];
     float cell = CELL_SIZE * zoom;
     int16_t xs[64], ys[64];
     int n = WideTrackPieceCells(p, xs, ys, 64);
+    if (WtDrawPieceTile(p, xs, ys, n)) return;
     for (int i = 0; i < n; i++) {
         Vector2 a = WtScreen(xs[i], ys[i]);
         DrawRectangle((int)a.x, (int)a.y, (int)ceilf(cell), (int)ceilf(cell), WT_BALLAST);

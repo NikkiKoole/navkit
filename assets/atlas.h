@@ -22,6 +22,7 @@
     #define SPRITE_finish_engraved SPRITE8X8_finish_engraved
     #define SPRITE_tree_sapling_pine SPRITE8X8_tree_sapling_pine
     #define SPRITE_pipe_es SPRITE8X8_pipe_es
+    #define SPRITE_wtrack_se SPRITE8X8_wtrack_se
     #define SPRITE_head_inverse SPRITE8X8_head_inverse
     #define SPRITE_tree_trunk_willow SPRITE8X8_tree_trunk_willow
     #define SPRITE_sandstone SPRITE8X8_sandstone
@@ -49,6 +50,7 @@
     #define SPRITE_dirt SPRITE8X8_dirt
     #define SPRITE_car_frame_1x1_front SPRITE8X8_car_frame_1x1_front
     #define SPRITE_pipe_ew SPRITE8X8_pipe_ew
+    #define SPRITE_wtrack_sw SPRITE8X8_wtrack_sw
     #define SPRITE_door_open_ew SPRITE8X8_door_open_ew
     #define SPRITE_dark_shade SPRITE8X8_dark_shade
     #define SPRITE_rail_es SPRITE8X8_rail_es
@@ -103,8 +105,10 @@
     #define SPRITE_ramp_n SPRITE8X8_ramp_n
     #define SPRITE_tree_branch_oak SPRITE8X8_tree_branch_oak
     #define SPRITE_peat SPRITE8X8_peat
+    #define SPRITE_wtrack_ns SPRITE8X8_wtrack_ns
     #define SPRITE_block_stone SPRITE8X8_block_stone
     #define SPRITE_head_back SPRITE8X8_head_back
+    #define SPRITE_wtrack_ne SPRITE8X8_wtrack_ne
     #define SPRITE_grass_taller SPRITE8X8_grass_taller
     #define SPRITE_grass SPRITE8X8_grass
     #define SPRITE_slate SPRITE8X8_slate
@@ -138,9 +142,11 @@
     #define SPRITE_wall_wood SPRITE8X8_wall_wood
     #define SPRITE_floor SPRITE8X8_floor
     #define SPRITE_door_ns SPRITE8X8_door_ns
+    #define SPRITE_wtrack_nw SPRITE8X8_wtrack_nw
     #define SPRITE_light_shade SPRITE8X8_light_shade
     #define SPRITE_tree_leaves_pine SPRITE8X8_tree_leaves_pine
     #define SPRITE_floor_wood SPRITE8X8_floor_wood
+    #define SPRITE_wtrack_ew SPRITE8X8_wtrack_ew
     #define SPRITE_ladder_down SPRITE8X8_ladder_down
     #define SPRITE_track_isolated SPRITE8X8_track_isolated
     #define SPRITE_car_seat SPRITE8X8_car_seat
@@ -191,6 +197,7 @@
     #define SPRITE_finish_engraved SPRITE16X16_finish_engraved
     #define SPRITE_tree_sapling_pine SPRITE16X16_tree_sapling_pine
     #define SPRITE_pipe_es SPRITE16X16_pipe_es
+    #define SPRITE_wtrack_se SPRITE16X16_wtrack_se
     #define SPRITE_head_inverse SPRITE16X16_head_inverse
     #define SPRITE_tree_trunk_willow SPRITE16X16_tree_trunk_willow
     #define SPRITE_sandstone SPRITE16X16_sandstone
@@ -218,6 +225,7 @@
     #define SPRITE_dirt SPRITE16X16_dirt
     #define SPRITE_car_frame_1x1_front SPRITE16X16_car_frame_1x1_front
     #define SPRITE_pipe_ew SPRITE16X16_pipe_ew
+    #define SPRITE_wtrack_sw SPRITE16X16_wtrack_sw
     #define SPRITE_door_open_ew SPRITE16X16_door_open_ew
     #define SPRITE_dark_shade SPRITE16X16_dark_shade
     #define SPRITE_rail_es SPRITE16X16_rail_es
@@ -272,8 +280,10 @@
     #define SPRITE_ramp_n SPRITE16X16_ramp_n
     #define SPRITE_tree_branch_oak SPRITE16X16_tree_branch_oak
     #define SPRITE_peat SPRITE16X16_peat
+    #define SPRITE_wtrack_ns SPRITE16X16_wtrack_ns
     #define SPRITE_block_stone SPRITE16X16_block_stone
     #define SPRITE_head_back SPRITE16X16_head_back
+    #define SPRITE_wtrack_ne SPRITE16X16_wtrack_ne
     #define SPRITE_grass_taller SPRITE16X16_grass_taller
     #define SPRITE_grass SPRITE16X16_grass
     #define SPRITE_slate SPRITE16X16_slate
@@ -307,9 +317,11 @@
     #define SPRITE_wall_wood SPRITE16X16_wall_wood
     #define SPRITE_floor SPRITE16X16_floor
     #define SPRITE_door_ns SPRITE16X16_door_ns
+    #define SPRITE_wtrack_nw SPRITE16X16_wtrack_nw
     #define SPRITE_light_shade SPRITE16X16_light_shade
     #define SPRITE_tree_leaves_pine SPRITE16X16_tree_leaves_pine
     #define SPRITE_floor_wood SPRITE16X16_floor_wood
+    #define SPRITE_wtrack_ew SPRITE16X16_wtrack_ew
     #define SPRITE_ladder_down SPRITE16X16_ladder_down
     #define SPRITE_track_isolated SPRITE16X16_track_isolated
     #define SPRITE_car_seat SPRITE16X16_car_seat
