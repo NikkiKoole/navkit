@@ -42,6 +42,7 @@
 #include "../entities/places.h"
 #include "../entities/visit.h"
 #include "../entities/adverts.h"
+#include "../entities/widetrack.h"
 #include "describe.h"
 #include "../world/pipes.h"
 #include "../world/pumps.h"
@@ -160,6 +161,7 @@ void ScenarioResetWorld(const char* terrain) {
     ClearMovers();
     ClearAnimals();
     ClearTrains();
+    ClearWideTrack();
     ClearElevators();
     ClearBelts();
     ClearTide();
@@ -6757,6 +6759,86 @@ static bool FiredampCheck(char* why, int whyLen) {
     return true;
 }
 
+// ---------------------------------------------------------------------------
+// widetrack-loop: 2-wide track spike (entities/widetrack.h, docs/todo/world/trains-wide.md)
+// ---------------------------------------------------------------------------
+
+// A closed loop with a two-car cart, an open line with a left and a right curve and a
+// one-car cart running back and forth, 12 movers wandering across both (the carts shove
+// them aside). Settings wideCurveRadius / wideCar* / wideTrackEnvelope change the shapes.
+static int wtsLoop = -1, wtsOpen = -1, wtsLoopCart = -1, wtsOpenCart = -1;
+static int wtsOverlapTicks;
+
+static void SetupWideTrackLoop(void) {
+    endlessMoverMode = true;
+    moodEnabled = false;
+    hungerEnabled = thirstEnabled = energyEnabled = false;
+    wtsOverlapTicks = 0;
+    char err[96] = "";
+    wtsLoop = WideTrackLoop(8, 6, 1, 30, 16, err, sizeof(err));
+    if (wtsLoop < 0) TraceLog(LOG_WARNING, "widetrack-loop: loop: %s", err);
+    wtsOpen = WideTrackLay(8, 38, 1, 0, "10L2R10", err, sizeof(err));
+    if (wtsOpen < 0) TraceLog(LOG_WARNING, "widetrack-loop: open line: %s", err);
+    wtsLoopCart = WideCartSpawn(wtsLoop, 0.0f, 2);
+    wtsOpenCart = WideCartSpawn(wtsOpen, 0.0f, 1);
+    for (int i = 0; i < 12; i++) SpawnMoverAt(4 + (i % 4) * 12, 3 + (i / 4) * 14, 1);
+    currentViewZ = 1;
+    AddMessage("Wide track: a 2-wide loop and an open line, carts with placeholder shapes (console widetrack)", GREEN);
+}
+
+static void WideTrackTickStats(void) {
+    if (wtsLoopCart >= 0 && wtCarts[wtsLoopCart].active && WideCarsOverlap(wtsLoopCart)) wtsOverlapTicks++;
+}
+
+static void WideTrackPrintStats(void) {
+    printf("\n=== WIDE TRACK ===\n");
+    for (int i = 0; i < WT_MAX_LINES; i++) {
+        const WtLine* L = &wtLines[i];
+        if (!L->active) continue;
+        int touched, covered, env = WideTrackEnvelope(i, &touched, &covered);
+        printf("line %d: %s, %d pieces, %.2f cells long, %d track cells; one car touches %d cells, %d outside the track, "
+               "%d of them with their centre covered\n",
+               i, L->closed ? "closed" : "open", L->pieceCount, L->length, L->footCount, env, touched, covered);
+    }
+    for (int i = 0; i < WT_MAX_CARTS; i++) {
+        const WtCart* c = &wtCarts[i];
+        if (!c->active) continue;
+        printf("cart %d: line %d, %d car%s, %.0f cells travelled (%.1f lengths of its line)\n", i, c->line, c->cars,
+               c->cars == 1 ? "" : "s", c->travelled, c->travelled / wtLines[c->line].length);
+    }
+    printf("car: %.1f x %.1f cells, bogies %.1f apart, gap %.1f, curve radius %d\n",
+           wideCarLength, wideCarWidth, wideCarBogies, wideCarGap, wideCurveRadius);
+    printf("most body cells of one car outside the track: %d; coupled cars overlapping: %d ticks; movers shoved: %d\n",
+           wideTrackMaxOffTrack, wtsOverlapTicks, wideTrackShoves);
+}
+
+static bool WideTrackCheck(char* why, int whyLen) {
+    if (wtsLoop < 0 || !wtLines[wtsLoop].active || !wtLines[wtsLoop].closed) {
+        snprintf(why, (size_t)whyLen, "the loop isn't a closed line");
+        return false;
+    }
+    if (wtsOpen < 0 || !wtLines[wtsOpen].active || wtLines[wtsOpen].closed) {
+        snprintf(why, (size_t)whyLen, "the open line isn't there (or closed)");
+        return false;
+    }
+    if (wideCartSpeed > 0.0f) {
+        if (wtCarts[wtsLoopCart].travelled < wtLines[wtsLoop].length) {
+            snprintf(why, (size_t)whyLen, "the loop cart didn't go round once (%.0f of %.0f cells)",
+                     wtCarts[wtsLoopCart].travelled, wtLines[wtsLoop].length);
+            return false;
+        }
+        if (wtCarts[wtsOpenCart].travelled < wtLines[wtsOpen].length) {
+            snprintf(why, (size_t)whyLen, "the open-line cart didn't reach the far end");
+            return false;
+        }
+    }
+    if (wtsOverlapTicks > 0) {
+        snprintf(why, (size_t)whyLen, "coupled cars overlapped for %d ticks", wtsOverlapTicks);
+        return false;
+    }
+    return true;
+}
+
 static const Scenario scenarios[] = {
     {"ladders",    "Ground + deck joined by one ladder, 16 wandering movers: watch the queue",
                    NULL,        SetupLadders,  LadderTickStats, LadderPrintStats, LadderCheck, 0, 0},
@@ -6852,6 +6934,8 @@ static const Scenario scenarios[] = {
                    NULL,        SetupWorkSplit, WorkSplitTickStats, WorkSplitPrintStats, NULL, 48, 40},
     {"train-double", "Double track (one per direction), platforms on both sides, 3 stops, 32 movers",
                    NULL,        SetupTrainDouble, NULL, TrainDoublePrintStats, NULL, 240, 24},
+    {"widetrack-loop", "2-wide track spike: a loop with a two-car cart, an open line with a one-car cart going back and forth, 12 movers crossing (console widetrack; settings wideCurveRadius, wideCar*, wideTrackEnvelope)",
+                   NULL,        SetupWideTrackLoop, WideTrackTickStats, WideTrackPrintStats, WideTrackCheck, 48, 44},
     {"metro",      "Four coloured lines (circle, east-west, two north-south) with interchanges, 48 movers",
                    NULL,        SetupMetro, MetroTickStats, MetroPrintStats, MetroCheck, 320, 240},
     {"transfer",   "A T of three loop lines: trips between the ends need a change of line, 40 movers (compare useTrainTransfers 0)",

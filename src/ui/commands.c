@@ -43,6 +43,7 @@
 #include <time.h>
 #include <stdio.h>
 #include "../entities/town.h"
+#include "../entities/widetrack.h"
 #include "../world/pipes.h"
 #include "../world/pumps.h"
 #include "../world/mechanisms.h"
@@ -413,6 +414,59 @@ static void RunDoor(const CmdValue* v) {
 }
 
 // ---- mech: levers, pressure plates, links (mechanisms.h), on the viewed level ----
+static const char* const wideTrackChoices[] = { "loop", "lay", "cart", "remove", "clear", "list" };
+static void RunWideTrack(const CmdValue* v) {
+    int z = currentViewZ, c = v[0].choice;
+    const char* rest = v[1].given ? v[1].s : "";
+    char err[96] = "";
+    if (c == 0) {
+        int x, y, w, h;
+        if (sscanf(rest, "%d %d %d %d", &x, &y, &w, &h) != 4) { Say(YELLOW, "widetrack loop x y w h"); return; }
+        int li = WideTrackLoop(x, y, z, w, h, err, sizeof(err));
+        if (li < 0) Say(YELLOW, "%s", err);
+        else Say(WHITE, "Line %d: loop, %.1f cells, %d cells of track", li, wtLines[li].length, wtLines[li].footCount);
+    } else if (c == 1) {
+        int x, y, n = 0;
+        char d[8], spec[200];
+        if (sscanf(rest, "%d %d %7s %n", &x, &y, d, &n) != 3 || !rest[n]) { Say(YELLOW, "widetrack lay x y e|s|w|n spec (e.g. 6R4L2)"); return; }
+        snprintf(spec, sizeof(spec), "%s", rest + n);
+        const char* dirs = "eswn";
+        const char* p = strchr(dirs, d[0] | 32);
+        int dir = (d[0] >= '0' && d[0] <= '3') ? d[0] - '0' : p ? (int)(p - dirs) : -1;
+        int li = WideTrackLay(x, y, z, dir, spec, err, sizeof(err));
+        if (li < 0) Say(YELLOW, "%s", err);
+        else Say(WHITE, "Line %d: %s, %.1f cells, %d cells of track", li, wtLines[li].closed ? "closed" : "open",
+                 wtLines[li].length, wtLines[li].footCount);
+    } else if (c == 2) {
+        int li = -1, cars = 2;
+        if (sscanf(rest, "%d %d", &li, &cars) < 1) { Say(YELLOW, "widetrack cart line [cars]"); return; }
+        int ci = WideCartSpawn(li, 0.0f, cars);
+        if (ci < 0) Say(YELLOW, "No line %d, or too many carts", li);
+        else Say(WHITE, "Cart %d on line %d, %d car%s", ci, li, wtCarts[ci].cars, wtCarts[ci].cars == 1 ? "" : "s");
+    } else if (c == 3) {
+        int li = -1;
+        if (sscanf(rest, "%d", &li) != 1 || !WideTrackRemove(li)) Say(YELLOW, "widetrack remove line");
+    } else if (c == 4) {
+        ClearWideTrack();
+        Say(WHITE, "2-wide track cleared");
+    } else {
+        int n = 0;
+        for (int i = 0; i < WT_MAX_LINES; i++) {
+            const WtLine* L = &wtLines[i];
+            if (!L->active) continue;
+            int touched, covered, env = WideTrackEnvelope(i, &touched, &covered);
+            Say(WHITE, "Line %d (z %d): %s, %d pieces, %.1f cells, %d cells of track; a car touches %d cells, %d outside it (%d of them mostly covered)",
+                i, L->z, L->closed ? "closed" : "open", L->pieceCount, L->length, L->footCount, env, touched, covered);
+            n++;
+        }
+        for (int i = 0; i < WT_MAX_CARTS; i++)
+            if (wtCarts[i].active)
+                Say(WHITE, "  cart %d: line %d, %d cars, at %.1f, %.0f cells travelled", i, wtCarts[i].line,
+                    wtCarts[i].cars, wtCarts[i].s, wtCarts[i].travelled);
+        if (n == 0) Say(YELLOW, "No 2-wide track");
+    }
+}
+
 static const char* const mechChoices[] = { "lever", "plate", "remove", "link", "linkinv", "unlink", "pull", "order", "list" };
 static void RunMech(const CmdValue* v) {
     int z = currentViewZ, c = v[0].choice;
@@ -954,6 +1008,10 @@ static const CommandDef commandTable[] = {
            { .name = "tx", .type = CARG_INT, .optional = true, .lo = 0, .hi = 4095 },
            { .name = "ty", .type = CARG_INT, .optional = true, .lo = 0, .hi = 4095 } },
       RunMech, NULL },
+    { "widetrack", "World/Wide track", "2-wide track (spike, not saved), on the viewed level: widetrack loop x y w h (centre line's top-left corner at grid corner x y, corners curve with wideCurveRadius), widetrack lay x y e|s|w|n spec (spec: numbers = straights, R / L = 90-degree curves, e.g. 6R4L2), widetrack cart line [cars], remove line, clear, list",
+      2, { ARG_CHOICE("what", wideTrackChoices),
+           { .name = "args", .type = CARG_TEXT, .optional = true } },
+      RunWideTrack, NULL },
     { "rain", "Simulation/Water", "Start or stop rain (coverage in %)",
       1, { { .name = "amount", .type = CARG_CHOICE, .optional = true, .choices = rainChoices, .choiceCount = 4, .lo = 1, .hi = 100 } },
       RunRain, NULL },
