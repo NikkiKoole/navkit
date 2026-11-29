@@ -1199,6 +1199,13 @@ void DescribeLot(int lot, DescLines* out) {
             if (CropSeasonModifier(CROP_WHEAT, (int)GetCurrentSeason()) <= 0.0f) DescAdd(out, DESC_COLD, "Winter: nothing grows");
             else if (!CropWorthPlantingNow(CROP_WHEAT)) DescAdd(out, DESC_INFO, "Too late to sow before winter");
             DescAdd(out, DESC_NORMAL, "Seed: %d, barn: %d wheat", TownLotStock(lot, ITEM_WHEAT_SEEDS), TownLotStock(lot, ITEM_WHEAT));
+            for (int i = 0; i < L->wsCount; i++) {
+                const Workshop* w = &workshops[L->ws[i]];
+                if (!w->active || w->type != WORKSHOP_COMPOST_PILE) continue;
+                DescAdd(out, DESC_NORMAL, "Compost pile: %d straw, %d compost%s", TownLotStock(lot, ITEM_STRAW),
+                        TownLotStock(lot, ITEM_COMPOST), w->passiveReady ? " (a heap rotting)" : "");
+                break;
+            }
             DescAdd(out, DESC_INFO, "Irrigated: %s", townIrrigation ? "yes" : "no (rain only)");
             break;
         }

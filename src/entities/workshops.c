@@ -110,6 +110,8 @@ int butcherRecipeCount = sizeof(butcherRecipes) / sizeof(butcherRecipes[0]);
 // Compost pile recipes: convert compostable materials into compost (semi-passive)
 Recipe compostPileRecipes[] = {
     { "Compost", ITEM_NONE, 3, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_COMPOST, 1, ITEM_NONE, 0, 0.5f, 2.0f, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_ANY_COMPOSTABLE, 0, 0 },
+    // A heap turned once and left to rot: a town farm's pile (one turning per three compost)
+    { "Compost Heap", ITEM_NONE, 9, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_COMPOST, 3, ITEM_NONE, 0, 0.5f, 8.0f, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_ANY_COMPOSTABLE, 0, 0 },
 };
 int compostPileRecipeCount = sizeof(compostPileRecipes) / sizeof(compostPileRecipes[0]);
 
@@ -455,9 +457,9 @@ static inline bool ItemIsFuelOrRotten(const Item* item) {
 }
 
 static inline bool ItemIsCompostable(const Item* item) {
-    // Rotten food items, leaves, or grass
+    // Rotten food items, leaves, grass, or straw
     if (item->condition == CONDITION_ROTTEN) return true;
-    if (item->type == ITEM_LEAVES || item->type == ITEM_GRASS) return true;
+    if (item->type == ITEM_LEAVES || item->type == ITEM_GRASS || item->type == ITEM_STRAW) return true;
     return false;
 }
 

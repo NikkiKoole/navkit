@@ -337,7 +337,7 @@ static float driftAccum = 0.0f;
 // matter goes in any water (1), logs, planks and other wood need 2
 static int ItemFloatDepth(const Item* it) {
     switch (it->type) {
-        case ITEM_STICKS: case ITEM_LEAVES: case ITEM_GRASS: case ITEM_DRIED_GRASS: case ITEM_BARK:
+        case ITEM_STICKS: case ITEM_LEAVES: case ITEM_GRASS: case ITEM_DRIED_GRASS: case ITEM_STRAW: case ITEM_BARK:
         case ITEM_REEDS: case ITEM_SAPLING:
             return 1;
         case ITEM_LOG: case ITEM_PLANKS: case ITEM_POLES: case ITEM_STRIPPED_LOG: case ITEM_BASKET:

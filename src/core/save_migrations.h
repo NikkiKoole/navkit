@@ -10,7 +10,7 @@
 #include "../entities/mover.h"
 
 // Current save version (bump when save format changes)
-#define CURRENT_SAVE_VERSION 127
+#define CURRENT_SAVE_VERSION 128
 
 // Minimum supported save version (older saves are rejected)
 #define MIN_SAVE_VERSION 82
@@ -162,6 +162,11 @@ _Static_assert(offsetof(Item, firstChild) == ITEM_V107_SIZE, "Item v107 layout m
 // v127: soil mixes (soil_mix.h): the mix byte per cell (soilMixGrid) right after the pipe layer.
 // Older saves: no mixes (every soil its plain row).
 #define V127_SOIL_MIX 127
+// v128: ITEM_STRAW appended (town farms' harvests leave straw for the compost pile): the stockpile
+// header's allowedTypes grows from V127_ITEM_TYPE_COUNT. v123-v127 headers are read as
+// StockpileV127. Older saves: old stockpiles don't take straw.
+#define V128_STRAW 128
+#define V127_ITEM_TYPE_COUNT 86
 #define V122_MAX_STOCKPILES 64
 #define V122_ITEM_TYPE_COUNT 86
 #define V122_MAT_COUNT 20
@@ -169,6 +174,7 @@ _Static_assert(offsetof(Item, firstChild) == ITEM_V107_SIZE, "Item v107 layout m
 #define V113_ITEM_TYPE_COUNT 83
 _Static_assert(ITEM_SALTPETER == V113_ITEM_TYPE_COUNT, "v114 item types start where v113's ended");
 _Static_assert(ITEM_COIN == V118_ITEM_TYPE_COUNT, "v119 item types start where v118's ended");
+_Static_assert(ITEM_STRAW == V127_ITEM_TYPE_COUNT, "v128 item types start where v127's ended");
 #define MOVER_V108_SIZE 360   // sizeof(Mover) in v106-v108 (ends with wornBack)
 _Static_assert(offsetof(Mover, setAside) == MOVER_V108_SIZE, "Mover v108 layout must be a prefix of Mover");
 static inline void FreadLegacyIntsAsU8(uint8_t* dst, size_t n, FILE* f) {
@@ -549,6 +555,29 @@ typedef struct {
     int freeSlotCount;
     bool rejectsRotten;
 } StockpileV122;
+
+// V127 Stockpile header (v123-v127): the Stockpile struct as it was saved, allowedTypes one
+// shorter (the per-cell arrays follow it in the save, sized width * height, unchanged)
+typedef struct {
+    int x, y, z;
+    int width, height;
+    bool active;
+    bool allowedTypes[V127_ITEM_TYPE_COUNT];
+    bool allowedMaterials[MAT_COUNT];
+    bool* cells;
+    int* slots;
+    int* reservedBy;
+    int* slotCounts;
+    ItemType* slotTypes;
+    uint8_t* slotMaterials;
+    bool* slotIsContainer;
+    int* groundItemIdx;
+    int maxStackSize;
+    int priority;
+    int maxContainers;
+    int freeSlotCount;
+    bool rejectsRotten;
+} StockpileV127;
 
 // Stockpiles in a save (saveload.c): write the current format; read any version into
 // dst[MAX_STOCKPILES] (inactive, no arrays on entry) and the shops (MAX_STOCKPILES each)

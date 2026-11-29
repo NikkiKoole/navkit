@@ -380,18 +380,18 @@ describe(town_grain) {
                     marked++;
                     expect(FARM(x, y, 1).desiredCropType == CROP_WHEAT);
                 }
-        expect(marked == 28);   // every cell but the road-side row (seed store + barn)
+        expect(marked == 25);   // every cell but the road-side row (seed store + barn), the compost pile and its store
         int seeds = 0;
         for (int i = 0; i < itemHighWaterMark; i++)
             if (items[i].active && items[i].type == ITEM_WHEAT_SEEDS) seeds += items[i].stackCount;
-        expect(seeds == 28);
-        expect(L->storeCount == 2 && stockpiles[L->stores[0]].allowedTypes[ITEM_WHEAT_SEEDS]);
+        expect(seeds == 25);
+        expect(L->storeCount == 3 && stockpiles[L->stores[0]].allowedTypes[ITEM_WHEAT_SEEDS]);
         const Stockpile* barn = &stockpiles[L->stores[1]];
         expect(barn->allowedTypes[ITEM_WHEAT] && barn->width * barn->height == 4);   // the row minus seed store, tap, toilet
         expect(CountFurnitureType(FURNITURE_TAP) == 1 && CountFurnitureType(FURNITURE_TOILET) == 1);
         expect(GRID(L->x1 + 3, L->y1 + 2, 1) == CELL_AIR);   // no building on a farm
         expect(TownIsWorkplace(L->kind));
-        expect(L->beds == 2);   // a farmhand per 24 field cells (28 cells)
+        expect(L->beds == 2);   // a farmhand per 24 field cells (25 cells)
     }
     it("weeds grow slower on a town farm, normal elsewhere") {
         SetupTown();
@@ -445,6 +445,122 @@ describe(town_grain) {
         expect(!TownMakesWheat());
         TownNoteHarvest(townLots[lot].x1 + 2, townLots[lot].y1 + 2, 1);
         expect(TownMakesWheat());
+    }
+}
+
+// Units of a type lying on (or stored in) one cell
+static int StockAtCell(ItemType type, int x, int y) {
+    int n = 0;
+    for (int i = 0; i < itemHighWaterMark; i++)
+        if (items[i].active && items[i].type == type && (items[i].state == ITEM_ON_GROUND || items[i].state == ITEM_IN_STOCKPILE)
+            && (int)(items[i].x / CELL_SIZE) == x && (int)(items[i].y / CELL_SIZE) == y) n += items[i].stackCount;
+    return n;
+}
+
+static int FieldFertility(const TownLot* L) {
+    int n = 0;
+    for (int y = L->y1; y <= L->y2; y++)
+        for (int x = L->x1; x <= L->x2; x++)
+            if (FARM(x, y, L->z).tilled) n += FARM(x, y, L->z).fertility;
+    return n;
+}
+
+describe(town_compost) {
+    it("a farm's field ends in a compost corner: a pile that makes compost in heaps, a compost store") {
+        SetupTown();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        int lot = TownAddLot(LOT_FARM, 2, 13, 8, 17, 1, NULL);   // front row y 13: the corner is x 2-3, y 16-17
+        const TownLot* L = &townLots[lot];
+        expect(L->wsCount == 1);
+        const Workshop* w = &workshops[L->ws[0]];
+        expect(w->type == WORKSHOP_COMPOST_PILE && w->workTileX == 2 && w->workTileY == 16 && w->outputTileX == 3);
+        expect(w->billCount == 1 && w->bills[0].mode == BILL_DO_FOREVER);
+        const Recipe* r = &compostPileRecipes[w->bills[0].recipeIdx];
+        expect(strcmp(r->name, "Compost Heap") == 0 && r->inputCount == 9 && r->outputType == ITEM_COMPOST && r->outputCount == 3);
+        expect(L->storeCount == 3);
+        const Stockpile* compost = &stockpiles[L->stores[2]];
+        expect(compost->x == 3 && compost->y == 17 && compost->allowedTypes[ITEM_COMPOST] && !compost->allowedTypes[ITEM_STRAW]);
+        expect(!HasFarmDesignation(2, 16, 1) && !HasFarmDesignation(3, 16, 1) && !HasFarmDesignation(3, 17, 1));
+        expect(HasFarmDesignation(2, 17, 1));   // under the work tile: field
+        int ws = L->ws[0];
+        TownRemoveLot(lot);
+        expect(!workshops[ws].active);
+    }
+    it("the compost corner is at the back of the field on every side of the road") {
+        SetupTown();
+        TownAddRoad(0, 0, 2, 39, 1, NULL);     // a road along the west edge: the farm's front is W
+        int lot = TownAddLot(LOT_FARM, 3, 5, 9, 11, 1, NULL);
+        expect(lot >= 0 && townLots[lot].front == SIDE_W);
+        const Workshop* w = &workshops[townLots[lot].ws[0]];
+        expect(w->x == 8 && w->y == 5);        // the back two columns (x 8-9), the seed store's end (y 5)
+        expect(!HasFarmDesignation(9, 6, 1) && HasFarmDesignation(8, 6, 1) && HasFarmDesignation(7, 5, 1));
+    }
+    it("a wheat harvest on a town farm leaves straw, up to two heaps' worth lying in the farm") {
+        SetupTown();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        int lot = TownAddLot(LOT_FARM, 2, 13, 8, 17, 1, NULL);
+        townStraw = 2;
+        int fx = 5, fy = 15;   // a field cell
+        TownNoteHarvest(fx, fy, 1);
+        expect(StockAtCell(ITEM_STRAW, fx, fy) == 2);
+        for (int i = 0; i < 40; i++) TownNoteHarvest(fx, fy, 1);
+        expect(TownLotStock(lot, ITEM_STRAW) == 2 * 9);   // the rest is left on the stubble
+        TownNoteHarvest(30, 30, 1);                      // not a town farm
+        expect(StockAtCell(ITEM_STRAW, 30, 30) == 0);
+        townStraw = 0;
+        SetupTown();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        TownAddLot(LOT_FARM, 2, 13, 8, 17, 1, NULL);
+        TownNoteHarvest(fx, fy, 1);
+        expect(StockAtCell(ITEM_STRAW, fx, fy) == 0);
+        townStraw = 2;
+    }
+    it("town farm cells take compost while a whole load soaks in; elsewhere below the farming threshold") {
+        SetupTown();
+        expect(TownFertilizeBelow(5, 15, 1) == FERTILITY_LOW);   // no town
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        TownAddLot(LOT_FARM, 2, 13, 8, 17, 1, NULL);
+        expect(TownFertilizeBelow(5, 15, 1) == 255 - FERTILIZE_AMOUNT + 1);
+        expect(TownFertilizeBelow(30, 30, 1) == FERTILITY_LOW);
+    }
+    it("compost restores a worn-out town field: straw goes on the pile, the heap rots, the compost is spread") {
+        SetupTown();
+        moverPathAlgorithm = PATH_ALGO_ASTAR;
+        ClearJobs();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        int lot = TownAddLot(LOT_FARM, 2, 13, 8, 17, 1, NULL);
+        const TownLot* L = &townLots[lot];
+        for (int y = L->y1; y <= L->y2; y++)   // a field worn out by many harvests, nothing sown
+            for (int x = L->x1; x <= L->x2; x++) {
+                if (!HasFarmDesignation(x, y, 1)) continue;
+                CancelDesignation(x, y, 1);
+                FarmCell* fc = GetFarmCell(x, y, 1);
+                fc->tilled = 1;
+                fc->fertility = 20;
+                fc->desiredCropType = CROP_NONE;
+                farmActiveCells++;
+            }
+        int s = SpawnItem(6 * CELL_SIZE + 16, 15 * CELL_SIZE + 16, 1, ITEM_STRAW);   // left by a harvest
+        items[s].stackCount = 9;
+        townComposted = 0;
+        Mover* m = &movers[0];
+        InitMover(m, 20 * CELL_SIZE + 16, 15 * CELL_SIZE + 16, 1.0f, (Point){20, 15, 1}, 200.0f);
+        m->capabilities.canHaul = true;
+        m->capabilities.canPlant = true;
+        moverCount = 1;
+        int before = FieldFertility(L);
+        for (int i = 0; i < 60000 && townComposted < 3; i++) {
+            Tick();
+            RebuildIdleMoverList();
+            BuildItemSpatialGrid();
+            BuildMoverSpatialGrid();
+            AssignJobs();
+            JobsTick();
+        }
+        expect(townComposted == 3);   // a heap of 9 straw = 3 loads
+        expect(FieldFertility(L) == before + 3 * FERTILIZE_AMOUNT);
+        expect(TownLotStock(lot, ITEM_STRAW) == 0 && TownTotalStock(ITEM_COMPOST) == 0);
+        expect(workshops[L->ws[0]].bills[0].completedCount == 1);
     }
 }
 
@@ -561,7 +677,8 @@ describe(town_inspector) {
         DescribeLot(mill, &d);
         expect(DescHas(&d, "Mill #") && DescHas(&d, "Wheat in the granary"));
         DescribeLot(farm, &d);
-        expect(DescHas(&d, "Farm #") && DescHas(&d, "Field: 28 cells") && DescHas(&d, "Seed: 28"));
+        expect(DescHas(&d, "Farm #") && DescHas(&d, "Field: 25 cells") && DescHas(&d, "Seed: 25"));
+        expect(DescHas(&d, "Compost pile: 0 straw, 0 compost"));
         DescribeLot(granary, &d);
         expect(DescHas(&d, "Granary #") && DescHas(&d, "Holds 0 wheat, 0 flour"));
         char line[256];
@@ -579,6 +696,7 @@ int main(int argc, char* argv[]) {
     test(town_bakery);
     test(town_jobs);
     test(town_grain);
+    test(town_compost);
     test(town_waste);
     test(town_inspector);
     return summary();
