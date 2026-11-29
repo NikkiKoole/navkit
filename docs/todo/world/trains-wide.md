@@ -19,10 +19,11 @@
 - **Shove no longer jumps** (`9c570e97`): a cart slides a mover sideways at up to 8 cells/s to its
   body's edge, instead of setting it there in one tick. Biggest one-tick move of a mover: 1.32 ->
   0.36 cells; moves over 0.3 cells: 14 -> 2 (movers 0-11, 3000 ticks).
-- **Waiting on**: the user lays the tiles on the 8px grid and slices them (each 16x16 piece as four
-  8x8 slices, e.g. `wtrack-corner-tl/tr/bl/br`, `wtrack-straight-...`; one direction each, rotated
-  in code unless shading differs). Then: copy the slices to this branch, draw them in
-  `WtDrawPiece`.
+- **Tiles drawn** (`daa90667`): the user's 16x16 `wtrack_ns`, `wtrack_ew` (a 1-cell straight takes
+  the 8px half matching its cell's parity, so runs repeat seamlessly) and `wtrack_ne/se/sw/nw`
+  (a radius-1 corner = one tile, named after the two sides it joins), in `WtDrawPieceTile`.
+  Curves of radius > 1 and the cars keep the placeholder. Next: diagonals (tiles
+  `wtrack_diag_ne/nw`, bends `wtrack_n_ne` etc.: the straight side, then the diagonal), car tiles.
 - **Defaults are still the spike's** (radius 4, car 3x2, gap 1). For the tile look use
   `--set wideCurveRadius 1 --set wideCarLength 2 --set wideCarBogies 1 --set wideCarGap 1.75`.
 
