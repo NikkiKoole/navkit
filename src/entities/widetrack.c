@@ -481,10 +481,13 @@ int WideTrackEnvelopeCells(int line, const int16_t** xs, const int16_t** ys, con
 #define WT_SHOVE_RADIUS 0.25f   // cells: a mover's half width for the shove
 
 // A mover inside a car's body (grown by its radius) steps out sideways, to the nearer side
-// (the other one if that is a wall); the same rule as the 1-wide trains' shove, but square.
-static void ShoveMovers(int z, float cx, float cy, float heading) {
+// (the other one if that is a wall), as a quick slide: at most WT_SHOVE_SPEED cells per second,
+// never further than the body's edge. Placing it at the edge in one tick made movers jump.
+#define WT_SHOVE_SPEED 8.0f
+static void ShoveMovers(int z, float cx, float cy, float heading, float gdt) {
     float hx = cosf(heading), hy = sinf(heading), nx = -hy, ny = hx;
     float hl = wideCarLength * 0.5f + WT_SHOVE_RADIUS, hw = wideCarWidth * 0.5f + WT_SHOVE_RADIUS;
+    float maxStep = WT_SHOVE_SPEED * gdt;
     for (int i = 0; i < moverCount; i++) {
         Mover* m = &movers[i];
         if (!m->active || (int)m->z != z) continue;
@@ -493,13 +496,14 @@ static void ShoveMovers(int z, float cx, float cy, float heading) {
         if (fabsf(lx) >= hl || fabsf(ly) >= hw) continue;
         float side = ly >= 0.0f ? 1.0f : -1.0f;
         for (int attempt = 0; attempt < 2; attempt++, side = -side) {
-            float out = side * (hw + 0.02f);
-            float wx = cx + lx * hx + out * nx, wy = cy + lx * hy + out * ny;
-            int gx = (int)floorf(wx), gy = (int)floorf(wy);
-            if (gx < 0 || gy < 0 || gx >= gridWidth || gy >= gridHeight) continue;
-            if (!IsCellWalkableAt(z, gy, gx)) continue;
-            m->x = wx * CELL_SIZE;
-            m->y = wy * CELL_SIZE;
+            float edge = side * (hw + 0.02f);   // where it is out
+            int ex = (int)floorf(cx + lx * hx + edge * nx), ey = (int)floorf(cy + lx * hy + edge * ny);
+            if (ex < 0 || ey < 0 || ex >= gridWidth || ey >= gridHeight) continue;
+            if (!IsCellWalkableAt(z, ey, ex)) continue;
+            float need = edge - ly;   // signed sideways distance to the edge
+            float step = fabsf(need) < maxStep ? need : side * maxStep;
+            m->x += step * nx * CELL_SIZE;
+            m->y += step * ny * CELL_SIZE;
             wideTrackShoves++;
             break;
         }
@@ -534,7 +538,7 @@ void WideTrackTick(float dt) {
             WideCarPose(i, k, &cx, &cy, &h);
             int off = WideCarCellsOffTrack(i, k);
             if (off > wideTrackMaxOffTrack) wideTrackMaxOffTrack = off;
-            ShoveMovers(L->z, cx, cy, h);
+            ShoveMovers(L->z, cx, cy, h, gdt);
         }
     }
 }

@@ -6895,7 +6895,7 @@ static void WideTrackPrintStats(void) {
     }
     printf("car: %.1f x %.1f cells, bogies %.1f apart, gap %.1f, curve radius %d\n",
            wideCarLength, wideCarWidth, wideCarBogies, wideCarGap, wideCurveRadius);
-    printf("most body cells of one car outside the track: %d; coupled cars overlapping: %d ticks; movers shoved: %d\n",
+    printf("most body cells of one car outside the track: %d; coupled cars overlapping: %d ticks; shove steps: %d\n",
            wideTrackMaxOffTrack, wtsOverlapTicks, wideTrackShoves);
 }
 

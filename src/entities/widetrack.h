@@ -111,7 +111,7 @@ int  WideTrackEnvelopeCells(int line, const int16_t** xs, const int16_t** ys, co
 void WideTrackTick(float dt);
 
 // Headless stats
-extern int wideTrackShoves;      // movers pushed out of a cart's way
+extern int wideTrackShoves;      // ticks a mover was slid out of a cart's way
 extern int wideTrackMaxOffTrack; // most body cells of one car outside the footprint, seen while running
 
 // Drawing (render/widetrack_draw.c): placeholder shapes until there are tiles
