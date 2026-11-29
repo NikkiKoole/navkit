@@ -5201,10 +5201,15 @@ static void AssignJobs_P2f_WaterPot(void) {
 
 static bool FarmCompostWanted(void);
 
+// The farm work cache scans every cell of the map. Farm cells don't change while jobs are handed
+// out (jobs only start, they don't run), so one rebuild per AssignJobs serves every distance-band
+// round (up to JOB_BAND_MAX_ROUNDS): rebuilt each round it took ~80% of a town's CPU time.
+static bool farmCacheFresh = false;
+
 __attribute__((noinline))
 static void AssignJobs_P5_Farming(void) {
     if (farmActiveCells > 0) {
-        RebuildFarmWorkCache();
+        if (!farmCacheFresh) { RebuildFarmWorkCache(); farmCacheFresh = true; }
 
         // Pre-check: any unreserved water items? (one scan, shared across all movers)
         bool anyWaterItems = false;
@@ -5351,6 +5356,7 @@ void AssignJobs(void) {
 
     // Rebuild caches once per frame (same as legacy)
     PROFILE_BEGIN(Jobs_CacheRebuild);
+    farmCacheFresh = false;   // rebuilt by the farming phase's first round
     RebuildStockpileGroundItemCache();
     RebuildStockpileFreeSlotCounts();
     RebuildStockpileSlotCache();  // O(1) FindStockpileForItem lookups
