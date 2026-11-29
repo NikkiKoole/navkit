@@ -807,12 +807,12 @@ clean-atlas:
 
 # Fast build - no optimization, no sanitizers (~0.5s)
 fast: $(RAYLIB_LIB) | $(BINDIR)
-	$(CC) -std=c11 -O0  -fno-omit-frame-pointer  -g -I. -Wall -Wextra -o $(BINDIR)/path_fast $(path_SRC) $(LDFLAGS)
+	$(CC) -std=c11 -O0  -fno-omit-frame-pointer  -g -I. -Ivendor -Wall -Wextra -o $(BINDIR)/path_fast $(path_SRC) $(LDFLAGS)
 	ln -sfn path_fast $(BINDIR)/path
 
 # Debug build - no optimization, debug symbols
 debug: $(RAYLIB_LIB) | $(BINDIR)
-	$(CC) -std=c11 -O0 -g -fno-omit-frame-pointer -I. -Wall -Wextra -o $(BINDIR)/path_debug $(path_SRC) $(LDFLAGS)
+	$(CC) -std=c11 -O0 -g -fno-omit-frame-pointer -I. -Ivendor -Wall -Wextra -o $(BINDIR)/path_debug $(path_SRC) $(LDFLAGS)
 
 # AddressSanitizer build for memory debugging
 asan: CFLAGS := -std=c11 -O1 -g -fsanitize=address -fno-omit-frame-pointer -I. -Ivendor -Wall -Wextra
@@ -822,7 +822,7 @@ asan: $(RAYLIB_LIB) | $(BINDIR)
 
 # Release build - max optimization, no debug symbols
 release: $(RAYLIB_LIB) | $(BINDIR)
-	$(CC) -std=c11 -O3 -DNDEBUG -I. -Wall -Wextra -o $(BINDIR)/path_release $(path_SRC) $(LDFLAGS)
+	$(CC) -std=c11 -O3 -DNDEBUG -I. -Ivendor -Wall -Wextra -o $(BINDIR)/path_release $(path_SRC) $(LDFLAGS)
 
 # ---------------------------------------------------------------------------
 # compile_commands.json for clangd (LSP code intelligence)
