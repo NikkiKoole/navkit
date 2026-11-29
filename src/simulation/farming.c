@@ -13,6 +13,7 @@
 
 // Grid storage
 int farmActiveCells = 0;
+int fieldMoveCost = 15;   // a tilled cell: 0.67x speed, and paths go round fields (cell_defs.h)
 
 // Tick accumulator
 static float farmTickAccumulator = 0;

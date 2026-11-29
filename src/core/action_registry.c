@@ -1474,6 +1474,32 @@ const ActionDef ACTION_REGISTRY[] = {
         .canDrag = true,
         .canErase = true
     },
+    {
+        .action = ACTION_DRAW_LOT_TOILETS,
+        .hints = { "L-drag public toilets along a road (workplaces have none)", "R-drag remove lots" },
+        .name = "TOILETS",
+        .barDisplayText = "Toilets",
+        .barKey = 't',
+        .barUnderlinePos = 0,
+        .requiredMode = MODE_DRAW,
+        .requiredSubMode = SUBMODE_NONE,
+        .parentAction = ACTION_DRAW_TOWN,
+        .canDrag = true,
+        .canErase = true
+    },
+    {
+        .action = ACTION_DRAW_LOT_MARKET,
+        .hints = { "L-drag a supermarket along a road: all bread goes there, people pick it up", "R-drag remove lots" },
+        .name = "SUPERMARKET",
+        .barDisplayText = "Supermarket",
+        .barKey = 's',
+        .barUnderlinePos = 0,
+        .requiredMode = MODE_DRAW,
+        .requiredSubMode = SUBMODE_NONE,
+        .parentAction = ACTION_DRAW_TOWN,
+        .canDrag = true,
+        .canErase = true
+    },
 
 };
 

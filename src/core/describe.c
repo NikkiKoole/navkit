@@ -1153,7 +1153,8 @@ void DescribeLot(int lot, DescLines* out) {
             for (int m = 0; m < moverCount; m++)
                 if (movers[m].active && TownHomeOf(m) == lot) DescribeLotPerson(m, lot, false, out);
             int bread = TownLotStock(lot, ITEM_BREAD);
-            DescAdd(out, bread == 0 ? DESC_WARN : DESC_NORMAL, "Pantry: %d bread", bread);
+            if (TownLotCount(LOT_MARKET) > 0) DescAdd(out, DESC_MUTED, "Bread: from the supermarket (%d left here)", bread);
+            else DescAdd(out, bread == 0 ? DESC_WARN : DESC_NORMAL, "Pantry: %d bread", bread);
             break;
         }
         case LOT_WORK:
@@ -1222,6 +1223,26 @@ void DescribeLot(int lot, DescLines* out) {
             char meter[48];
             DescFillMeter(meter, sizeof(meter), room > 0 ? (float)(wheat + flour) / room : 0.0f, 10);
             DescAdd(out, DESC_NORMAL, "Full: %s (%d of %d)", meter, wheat + flour, room);
+            break;
+        }
+        case LOT_TOILETS: {
+            int n = 0, busy = 0;
+            for (int i = 0; i < L->furnCount; i++) {
+                const Furniture* f = &furniture[L->furn[i]];
+                if (!f->active || f->type != FURNITURE_TOILET) continue;
+                n++;
+                busy += f->occupant >= 0;
+            }
+            DescAdd(out, DESC_NORMAL, "Toilets: %d (%d in use)", n, busy);
+            break;
+        }
+        case LOT_MARKET: {
+            int bread = TownLotStock(lot, ITEM_BREAD), room = TownLotStoreRoom(lot);
+            DescAdd(out, bread == 0 ? DESC_WARN : DESC_NORMAL, "Bread on the shelves: %d", bread);
+            char meter[48];
+            DescFillMeter(meter, sizeof(meter), room > 0 ? (float)bread / room : 0.0f, 10);
+            DescAdd(out, DESC_NORMAL, "Full: %s (%d of %d)", meter, bread, room);
+            DescAdd(out, DESC_MUTED, "Free: people take a loaf when hungry");
             break;
         }
         default: break;

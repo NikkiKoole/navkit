@@ -344,6 +344,8 @@ static const Setting settings[] = {
       "Mover speed multiplier in level 5-7 water.", DescSpeedDeep),
     SET_FLOAT("mudSpeed", "Speed: Mud", "Simulation/Water/Advanced", mudSpeedMultiplier, 0.05f, 0.1f, 1.0f,
       "Mover speed multiplier on mud.", DescSpeedMud),
+    SET_INT("fieldCost", "Walk cost: field", "Simulation/Water/Advanced", fieldMoveCost, 0.1f, 10, 29,
+      "Path cost of a tilled field cell (10 = grass, 8 = road or floor). Higher: slower across fields, and routes go round them.", NULL),
     SET_FLOAT("wetnessSync", "Wetness Sync", "Simulation/Water/Advanced", wetnessSyncInterval, 0.5f, 0.5f, 30.0f,
       "Seconds between soil absorbing water. Lower = ground gets wet faster.", NULL),
 

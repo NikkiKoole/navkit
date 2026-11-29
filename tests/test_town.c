@@ -79,6 +79,17 @@ describe(town_roads) {
         expect(GetWallMaterial(11, 11, 0) == MAT_CONCRETE);   // the crossing: still the other road
         expect(townRoadCount == 1);
     }
+    it("a road is quicker to walk than grass; a tilled field slower") {
+        SetupTown();
+        TownAddRoad(0, 10, 20, 12, 1, NULL);
+        expect(GetCellMoveCost(5, 11, 1) == MIN_CELL_COST);
+        expect(GetCellMoveCost(5, 20, 1) == 10);
+        FARM_MUT(5, 20, 1).tilled = 1;
+        farmActiveCells++;
+        expect(GetCellMoveCost(5, 20, 1) == fieldMoveCost && fieldMoveCost > 10);
+        FARM_MUT(5, 20, 1).tilled = 0;
+        farmActiveCells--;
+    }
 }
 
 describe(town_lots) {
@@ -387,8 +398,8 @@ describe(town_grain) {
         expect(seeds == 25);
         expect(L->storeCount == 3 && stockpiles[L->stores[0]].allowedTypes[ITEM_WHEAT_SEEDS]);
         const Stockpile* barn = &stockpiles[L->stores[1]];
-        expect(barn->allowedTypes[ITEM_WHEAT] && barn->width * barn->height == 4);   // the row minus seed store, tap, toilet
-        expect(CountFurnitureType(FURNITURE_TAP) == 1 && CountFurnitureType(FURNITURE_TOILET) == 1);
+        expect(barn->allowedTypes[ITEM_WHEAT] && barn->width * barn->height == 5);   // the row minus seed store and tap
+        expect(CountFurnitureType(FURNITURE_TAP) == 1 && CountFurnitureType(FURNITURE_TOILET) == 0);   // toilets: a Toilets lot
         expect(GRID(L->x1 + 3, L->y1 + 2, 1) == CELL_AIR);   // no building on a farm
         expect(TownIsWorkplace(L->kind));
         expect(L->beds == 2);   // a farmhand per 24 field cells (25 cells)
@@ -687,6 +698,44 @@ describe(town_inspector) {
     }
 }
 
+describe(town_amenities) {
+    it("workplaces have no toilet; a Toilets lot is a row of toilets and taps, no jobs") {
+        SetupTown();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        expect(TownAddLot(LOT_WORK, 2, 13, 12, 18, 1, NULL) >= 0);
+        expect(TownAddLot(LOT_MILL, 14, 13, 20, 18, 1, NULL) >= 0);
+        expect(TownAddLot(LOT_FARM, 22, 13, 28, 17, 1, NULL) >= 0);
+        expect(CountFurnitureType(FURNITURE_TOILET) == 0);
+        int lot = TownAddLot(LOT_TOILETS, 2, 0, 10, 9, 1, NULL);
+        expect(lot >= 0 && townLots[lot].beds == 0);
+        expect(CountFurnitureType(FURNITURE_TOILET) >= 4);
+        expect(CountFurnitureType(FURNITURE_TAP) >= 4);   // 2 at the toilets + bakery + mill + farm
+        DescLines d;
+        DescribeLot(lot, &d);
+        expect(DescHas(&d, "Toilets #") && DescHas(&d, "in use"));
+        TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);   // the farm's designations outlive SetupTown
+    }
+    it("a supermarket takes all the bread: pantries stop storing it while one stands") {
+        int home = SetupStreetWithHome();
+        int pantry = townLots[home].stockpile;
+        expect(stockpiles[pantry].allowedTypes[ITEM_BREAD]);
+        int market = TownAddLot(LOT_MARKET, 20, 13, 26, 19, 1, NULL);
+        expect(market >= 0 && townLots[market].storeCount == 2);
+        const Stockpile* sp = &stockpiles[townLots[market].stores[0]];
+        expect(sp->allowedTypes[ITEM_BREAD] && !sp->allowedTypes[ITEM_FLOUR] && sp->priority == 7);
+        expect(CAPABILITY(sp->x, sp->y, sp->z) & CAP_COLD_STORAGE);   // chilled shelves
+        expect(townLots[market].fridge < 0 && townLots[market].stockpile < 0);   // not a pantry
+        for (int t = 0; t < 20; t++) TownTick(GameHoursToGameSeconds(0.1f));
+        expect(!stockpiles[pantry].allowedTypes[ITEM_BREAD]);
+        DescLines d;
+        DescribeLot(market, &d);
+        expect(DescHas(&d, "Supermarket #") && DescHas(&d, "Bread on the shelves"));
+        TownRemoveLot(market);
+        for (int t = 0; t < 20; t++) TownTick(GameHoursToGameSeconds(0.1f));
+        expect(stockpiles[pantry].allowedTypes[ITEM_BREAD]);
+    }
+}
+
 int main(int argc, char* argv[]) {
     test_verbose = c89spec_parse_args(argc, argv);
     if (!test_verbose) SetTraceLogLevel(LOG_NONE);
@@ -699,5 +748,6 @@ int main(int argc, char* argv[]) {
     test(town_compost);
     test(town_waste);
     test(town_inspector);
+    test(town_amenities);
     return summary();
 }

@@ -48,6 +48,13 @@ lot for its inspector; the overview bar on top shows the town in one line.
   compost, when ~1000 wheat lay unground instead).
 - Nobody starving at any sample day; 694 harvests (582 without compost).
 
+- **Public toilets, a supermarket, quicker roads** (since 2026-11-29): workplaces and farms have
+  no toilet (a tap only): people use a Toilets lot (a row of toilets, washbasins). A Supermarket
+  lot takes all the bread: while one stands the home fridges stop storing bread and people pick a
+  loaf up there (free for now; chilled shelves). Roads and paved paths cost 8 instead of 10
+  (1.25x walking, routes follow the street); tilled fields cost 15 (setting `fieldCost`), routes
+  go round them. See "Toilets, supermarket, roads" below.
+
 **Stand-ins** (each a setting, each to be replaced by the real thing later):
 
 | stand-in | instead of | setting |
@@ -504,3 +511,26 @@ farm to get one.
 - Save versions move fast (v119 on 2026-11-26): ask the other sessions before taking one.
 - Cars session: drawn roads should later feed its road network (`roads.c` builds from nodes +
   edges); keep town roads as straight axis-aligned strips so that conversion stays easy.
+
+### Toilets, supermarket, roads (2026-11-29, user: toilet buildings, a supermarket, paved roads faster than grass, walk round fields)
+
+- **Toilets lot** (play HUD "Toilets", dev Draw > Town > Toilets, console `town toilets`):
+  toilets along the back wall and up the sides, a tap either side of the door, no jobs. Bakery,
+  mill and farm lost their staff toilet (they keep the tap); homes keep theirs. The starter
+  street has one (4 toilets) between the bakery and the farm.
+- **Supermarket lot** ("Supermarket", `town market`): bread shelves either side of the aisle,
+  priority 7, fridges under them (on open shelves 10 loaves rotted in a week; chilled: 0). While
+  a town has one, `TownTick` turns the pantries' bread filter off (what they held moves on to the
+  shop; removing the shop turns it back on). People pick a loaf up there when hungry, through the
+  ordinary food search: no price, no till yet (City 1999's shops have both). Starter street: 7x7.
+- **Walking**: `GetCellMoveCost` (shared, all games): standing on a built, smooth block (a road,
+  a lot's paved path) costs 8 like a floor; a tilled farm cell costs `fieldCost` (15). Generated
+  ground is rough (the island's is not marked natural either), so only paving counts.
+  `--inspect --path` now copies the natural / finish / material layers, so it shows these costs.
+- **Measured** (starter street, 7 days, same seed as the HEAD build): hunger the same (Full /
+  Peckish), wheat imported 360 -> 300, flour 60 -> 40, 0 bread wasted, walking to the toilet
+  0.4 -> 0.6 h per person per day, 44 compost loads spread (35). Scenario `towncompost` now
+  checks 4 of its 6 loads in 3000 ticks: with quicker roads the farmhands sow the whole field
+  first, and the last two go out at ~3600-4200 ticks.
+- Next, if wanted: shopping trips (fill the home fridge from the shop instead of a walk per
+  meal), prices and a till, pavements as their own tool, a toilet line/queue at busy times.

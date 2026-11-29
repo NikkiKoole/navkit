@@ -149,6 +149,8 @@ typedef enum {
     ACTION_WORK_DRAIN,          // Work > Build: a line of floor drain blueprints (pipes.h, appended)
     ACTION_WORK_DRAIN_OUTLET,   // Work > Build: a drain outlet blueprint (appended)
     ACTION_DRAW_LOT_BARRACKS,   // Draw > Town: a barracks (many beds, no toilet; appended)
+    ACTION_DRAW_LOT_TOILETS,    // Draw > Town: public toilets (appended)
+    ACTION_DRAW_LOT_MARKET,     // Draw > Town: a supermarket (all the bread, picked up free; appended)
 } InputAction;
 
 // Current input state

@@ -6,6 +6,7 @@
 #include "../simulation/temperature.h"
 #include "../simulation/water.h"      // For deep water walkability check + water speed
 #include "../entities/items.h"    // For ItemType
+#include "../simulation/farming.h" // For FARM (fields are walked round)
 
 // Cell definition - all properties for a cell type in one place
 typedef struct {
@@ -438,6 +439,7 @@ static inline bool IsMuddy(int x, int y, int z) {
 // Takes the max of all terrain penalties (doesn't stack multiplicatively).
 
 #define MIN_CELL_COST 8   // Constructed floor — cheapest possible cell
+extern int fieldMoveCost;   // a tilled field cell (setting fieldCost; 10 = like grass)
 
 // Forward declare to avoid circular include (weather.h -> time.h -> raylib)
 uint8_t GetSnowLevel(int x, int y, int z);
@@ -490,9 +492,17 @@ static inline int GetCellMoveCost(int x, int y, int z) {
         if (bushCost > cost) cost = bushCost;
     }
     
-    // Constructed floor — bonus (cheaper than baseline)
-    // Only apply if nothing else made the cell expensive
-    if (cost == 10 && HAS_FLOOR(x, y, z)) {
+    // A field: tilled soil (and the crop on it) is slow going, and routes go round it
+    if (farmActiveCells > 0 && FARM(x, y, z).tilled) {
+        if (fieldMoveCost > cost) cost = fieldMoveCost;
+    }
+
+    // Constructed floor, or paved ground (a road, a path: a built, smooth block below; not just
+    // "not natural": some generators, the island's, leave their ground unmarked) — bonus
+    // (cheaper than baseline). Only apply if nothing else made the cell expensive
+    if (cost == 10 && (HAS_FLOOR(x, y, z)
+                       || (z > 0 && CellIsSolid(GRID(x, y, z - 1)) && !IsWallNatural(x, y, z - 1)
+                           && GetWallFinish(x, y, z - 1) == FINISH_SMOOTH))) {
         cost = MIN_CELL_COST;  // 1.25x speed
     }
     
