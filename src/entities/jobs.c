@@ -3347,6 +3347,16 @@ JobRunResult RunJob_Fertilize(Job* job, void* moverPtr, float dt) {
     int tx = job->targetMineX, ty = job->targetMineY, tz = job->targetMineZ;
 
     if (job->step == STEP_MOVING_TO_PICKUP) {
+        // One load of compost per cell: split it off a stack (a heap makes three, a store holds ten)
+        int compostIdx = job->targetItem;
+        if (compostIdx >= 0 && items[compostIdx].active && items[compostIdx].stackCount > 1) {
+            int singleIdx = SplitStack(compostIdx, 1);
+            if (singleIdx >= 0) {
+                ReleaseItemReservation(compostIdx);
+                ReserveItem(singleIdx, (int)(mover - movers));
+                job->targetItem = singleIdx;
+            }
+        }
         return RunPickupStep(job, mover, (Point){tx, ty, tz});
     }
     if (job->step == STEP_CARRYING) {
@@ -3371,6 +3381,8 @@ JobRunResult RunJob_Fertilize(Job* job, void* moverPtr, float dt) {
                 DeleteItem(job->carryingItem);
                 job->carryingItem = -1;
             }
+            EventLog("Fertilized farm cell at (%d,%d,z%d): fertility %d", tx, ty, tz, fc->fertility);
+            TownNoteCompost(tx, ty, tz);
         }
         return r;
     }
@@ -5187,6 +5199,8 @@ static void AssignJobs_P2f_WaterPot(void) {
     }
 }
 
+static bool FarmCompostWanted(void);
+
 __attribute__((noinline))
 static void AssignJobs_P5_Farming(void) {
     if (farmActiveCells > 0) {
@@ -5202,6 +5216,7 @@ static void AssignJobs_P5_Farming(void) {
             anyWaterItems = true;
             break;
         }
+        bool anyCompost = FarmCompostWanted();   // the fertilize search scans every item per idle mover
 
         int* idleCopy = (int*)malloc(idleMoverCount * sizeof(int));
         if (idleCopy) {
@@ -5215,7 +5230,7 @@ static void AssignJobs_P5_Farming(void) {
                 int jobId = WorkGiver_HarvestCrop(moverIdx);
                 if (jobId < 0) jobId = WorkGiver_PlantCrop(moverIdx);
                 if (jobId < 0) jobId = WorkGiver_TendCrop(moverIdx);
-                if (jobId < 0) jobId = WorkGiver_Fertilize(moverIdx);
+                if (jobId < 0 && anyCompost) jobId = WorkGiver_Fertilize(moverIdx);
                 if (jobId < 0 && anyWaterItems) jobId = WorkGiver_WaterCrop(moverIdx);
                 (void)jobId;
                 PhaseMoverEnd(moverIdx, rs);
@@ -6037,7 +6052,8 @@ void RebuildFarmWorkCache(void) {
                 if (fc->weedLevel >= WEED_THRESHOLD && farmCacheWeedyCount < MAX_FARM_CACHE) {
                     farmCacheWeedy[farmCacheWeedyCount++] = (FarmCacheEntry){x, y, z};
                 }
-                if (fc->fertility < FERTILITY_LOW && farmCacheLowFertilityCount < MAX_FARM_CACHE) {
+                if (farmCacheLowFertilityCount < MAX_FARM_CACHE &&
+                    (fc->fertility < FERTILITY_LOW || fc->fertility < TownFertilizeBelow(x, y, z))) {
                     farmCacheLowFertility[farmCacheLowFertilityCount++] = (FarmCacheEntry){x, y, z};
                 }
                 // Water a crop (growing or queued) whose soil is below its ideal moisture
@@ -6110,21 +6126,32 @@ int WorkGiver_TendCrop(int moverIdx) {
     return jobId;
 }
 
+// A cell wants compost and some lies free (loose or stored): checked once per farming pass
+static bool FarmCompostWanted(void) {
+    if (farmCacheLowFertilityCount == 0) return false;
+    for (int i = 0; i < itemHighWaterMark; i++)
+        if (items[i].active && items[i].type == ITEM_COMPOST && items[i].reservedBy == -1 &&
+            (items[i].state == ITEM_ON_GROUND || items[i].state == ITEM_IN_STOCKPILE)) return true;
+    return false;
+}
+
 // WorkGiver_Fertilize: Find low-fertility farm cell + available compost
 int WorkGiver_Fertilize(int moverIdx) {
     Mover* m = &movers[moverIdx];
     if (!m->capabilities.canPlant) return -1;
     if (farmCacheLowFertilityCount == 0) return -1;
 
-    // Find nearest available compost item
+    // Find nearest available compost item (loose or stored: a compost pile's bill only runs
+    // while a stockpile has room for its compost)
     int bestCompostIdx = -1;
     float bestCompostDistSq = 1e30f;
     for (int i = 0; i < itemHighWaterMark; i++) {
         Item* item = &items[i];
         if (!item->active) continue;
         if (item->type != ITEM_COMPOST) continue;
-        if (item->state != ITEM_ON_GROUND) continue;
+        if (item->state != ITEM_ON_GROUND && item->state != ITEM_IN_STOCKPILE) continue;
         if (item->reservedBy != -1) continue;
+        if (item->unreachableCooldown > 0.0f) continue;
         float dx = item->x - m->x;
         float dy = item->y - m->y;
         float distSq = dx * dx + dy * dy;
@@ -6681,9 +6708,9 @@ int WorkGiver_IgniteWorkshop(int moverIdx) {
             if (item->state != ITEM_ON_GROUND) continue;
             int tileX = (int)(item->x / CELL_SIZE);
             int tileY = (int)(item->y / CELL_SIZE);
-            if (tileX != ws->workTileX || tileY != ws->workTileY) continue;
+            if (tileX != ws->workTileX || tileY != ws->workTileY || (int)item->z != ws->z) continue;
             if (!RecipeInputMatches(recipe, item)) continue;
-            inputCount++;
+            inputCount += item->stackCount;   // units, as the passive tick counts them (straw comes in stacks)
             if (inputCount >= recipe->inputCount) break;
         }
         if (inputCount < recipe->inputCount) continue;
