@@ -976,6 +976,41 @@ describe(farming) {
         expect(!items[waterIdx].active);
     }
 
+    it("fertilizing takes one load of compost off a stored stack") {
+        SetupFarmGrid();
+        ClearStockpiles();
+        moverPathAlgorithm = PATH_ALGO_ASTAR;
+        FARM_MUT(5, 5, 1).tilled = 1;
+        FARM_MUT(5, 5, 1).fertility = 30;
+        farmActiveCells = 1;
+        int sp = CreateStockpile(2, 2, 1, 1, 1);
+        SetStockpileFilter(sp, ITEM_COMPOST, true);
+        int c = SpawnItem(2.5f * CELL_SIZE, 2.5f * CELL_SIZE, 1, ITEM_COMPOST);
+        items[c].stackCount = 5;
+        PlaceItemInStockpile(sp, 2, 2, c);
+        expect(items[c].state == ITEM_IN_STOCKPILE);
+
+        Mover* m = &movers[0];
+        InitMover(m, 3.5f * CELL_SIZE, 3.5f * CELL_SIZE, 1.0f, (Point){3, 3, 1}, 200.0f);
+        moverCount = 1;
+        m->capabilities.canPlant = true;
+        m->currentJobId = -1;
+        RebuildIdleMoverList();
+        RebuildFarmWorkCache();
+        int jobId = WorkGiver_Fertilize(0);
+        expect(jobId >= 0);
+        for (int i = 0; i < 5000 && FARM(5, 5, 1).fertility == 30; i++) {
+            Tick();
+            JobsTick();
+        }
+        expect(FARM(5, 5, 1).fertility == 30 + FERTILIZE_AMOUNT);
+        expect(items[c].active && items[c].stackCount == 4 && items[c].state == ITEM_IN_STOCKPILE);
+        int compost = 0;
+        for (int i = 0; i < itemHighWaterMark; i++)
+            if (items[i].active && items[i].type == ITEM_COMPOST) compost += items[i].stackCount;
+        expect(compost == 4);
+    }
+
     // =========================================================================
     // 24. WorkGiver_WaterCrop assigns job when dry farm cell + water available
     // =========================================================================

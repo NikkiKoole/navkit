@@ -1,6 +1,6 @@
 # Town: a city builder where every citizen is a person
 
-> Status (2026-11-26): playable on master. Start at "Where we are" below. Game `town`.
+> Status (2026-11-29): playable on master. Start at "Where we are" below. Game `town`.
 
 You draw roads and lots; houses and workplaces appear on them at once. People move into the
 houses, sleep in their own bed, eat and drink at home, and walk to work while their workplace is
@@ -11,7 +11,7 @@ doesn't) because of what you built, which you can see in the people living there
 individual agents" as what to avoid in SimCity. Town keeps the personal part: no zone figures,
 only people. SimCity's growth and money come later, and only as far as they come out of people.
 
-## Where we are (2026-11-26)
+## Where we are (2026-11-29)
 
 **What you can do.** `./build/bin/path --set townStarter 6 --game town` (or `--game town` for an
 empty street). Play bar: Huisje tab = Road, Home, Bakery, Mill, Granary; Boompje tab = Farm
@@ -32,16 +32,21 @@ lot for its inspector; the overview bar on top shows the town in one line.
   -> mill (querns, granary, flour store) -> bakery (stoves, flour store, bread shelf) -> each
   home's fridge pantry. Granary lots store wheat and flour for the winter. Bills run "until N"
   is in store (bread per home, flour).
+- **Compost keeps the fields fertile** (since 2026-11-29): a wheat harvest leaves straw, each
+  farm has a compost pile in the back corner of its field, and farmhands spread the compost on
+  cells that can take a whole load. See "Compost" below.
 - The starter street: 6 houses (12 people), bakery (2 stoves), mill (4 querns, 2 millers),
-  a 96-cell farm (4 farmhands), a granary: 4 people without a job carry goods around.
+  a 93-cell farm (4 farmhands, a compost pile), a granary: 4 people without a job carry goods around.
 
-**How a year goes** (starter street, headless, 42 days = a year and a half):
-- Year one, winter included: everyone fed, **no imports after the first week**; the granary
-  carries the town through winter (695 -> 423 wheat).
-- Year two: wheat stays plentiful, but flour runs short again in its summer (440 flour imported,
-  6 people starving at day 42) while ~1000 wheat lies loose on the field (the harvest outgrows
-  stores and haulers), and **field fertility falls to 19/255** (wheat takes 20 a harvest,
-  nothing puts it back: growth 0.3x).
+**How a year goes** (starter street, headless, 56 days = two years, measured 2026-11-29):
+- Field fertility stays at 135-210/255 (growth 0.65-0.87x); without compost it fell to 7 by
+  day 49 (growth 0.27x).
+- Flour: 60 imported in two years, all in the first week (was 1920: the mill fell behind
+  in year two while ~1000 wheat lay unground).
+- Wheat: the granary runs dry at the end of each winter: 380 imported at the start-up, then
+  20 at the end of winter one, 140 in spring two and 140 in winter two (680 in all; 360 without
+  compost, when ~1000 wheat lay unground instead).
+- Nobody starving at any sample day; 694 harvests (582 without compost).
 
 **Stand-ins** (each a setting, each to be replaced by the real thing later):
 
@@ -60,10 +65,10 @@ craft that makes food; "Bake Loaves" and "Mill Flour" batch recipes; the day len
 (navkit-e0, v118).
 
 **Next, in order:**
-1. **Fertility** (user to pick): compost (a compost pile workplace), crop rotation (lentils +60,
-   the town eats lentils too), or a stand-in (town fields slowly recover).
-2. Year-two flour: the harvest outgrows stores and haulers (bigger granaries, or hauling
-   priority for the harvest).
+1. ~~Fertility~~: done, compost (user's pick, 2026-11-29; "Compost" below).
+2. Winter wheat: the granary runs dry at the end of each winter (300 wheat imported in year
+   two); a bigger granary, or a second farm. And a town where everyone has a job carries
+   nothing between lots (`townStarter 4`: 2680 wheat imported in 42 days, though nobody starves now).
 3. Then the town as a game: growth (people come for jobs, not only for beds), money for
    imports (City 1999's coins), more kinds of work and shops, cars on the drawn roads.
 
@@ -395,6 +400,73 @@ bigger farm, granaries big enough for 7 days (~170 wheat for 12 people), food th
   day 40 (wheat takes 20 a harvest, nothing puts it back): growth 0.3x. Next: fertility (compost,
   or lentils in rotation: +60), stores/hauling for big harvests.
 
+### Compost (2026-11-29, user: compost, not crop rotation or a stand-in)
+
+Wheat takes 20 fertility a harvest and nothing put it back: the starter farm went from 128 to 7
+in 49 days (growth 0.27x). The engine had most of a compost chain already (compost pile
+workshop, `WorkGiver_Fertilize`, `FERTILIZE_AMOUNT` +80); Town used none of it, and its parts
+didn't fit together. Built:
+- **Straw** (`ITEM_STRAW`, compostable): a wheat harvest on a town farm leaves a stack of
+  `townStraw` (setting, 2) where it drops the wheat (`TownNoteHarvest`). Past two heaps' worth
+  lying in the farm the straw is left on the stubble (no item), so straw stays bounded.
+  Town-only: other games' wheat leaves none.
+- **The compost corner**: the back corner of each farm's field (seed store side) has a compost
+  pile (work tile + output tile) with a one-cell compost store under its output: 3 field cells
+  fewer (starter farm 96 -> 93). Bill "Compost Heap" (appended to the pile's recipes: 9
+  compostables -> 3 compost, 0.5 h turning, 8 h rotting), do forever: it pauses by itself when
+  the compost store is full. No straw store on purpose: the pile's deliveries take straw from
+  where it lies, and deliveries rank above hauling (job phase level 1 vs 3). A first version
+  with a straw store was one more haul per harvest: the harvest lay on the field (610 wheat on
+  the farm at day 28, granary empty) and flour imports rose (2860 by day 56).
+- **Sods**: tilling the grassy field drops a grass item per cell (`CompleteFarmDesignation`).
+  Nothing in a town took them (no stockpile, no workshop), so they lay on the field; now they
+  are the first ~30 loads. Rotten food is compostable too, but the housekeeping (every 0.1 h)
+  usually throws it out first.
+- **When a cell takes compost**: town farm cells below 176 (a whole load soaks in, 255 - 80),
+  `TownFertilizeBelow`; elsewhere the farming system's 64. At 64 a field would sit near half growth.
+- **Shared fixes** (all games): fertilizing takes compost from a stockpile, not only loose (a
+  pile's bill only runs while a stockpile has room for its compost, so stored compost was
+  never spread), and one load off a stack (it used up the whole stack on one cell); ignition
+  counts input units, not items (a single stack of 9 straw was never turned); one
+  "any compost?" scan per farming pass before the per-mover search.
+- Shown: farm inspector "Compost pile: N straw, M compost (a heap rotting)"; `Town:` line ends
+  "N straw, M compost, K loads spread". Save v128 (the item; see "Save").
+- Checked: scenario `towncompost` (in scenarios-check: a worn-out field at 30, 18 straw: two
+  heaps, six loads, +80 each), `test_town` town_compost, `test_farming` stored compost.
+
+**Measured** (`--set townStarter 6 --game town`, 12 people; the seed changes nothing in Town;
+each day a separate run; hunger of the 12 residents Full/Peckish/Hungry/Starving):
+
+| day | fertility before -> after | growth (fertility) | harvests | flour imported | wheat imported | hunger before / after |
+|---|---|---|---|---|---|---|
+| 7 | 113 -> 148 | 0.58 -> 0.69x | 70 / 56 | 80 / 60 | 360 / 380 | 10/2/0/0 / 11/1/0/0 |
+| 14 | 77 -> 135 | 0.48 -> 0.65x | 243 / 227 | 80 / 60 | 360 / 380 | 11/0/1/0 / 10/1/1/0 |
+| 21 | 63 -> 180 | 0.44 -> 0.78x | 311 / 322 | 80 / 60 | 360 / 380 | 5/4/3/0 / 5/4/3/0 |
+| 28 (end of winter) | 63 -> 185 | 0.44 -> 0.79x | 311 / 322 | 80 / 60 | 360 / 400 | 4/7/1/0 / 5/5/2/0 |
+| 35 | 43 -> 169 | 0.38 -> 0.75x | 407 / 455 | 80 / 60 | 360 / 540 | 5/6/1/0 / 6/3/3/0 |
+| 42 | 23 -> 146 | 0.32 -> 0.68x | 503 / 614 | 620 / 60 | 360 / 540 | 7/4/1/0 / 5/7/0/0 |
+| 49 | 7 -> 210 | 0.27 -> 0.87x | 582 / 694 | 1320 / 60 | 360 / 540 | 7/3/2/0 / 8/3/1/0 |
+| 56 (end of winter 2) | 7 -> 210 | 0.27 -> 0.87x | 582 / 694 | 1920 / 60 | 360 / 680 | 7/3/2/0 / 8/3/1/0 |
+
+Average fertility over the eight samples 50 -> 173. The day-42 dip (146) is harvest time: 56
+compost lay ready while the farmhands harvested. Other town sizes, day 42: `townStarter 4`
+(8 people, everyone employed) fertility 84 -> 156, everyone starving -> nobody starving, mill
+129 -> 285 batches (but 2680 wheat imported: nobody is free to carry between lots);
+`townStarter 8` (16 people, still the starter bakery, mill and farm): fertility 45 -> 175,
+harvests 394 -> 617, flour imported 2320 -> 2000 (the one mill can't feed 16 either way), but
+starving at days 35 / 42 / 49: 0 / 0 / 0 -> 1 / 6 / 0: in harvest time the haulers carry 50%
+more wheat (1511 wheat lying in town at day 42) and bread runs short for a while. Open: that
+town needs a second mill and its harvest hauled (item 2 above).
+
+**Cost**: whole game 0.34 -> 0.22 ms/tick over 42 days (two runs side by side): fewer loose
+items (sods composted, wheat milled). Then `perf` showed 81% of all CPU time in
+`RebuildFarmWorkCache` (before and after compost; `FindStockpileForItem` doesn't show in Town):
+it scans every cell of the map and ran once per distance-band round, up to 64 per `AssignJobs`.
+Now once per `AssignJobs` (farm cells don't change while jobs are handed out; the 42-day run's
+`Town:` line is identical): 0.22 -> 0.13 ms/tick, Jobs 0.197 -> 0.108 ms, worst tick 6.6 -> 3.5 ms.
+Still one full-map scan per `AssignJobs` (0.09 ms at 128x128x16): walking only the farm layer's
+allocated blocks would make it follow the farms' size.
+
 ### Save (v113)
 
 After the relations: the road rectangles, then per lot its geometry and the owners of its
@@ -405,11 +477,20 @@ town. `inspect.c` reads past it (`TownSkipSave`). Checked: run, save, load, run 
 their home, no extra newcomers, audit 0 violations. Not saved: arrival / housekeeping timers.
 The running game's name is saved since v115 (navkit-e0), so a town save should come back with
 the town's play bar (not checked yet). Not saved: job assignments (handed out again within 0.1 h),
-import / waste / harvest counters.
+import / waste / harvest / compost counters.
+
+v128 (2026-11-29) appends `ITEM_STRAW`: every stockpile header grows a type, v123-v127 headers
+are read as `StockpileV127`. The compost pile and its store are a workshop and a stockpile
+inside the farm lot: found again after a load like the others (a heap that was rotting goes on
+rotting). Checked: a v127 town save loads and runs on (audit 0); a v128 save round-trips.
+Farms from older saves have no compost corner (and so get no straw): remove and redraw the
+farm to get one.
 
 ## Open questions
 
-- Fertility: compost, crop rotation, or a stand-in (see "Where we are").
+- Answered: fertility comes back through compost (user, 2026-11-29; not crop rotation or a stand-in).
+- Straw is town-only: other games' wheat leaves none (their compost piles take leaves, grass,
+  rotten food). Give every wheat harvest straw?
 - Roads are a list of rectangles (no cell layer); fine so far. Cars on them need the cars
   branch's road network built from these strips.
 - Bed ownership lives in town.c (`townFurnOwner[]`); City 1999's `owner` field could take it over.

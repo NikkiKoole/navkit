@@ -844,7 +844,23 @@ void StockpilesLoad(FILE* f, int version, Stockpile* dst, bool* forSale, int* ti
         if (hw < 0 || hw > MAX_STOCKPILES) hw = 0;   // a damaged save: no stockpiles
         for (int i = 0; i < hw; i++) {
             Stockpile* sp = &dst[i];
-            fread(sp, sizeof(Stockpile), 1, f);
+            if (version >= V128_STRAW) {
+                fread(sp, sizeof(Stockpile), 1, f);
+            } else {   // v123-v127: allowedTypes one shorter
+                StockpileV127 old;
+                fread(&old, sizeof(old), 1, f);
+                memset(sp, 0, sizeof(*sp));
+                sp->x = old.x; sp->y = old.y; sp->z = old.z;
+                sp->width = old.width; sp->height = old.height;
+                sp->active = old.active;
+                memcpy(sp->allowedTypes, old.allowedTypes, sizeof(old.allowedTypes));   // newer types: not allowed
+                memcpy(sp->allowedMaterials, old.allowedMaterials, sizeof(old.allowedMaterials));
+                sp->maxStackSize = old.maxStackSize;
+                sp->priority = old.priority;
+                sp->maxContainers = old.maxContainers;
+                sp->freeSlotCount = old.freeSlotCount;
+                sp->rejectsRotten = old.rejectsRotten;
+            }
             sp->cells = sp->slotIsContainer = NULL;
             sp->slots = sp->reservedBy = sp->slotCounts = sp->groundItemIdx = NULL;
             sp->slotTypes = NULL;

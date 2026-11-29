@@ -27,6 +27,8 @@ int townFlourDelivery = 20;
 int townImported[ITEM_TYPE_COUNT];
 int townWasted[ITEM_TYPE_COUNT];
 int townSeedKept = 0;   // wheat set aside as seed (not saved)
+int townStraw = 2;
+int townComposted = 0;  // loads of compost spread on town farms (not saved)
 int townWheatDelivery = 20;
 int townStarter = 0;
 int townTerrain = 0;
@@ -72,6 +74,7 @@ void ClearTown(void) {
     memset(townImported, 0, sizeof(townImported));
     memset(townWasted, 0, sizeof(townWasted));
     townSeedKept = 0;
+    townComposted = 0;
 }
 
 static void TownNormRect(int* x1, int* y1, int* x2, int* y2) {
@@ -580,8 +583,40 @@ static void TownFarmCorner(const TownLot* L, int* x, int* y) {
     }
 }
 
+// The top-left cell of the 2x2 compost corner: the back of the field, on the seed store's side
+static void TownFarmCompostCorner(const TownLot* L, int* x, int* y) {
+    switch (L->front) {
+        case SIDE_N: *x = L->x1; *y = L->y2 - 1; break;
+        case SIDE_S: *x = L->x1; *y = L->y1; break;
+        case SIDE_W: *x = L->x2 - 1; *y = L->y1; break;
+        case SIDE_E: default: *x = L->x1; *y = L->y1; break;
+    }
+}
+
+// The compost corner: a compost pile (work tile, output tile) with a compost store under its
+// output. Harvests leave straw where they drop the wheat (TownNoteHarvest) and tilling grass
+// leaves sods: the pile's deliveries fetch them straight from the field (no straw store: that is
+// one more haul per harvest, and deliveries rank above hauling, so the harvest waits), anyone
+// turns the heap, farmhands spread the compost. The bill runs only while the compost store has
+// room (a passive bill stops itself when no stockpile takes its output).
+static void TownFarmCompost(TownLot* L, int cx, int cy) {
+    int ws = CreateWorkshop(cx, cy, L->z, WORKSHOP_COMPOST_PILE);
+    if (ws >= 0) {
+        if (L->wsCount < TOWN_MAX_LOT_WS) L->ws[L->wsCount++] = ws;
+        townWsLot[ws] = (short)(L - townLots);
+        int r = TownRecipeIndex(WORKSHOP_COMPOST_PILE, "Compost Heap");
+        if (r >= 0) AddBill(ws, r, BILL_DO_FOREVER, 0);
+    }
+    if (L->storeCount >= TOWN_MAX_LOT_STORES) return;
+    int sp = CreateStockpile(cx + 1, cy + 1, L->z, 1, 1);
+    if (sp < 0) return;
+    for (int t = 0; t < ITEM_TYPE_COUNT; t++) SetStockpileFilter(sp, (ItemType)t, t == ITEM_COMPOST);
+    L->stores[L->storeCount++] = sp;
+}
+
 // Farm: a wheat field (the farming designations: till, plant, tend, harvest) behind a barn row
-// along the road, a seed store in the front corner with a seed per field cell to start with
+// along the road, a seed store in the front corner with a seed per field cell to start with, a
+// compost corner at the back of the field
 static void TownFurnishFarm(TownLot* L) {
     int sx, sy, fields = 0;
     TownFarmCorner(L, &sx, &sy);
@@ -611,11 +646,15 @@ static void TownFurnishFarm(TownLot* L) {
         SetStockpilePriority(barn, 4);   // below the mill's granary
         L->stores[L->storeCount++] = barn;
     }
+    int cx, cy;
+    TownFarmCompostCorner(L, &cx, &cy);
+    TownFarmCompost(L, cx, cy);
     for (int y = L->y1; y <= L->y2; y++)
         for (int x = L->x1; x <= L->x2; x++) {
             if (x >= bx1 && x <= bx2 && y >= by1 && y <= by2) continue;   // barn
             if ((x == tx && y == ty) || (x == tx2 && y == ty2)) continue;   // tap, toilet
             if (x == sx && y == sy) continue;                               // seed store
+            if ((y == cy && (x == cx || x == cx + 1)) || (x == cx + 1 && y == cy + 1)) continue;   // compost pile, store
             if (!DesignateFarm(x, y, L->z)) continue;
             FarmCell* fc = GetFarmCell(x, y, L->z);
             if (fc) fc->desiredCropType = CROP_WHEAT;
@@ -963,19 +1002,55 @@ void TownSummary(char* buf, int len) {
     int people = 0;
     for (int i = 0; i < moverCount; i++) people += movers[i].active;
     snprintf(buf, len, "Town: %d people (%d homeless, %d without a job, %d free jobs, %d free beds); "
-             "stock: %d wheat, %d flour, %d bread (stores hold %d grain); imported: %d wheat, %d flour; wasted: %d bread; %d harvests, %d wheat kept as seed",
+             "stock: %d wheat, %d flour, %d bread (stores hold %d grain); imported: %d wheat, %d flour; wasted: %d bread; %d harvests, %d wheat kept as seed; "
+             "%d straw, %d compost, %d loads spread",
              people, TownHomeless(), TownUnemployed(), TownFreeJobs(), TownFreeBeds(),
              TownStockAll(ITEM_WHEAT), TownStockAll(ITEM_FLOUR), TownStockAll(ITEM_BREAD), TownStoreCapacity(),
-             townImported[ITEM_WHEAT], townImported[ITEM_FLOUR], townWasted[ITEM_BREAD], townHarvests, townSeedKept);
+             townImported[ITEM_WHEAT], townImported[ITEM_FLOUR], townWasted[ITEM_BREAD], townHarvests, townSeedKept,
+             TownStockAll(ITEM_STRAW), TownStockAll(ITEM_COMPOST), townComposted);
 }
 
 bool TownMakesWheat(void) {
     return townHarvests > 0 && TownLotCount(LOT_FARM) > 0;
 }
 
+// Straw a farm keeps lying about: two heaps' worth for its compost pile. Past that the straw is
+// left on the stubble (no item): bounded, and only as much as the pile will use.
+static int TownFarmStrawRoom(const TownLot* L) {
+    for (int i = 0; i < L->wsCount; i++) {
+        const Workshop* w = &workshops[L->ws[i]];
+        if (w->active && w->type == WORKSHOP_COMPOST_PILE && w->billCount > 0)
+            return 2 * compostPileRecipes[w->bills[0].recipeIdx].inputCount;
+    }
+    return 0;   // no pile (a farm from an older save): no straw
+}
+
 void TownNoteHarvest(int x, int y, int z) {
     int lot = TownLotAt(x, y, z);
-    if (lot >= 0 && townLots[lot].kind == LOT_FARM) townHarvests++;
+    if (lot < 0 || townLots[lot].kind != LOT_FARM) return;
+    townHarvests++;
+    // The wheat's stalks: one stack per harvest, for the farm's compost pile
+    if (townStraw <= 0 || FARM(x, y, z).desiredCropType != CROP_WHEAT) return;
+    int keep = TownFarmStrawRoom(&townLots[lot]) - TownLotStock(lot, ITEM_STRAW);
+    int n = townStraw < keep ? townStraw : keep;
+    if (n <= 0) return;
+    int idx = SpawnItem(x * CELL_SIZE + CELL_SIZE * 0.5f, y * CELL_SIZE + CELL_SIZE * 0.5f, (float)z, ITEM_STRAW);
+    if (idx >= 0) items[idx].stackCount = n;
+}
+
+// Town farm cells get compost while a whole load soaks in (a load is FERTILIZE_AMOUNT): the
+// farming system's own threshold (FERTILITY_LOW, 64) holds a field near half growth. Elsewhere
+// FERTILITY_LOW. Called per tilled cell by the farm work cache: cheap when no town.
+int TownFertilizeBelow(int x, int y, int z) {
+    if (townLotHighWater == 0) return FERTILITY_LOW;
+    int lot = TownLotAt(x, y, z);
+    return (lot >= 0 && townLots[lot].kind == LOT_FARM) ? 255 - FERTILIZE_AMOUNT + 1 : FERTILITY_LOW;
+}
+
+void TownNoteCompost(int x, int y, int z) {
+    if (townLotHighWater == 0) return;
+    int lot = TownLotAt(x, y, z);
+    if (lot >= 0 && townLots[lot].kind == LOT_FARM) townComposted++;
 }
 
 // ---------------------------------------------------------------------------

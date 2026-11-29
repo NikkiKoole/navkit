@@ -27,7 +27,7 @@ static const float itemVolumeL[ITEM_TYPE_COUNT] = {
     [ITEM_BERRIES] = 0.1f, [ITEM_DRIED_BERRIES] = 0.1f, [ITEM_WATER] = 0.5f, [ITEM_BOILED_WATER] = 0.5f,
     [ITEM_SANDWICH] = 0.4f, [ITEM_BREAD] = 1.0f, [ITEM_SHARP_STONE] = 0.3f,
     [ITEM_SHORT_STRING] = 0.2f, [ITEM_CORDAGE] = 0.5f, [ITEM_STICKS] = 1.5f,
-    [ITEM_LEAVES] = 3.0f, [ITEM_GRASS] = 3.0f, [ITEM_DRIED_GRASS] = 3.0f,   // light but bulky
+    [ITEM_LEAVES] = 3.0f, [ITEM_GRASS] = 3.0f, [ITEM_DRIED_GRASS] = 3.0f, [ITEM_STRAW] = 3.0f,   // light but bulky
 };
 
 // Price in whole coins at a shop (money.h; 0 = free). A first guess for the city goods; the
@@ -144,6 +144,7 @@ const ItemDef itemDefs[ITEM_TYPE_COUNT] = {
     [ITEM_GUNPOWDER]      = { "Gunpowder",    SPRITE_dirt,           IF_STACKABLE, 20, MAT_NONE, 1.0f, 0.0f, 0.0f },
     [ITEM_COIN]           = { "Money",        SPRITE_middle_dot,     IF_STACKABLE | IF_MONEY, 255, MAT_NONE, 0.0f, 0.0f, 0.0f },
     [ITEM_LEFTOVERS]      = { "Leftovers",    SPRITE_division,       IF_STACKABLE | IF_EDIBLE | IF_SPOILS, 10, MAT_NONE, 0.05f, LEFTOVER_UNIT_NUTRITION, 12.0f },
+    [ITEM_STRAW]          = { "Straw",        SPRITE_grass_trampled, IF_STACKABLE, 20, MAT_NONE, 0.3f, 0.0f, 0.0f },
 };
 #undef MN
 

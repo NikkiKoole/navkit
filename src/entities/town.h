@@ -42,7 +42,7 @@ typedef struct {
     int fridge;              // homes: the fridge's furniture index (-1 none)
     int stockpile;           // homes: the bread stockpile on the fridge (-1 none)
     int ws[TOWN_MAX_LOT_WS], wsCount;   // work: the bakery's stoves and counters (workshops)
-    int stores[TOWN_MAX_LOT_STORES], storeCount;   // bakery: flour store, mill: granary, farm: seed store
+    int stores[TOWN_MAX_LOT_STORES], storeCount;   // bakery: flour store, mill: granary, farm: seed store, barn, compost store
     int supplyX, supplyY;    // bakery / mill: where flour / wheat from outside town is delivered
     int supplyItem;          // the delivered stack (-1 none; checked before use)
 } TownLot;
@@ -107,7 +107,14 @@ extern const char* const townTerrainNames[2];
 extern void (*townSpawnMover)(int x, int y, int z);   // main.c: SpawnMoverAt
 
 void TownTick(float dt);
-void TownNoteHarvest(int x, int y, int z);        // jobs.c: a crop was harvested here
+void TownNoteHarvest(int x, int y, int z);        // jobs.c: a crop was harvested here (a town farm: straw)
+// Compost: a town farm's wheat harvest leaves townStraw straw (while the farm has room for it); the
+// compost pile in the field's back corner turns straw and rotten food into compost, and town farm
+// cells take a load while it all soaks in (TownFertilizeBelow), so fertility no longer runs down.
+extern int townStraw;                             // straw a wheat harvest on a town farm leaves (setting; 0 = none)
+extern int townComposted;                         // loads of compost spread on town farms (not saved)
+int  TownFertilizeBelow(int x, int y, int z);     // jobs.c farm cache: fertilize a cell below this
+void TownNoteCompost(int x, int y, int z);        // jobs.c: a load of compost was spread here
 bool TownMakesFlour(void);                        // a town mill has ground flour
 bool TownMakesWheat(void);                        // a town farm has harvested
 extern int townImported[];                        // emergency imports per item type (not saved)

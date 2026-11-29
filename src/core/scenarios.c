@@ -4988,6 +4988,93 @@ static void CropsPrintStats(void) {
 }
 
 // ---------------------------------------------------------------------------
+// towncompost: a town farm whose field is worn out (fertility 30 everywhere, as after ~5 harvests a
+// cell with nothing put back), straw from earlier harvests lying on the field,
+// three farmhands without homes (anyone does any work). The straw goes on the compost pile, the heap
+// is turned and rots (8 game hours), the compost is spread. A 30 s day: the 3000 ticks of
+// scenarios-check are ~40 game hours. Check: two heaps made, six loads spread, fertility up by them.
+static int townCompostLot = -1, townCompostFertBefore = 0;
+
+static int TownCompostFieldFertility(void) {
+    if (townCompostLot < 0) return 0;
+    const TownLot* L = &townLots[townCompostLot];
+    int n = 0;
+    for (int y = L->y1; y <= L->y2; y++)
+        for (int x = L->x1; x <= L->x2; x++)
+            if (FARM(x, y, L->z).tilled) n += FARM(x, y, L->z).fertility;
+    return n;
+}
+
+static void TownCompostStraw(int x, int y, int n) {
+    int idx = SpawnItem((x + 0.5f) * CELL_SIZE, (y + 0.5f) * CELL_SIZE, 1.0f, ITEM_STRAW);
+    if (idx >= 0) items[idx].stackCount = n;
+}
+
+static void SetupTownCompost(void) {
+    hungerEnabled = thirstEnabled = energyEnabled = false;
+    endlessMoverMode = false;
+    weatherEnabled = false;
+    dayLength = 30.0f;
+    dayNumber = 1;   // spring
+    townStraw = 2;
+    TownAddRoad(0, 1, gridWidth - 1, 3, 1, NULL);
+    townCompostLot = TownAddLot(LOT_FARM, 2, 4, 13, 12, 1, NULL);
+    if (townCompostLot < 0) return;
+    const TownLot* L = &townLots[townCompostLot];
+    for (int y = L->y1; y <= L->y2; y++)
+        for (int x = L->x1; x <= L->x2; x++) {
+            if (!HasFarmDesignation(x, y, 1)) continue;
+            CancelDesignation(x, y, 1);   // tilled already: no till jobs
+            FarmCell* fc = &FARM_MUT(x, y, 1);
+            fc->tilled = 1;
+            fc->fertility = 30;
+            fc->desiredCropType = CROP_WHEAT;
+            farmActiveCells++;
+        }
+    TownCompostStraw(5, 7, 6);   // left by earlier harvests
+    TownCompostStraw(8, 7, 2);
+    TownCompostStraw(11, 10, 4);
+    TownCompostStraw(4, 11, 6);
+    townCompostFertBefore = TownCompostFieldFertility();
+    BuildEntrances();
+    BuildGraph();
+    for (int i = 0; i < 3; i++) SpawnMoverAt(16 + i * 3, 2, 1);
+    currentViewZ = 1;
+    AddMessage("Town compost: a worn-out farm field (fertility 30), 18 straw; the compost pile in the back corner", GREEN);
+}
+
+static int TownCompostHeaps(void) {
+    if (townCompostLot < 0) return 0;
+    const TownLot* L = &townLots[townCompostLot];
+    for (int i = 0; i < L->wsCount; i++) {
+        const Workshop* w = &workshops[L->ws[i]];
+        if (w->active && w->type == WORKSHOP_COMPOST_PILE && w->billCount > 0) return w->bills[0].completedCount;
+    }
+    return 0;
+}
+
+static void TownCompostPrintStats(void) {
+    int cells = townCompostLot >= 0 ? TownFarmStatsOf(townCompostLot).tilled : 0;
+    printf("Town compost: %d heaps made, %d loads spread, field fertility %d -> %d (average over %d cells), %d straw, %d compost left\n",
+           TownCompostHeaps(), townComposted, cells ? townCompostFertBefore / cells : 0,
+           cells ? TownCompostFieldFertility() / cells : 0, cells, TownTotalStock(ITEM_STRAW), TownTotalStock(ITEM_COMPOST));
+}
+
+static bool TownCompostCheck(char* why, int whyLen) {
+    if (townCompostLot < 0) { snprintf(why, (size_t)whyLen, "the farm lot was refused"); return false; }
+    if (TownCompostHeaps() < 2) { snprintf(why, (size_t)whyLen, "%d compost heaps made (want 2 from 18 straw)", TownCompostHeaps()); return false; }
+    if (townComposted < 6) { snprintf(why, (size_t)whyLen, "%d loads of compost spread (want 6)", townComposted); return false; }
+    int gain = TownCompostFieldFertility() - townCompostFertBefore;
+    if (gain != townComposted * FERTILIZE_AMOUNT) {
+        snprintf(why, (size_t)whyLen, "field fertility rose by %d for %d loads (want %d each)", gain, townComposted, FERTILIZE_AMOUNT);
+        return false;
+    }
+    int v = RunStateAudit(false);
+    if (v != 0) { RunStateAudit(true); snprintf(why, (size_t)whyLen, "state audit: %d violations", v); return false; }
+    return true;
+}
+
+// ---------------------------------------------------------------------------
 // field: the field game's map (field_gen.c) as a scenario, for checks: settings fieldRelief and
 // fieldWater pick the kind. Prints the soils, plants, trees, water and walkable areas; the check
 // fails if any walkable area is cut off from the rest.
@@ -6998,6 +7085,8 @@ static const Scenario scenarios[] = {
                    NULL,        SetupClouds, CloudsTickStats, CloudsPrintStats, NULL, 92, 64},
     {"crops",      "Wheat, lentils and flax on soil held parched, dry, normal, moist and soaked (test beds), 20 C in spring: growth, deaths, stress (crop moisture ranges, soil-moisture.md step 5)",
                    NULL,        SetupCrops, NULL, CropsPrintStats, NULL, 32, 32, CropsLiveTick},
+    {"towncompost", "Town: a worn-out farm field (fertility 30) and 18 straw: straw onto the compost pile, a heap rots, farmhands spread the compost (vision/town.md)",
+                   NULL,        SetupTownCompost, NULL, TownCompostPrintStats, TownCompostCheck, 32, 32},
     {"field",      "The field game's map (soils, mixed grass, trees, ground moisture), kind from settings fieldRelief and fieldWater; checks nothing is cut off as generated",
                    NULL,        SetupFieldScenario, NULL, FieldPrintStats, FieldCheck, 64, 64},
     {"rainfall",   "The soak basins without water: a day of steady rain, then dry weather: what soaks in, what stands, how it dries (rainWater, soil-moisture.md)",
