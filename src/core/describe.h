@@ -73,6 +73,8 @@ DescTone MoodTone(float mood);
 
 // Mover `idx` from the live game state (movers[], jobs, items[], furniture[]).
 void DescribeMover(int idx, DescDetail detail, DescLines* out);
+void DescribeMoverPlan(int idx, DescLines* out);   // "Now: Going to a tap (Parched)", "Then: ..." (plan.h)
+DescTone PlanSourceTone(int source);              // a PlanSource's tone: need, you asked, work, own idea
 
 // Animal `idx`: type, behavior, state, grazing/walking/hunting detail, hunt marks.
 void DescribeAnimal(int idx, DescLines* out);

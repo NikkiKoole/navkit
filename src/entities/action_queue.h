@@ -151,6 +151,7 @@ static inline MoverAction ActWait(float gameSeconds) {
 bool QueueCommandAt(int moverIdx, int x, int y, int z, bool append, char* said, int saidLen);
 // "Walk to Chair > [Sit] > Wait" (the current step in brackets), "" when no queue runs
 void QueueDescribe(int moverIdx, char* buf, int len);
+const char* QueueActionLabel(const MoverAction* a);   // "Walk to Chair", "Sit" (a TextFormat buffer)
 #define QUEUE_SIT_WHILE_GH 0.5f   // a commanded sit lasts this long (game hours)
 
 // Sit-then-eat (needs.c): at its food, a mover with a free hand and a free seat nearby takes

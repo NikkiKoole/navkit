@@ -17,6 +17,7 @@
 #include "../entities/workshops.h"
 #include "../entities/stockpiles.h"
 #include "../entities/money.h"
+#include "../entities/plan.h"
 #include "../world/designations.h"
 #include "../world/mechanisms.h"
 
@@ -271,6 +272,37 @@ Rectangle InspectorPanelRect(void) {
     return (Rectangle){x, y, w, h};
 }
 
+// The selected mover's plan in the world: a dotted line from it through each step's place, in
+// the step's colour (need, you asked, work, own idea), a ring on each place. Same level only.
+static void InspPlanDots(Vector2 a, Vector2 b, Color c) {
+    float dx = b.x - a.x, dy = b.y - a.y, len = sqrtf(dx * dx + dy * dy);
+    float gap = 6.0f;
+    for (float t = 0; t < len; t += gap) {
+        float f = t / len;
+        DrawCircleV((Vector2){a.x + dx * f, a.y + dy * f}, 1.5f, c);
+    }
+}
+
+static void DrawMoverPlanLine(int idx) {
+    MoverPlan plan;
+    if (BuildMoverPlan(idx, &plan) == 0) return;
+    const Mover* m = &movers[idx];
+    float size = CELL_SIZE * zoom;
+    Vector2 from = {offset.x + m->x * zoom, offset.y + m->y * zoom};
+    bool fromVisible = (int)m->z == currentViewZ;
+    for (int i = 0; i < plan.count; i++) {
+        const PlanStep* s = &plan.steps[i];
+        if (!s->hasTarget) continue;
+        Color c = DescToneColor(PlanSourceTone(s->source));
+        Vector2 to = {offset.x + (s->x + 0.5f) * size, offset.y + (s->y + 0.5f) * size};
+        bool toVisible = s->z == currentViewZ;
+        if (fromVisible && toVisible) InspPlanDots(from, to, c);
+        if (toVisible) DrawCircleLinesV(to, size * 0.35f, c);
+        from = to;
+        fromVisible = toVisible;
+    }
+}
+
 // Yellow outline around the selected thing (top view, same level only)
 void DrawSelectionHighlight(void) {
     if (frontViewMode || !SelectionValid()) return;
@@ -281,6 +313,7 @@ void DrawSelectionHighlight(void) {
         case SEL_MOVER: {
             const Mover* m = &movers[selection.idx];
             wx = m->x - CELL_SIZE * 0.5f; wy = m->y - CELL_SIZE * 0.5f; wz = (int)m->z;
+            DrawMoverPlanLine(selection.idx);
             break;
         }
         case SEL_ANIMAL: {

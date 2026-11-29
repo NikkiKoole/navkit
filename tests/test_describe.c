@@ -93,7 +93,7 @@ describe(describe_mover) {
         const DescLine* h = FindLine(&d, "Hunger: 20% (Hungry)");
         expect(h != NULL);
         if (h) expect(h->tone == DESC_WARN);
-        expect(FindLine(&d, "Job: IDLE") != NULL);
+        expect(FindLine(&d, "Now: Idle") != NULL);   // the plan (plan.h); "Job:" is debug-only now
     }
 
     it("keeps path and position out of the player view") {

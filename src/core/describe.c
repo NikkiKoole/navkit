@@ -2,6 +2,7 @@
 #include "describe.h"
 #include "../entities/town.h"
 #include "../entities/action_queue.h"
+#include "../entities/plan.h"
 #include "../entities/containers.h"
 #include "../entities/inventory.h"
 #include "../game_state.h"
@@ -441,6 +442,42 @@ static void DescribeMoverDebug(const Mover* m, const Job* job, DescLines* d) {
     }
 }
 
+// The plan (plan.h): what it does now and next, each step with why, in the source's tone
+DescTone PlanSourceTone(int source) {
+    switch (source) {
+        case PLAN_NEED:  return DESC_SOFT_BAD;
+        case PLAN_ORDER: return DESC_BLUE;
+        case PLAN_WORK:  return DESC_MILD;
+        case PLAN_OWN:   return DESC_NORMAL;
+        default:         return DESC_MUTED;
+    }
+}
+
+#define DESC_PLAN_MAX_LINES 5
+void DescribeMoverPlan(int idx, DescLines* out) {
+    MoverPlan plan;
+    if (BuildMoverPlan(idx, &plan) == 0) return;
+    const Mover* m = &movers[idx];
+    for (int i = 0; i < plan.count && i < DESC_PLAN_MAX_LINES; i++) {
+        const PlanStep* s = &plan.steps[i];
+        const char* why = PlanSourceName((PlanSource)s->source);
+        DescTone ignored;
+        switch (s->need) {   // a need step says how bad the need is ("Parched")
+            case PLAN_NEED_HUNGER:  why = HungerLabel(m->hunger, &ignored); break;
+            case PLAN_NEED_THIRST:  why = ThirstLabel(m->thirst, &ignored); break;
+            case PLAN_NEED_ENERGY:  why = EnergyLabel(m->energy, &ignored); break;
+            case PLAN_NEED_BLADDER: why = BladderLabel(m->bladder, &ignored); break;
+            case PLAN_NEED_WARMTH:  why = BodyTempLabel(m->bodyTemp, &ignored); break;
+            default: break;
+        }
+        if (s->source == PLAN_IDLE) DescAdd(out, DESC_MUTED, "Now: %s", s->what);
+        else DescAdd(out, PlanSourceTone(s->source), "%s: %s (%s%s)", i == 0 ? "Now" : "Then", s->what,
+                     why, s->waiting ? ", after that" : "");
+    }
+    if (plan.count > DESC_PLAN_MAX_LINES)
+        DescAdd(out, DESC_MUTED, "  ... %d more", plan.count - DESC_PLAN_MAX_LINES);
+}
+
 void DescribeMover(int idx, DescDetail detail, DescLines* out) {
     out->count = 0;
     if (idx < 0 || idx >= moverCount || !movers[idx].active) return;
@@ -473,12 +510,15 @@ void DescribeMover(int idx, DescDetail detail, DescLines* out) {
     DescribeMoverNeeds(m, out);
     DescribeMoverMood(m, out);
 
-    DescAdd(out, job ? DESC_GOOD : DESC_MUTED, "Job: %s (step %d)",
-            job ? JobTypeName(job->type) : "IDLE", job ? job->step : 0);
-    if (QueueBusy(idx)) {   // the action queue (action_queue.h): what it will do, in order
-        char q[200];
-        QueueDescribe(idx, q, sizeof(q));
-        DescAdd(out, DESC_INFO, "Queue: %s", q);
+    DescribeMoverPlan(idx, out);
+    if (detail == DESC_DEBUG) {
+        DescAdd(out, job ? DESC_GOOD : DESC_MUTED, "Job: %s (step %d)",
+                job ? JobTypeName(job->type) : "IDLE", job ? job->step : 0);
+        if (QueueBusy(idx)) {   // the action queue (action_queue.h): what it will do, in order
+            char q[200];
+            QueueDescribe(idx, q, sizeof(q));
+            DescAdd(out, DESC_INFO, "Queue: %s", q);
+        }
     }
     DescribeMoverGear(m, job, out);
     if (MoverCoins(idx) > 0) { char mb[24]; DescAdd(out, DESC_INFO, "Money: %s", MoneyFormat(MoverCoins(idx), mb, sizeof mb)); }
