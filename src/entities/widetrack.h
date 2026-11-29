@@ -57,7 +57,7 @@ typedef struct {
 #define WT_MAX_SEATS 16        // per car: one per frame tile (2 across x the car's length in cells)
 #define WT_MAX_STOPS 16
 #define WT_STOP_WAITERS 16
-#define WT_DOOR_TIME 4.0f      // seconds a cart stands at a stop (game speed scales it, as trains)
+#define WT_DOOR_TIME 2.0f      // seconds a cart stands at a stop (game speed scales it, as trains)
 
 typedef struct {
     bool active;
@@ -136,14 +136,25 @@ int  WideStopPlatform(int stop, int16_t* outX, int16_t* outY, int max);   // wal
 bool WideStopNearestPlatform(int stop, int fromX, int fromY, int* x, int* y);
 int  WideCarSeats(void);               // seats per car at the current car length
 void WideSeatPose(int cart, int car, int seat, float* x, float* y, float* heading);   // cells
-typedef enum { WT_RIDE_NONE, WT_RIDE_WAITING, WT_RIDE_RIDING, WT_RIDE_ARRIVED } WtRideState;
+typedef enum { WT_RIDE_NONE, WT_RIDE_WAITING, WT_RIDE_RIDING, WT_RIDE_ARRIVED, WT_RIDE_WALKING } WtRideState;
 int  WideRideState(int moverIdx);
 bool WideRideJoin(int moverIdx, int fromStop, int toStop);   // into the stop's line; false: can't
 void WideRideClear(int moverIdx);      // arrived: forget the ride
 void WideRideCancel(int moverIdx);     // out of the line, or off the cart where it is (queue ended)
 bool WideTrackRiding(int moverIdx);    // on a seat: carts move it (mover update, drawing skip it)
-// Order a ride: the mover walks to fromStop's platform and rides to toStop (a player queue)
-bool WideRideOrder(int moverIdx, int fromStop, int toStop);
+// Own choice (setting wideRideChoice): right after a mover without a job got a path, if walking to
+// a stop, the expected wait, the ride and the walk on from the other stop beat walking the path by
+// 10%, it goes to the platform instead (WT_RIDE_WALKING), rides, and once off walks on to the goal
+// it had. Gives up (walks) after waiting WT_WAIT_MAX, or when something else changes its goal.
+#define WT_WAIT_MAX 60.0f          // seconds in line before walking after all
+#define WT_GAVE_UP_COOLDOWN 30.0f  // seconds before a mover that gave up considers a cart again
+extern bool wideRideChoice;
+bool WideRideMaybeTake(int moverIdx);   // true: redirected to a stop
+// The best stop pair for walking from the mover to goal, and that trip's seconds; false: none
+bool WideRideBestTrip(int moverIdx, int goalX, int goalY, int goalZ, int* from, int* to, float* seconds);
+extern int wideRideChosen, wideRideGaveUp;
+// Own rides that ended at their stop: the seconds expected (walk to the stop, wait, ride) and taken
+extern double wideRideExpectSec, wideRideTookSec;
 
 void WideTrackTick(float dt);
 

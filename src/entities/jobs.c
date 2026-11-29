@@ -4090,6 +4090,7 @@ void FreeJobSystem(void) {
 void AddMoverToIdleList(int moverIdx) {
     if (!moverIsInIdleList || moverIdx < 0 || moverIdx >= idleMoverCapacity) return;
     if (moverIsInIdleList[moverIdx]) return;  // Already in list
+    if (WideRideState(moverIdx) == WT_RIDE_WAITING || WideRideState(moverIdx) == WT_RIDE_RIDING) return;   // riding (widetrack.h)
 
     idleMoverList[idleMoverCount++] = moverIdx;
     moverIsInIdleList[moverIdx] = true;
@@ -4130,6 +4131,8 @@ void RebuildIdleMoverList(void) {
                 movers[i].transportExitStation = -1;
                 movers[i].transportTrainIdx = -1;
             }
+            // In a 2-wide cart stop's line or on a cart (widetrack.h): not free for work
+            if (WideRideState(i) == WT_RIDE_WAITING || WideRideState(i) == WT_RIDE_RIDING) continue;
             // Skip movers stuck in unwalkable cells (e.g. built themselves into a wall)
             int mx = (int)(movers[i].x / CELL_SIZE);
             int my = (int)(movers[i].y / CELL_SIZE);

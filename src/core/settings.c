@@ -901,6 +901,8 @@ static const Setting settings[] = {
       "Cells of track between two coupled cars. 3-long cars on radius 4-6 curves need about 1 (their inner corners meet on a curve); 0.5 is enough from radius 8.", NULL),
     SET_BOOL("wideTrackEnvelope", "Show Envelope", "Entities/Wide track", wideTrackEnvelope,
       "Mark the cells a car sweeps outside the 2-wide track: red = the body covers the cell's centre (real overhang on curves), orange = only a corner clips it."),
+    SET_BOOL("wideRideChoice", "Movers Choose Carts", "Entities/Wide track", wideRideChoice,
+      "A mover without a job takes a 2-wide cart when walking to a stop, waiting, riding and walking on beats walking its path by 10%. Off = only ordered rides (widetrack ride)."),
 
     // --- Elevators ---
     SET_FLOAT("elevatorSpeed", "Speed (levels/s)", "Entities/Elevators", elevatorSpeed, 0.1f, 0.2f, 10.0f,

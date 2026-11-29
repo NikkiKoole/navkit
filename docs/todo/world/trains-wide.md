@@ -36,9 +36,22 @@
   Console `widetrack stop line s`, `widetrack ride mover from to`; scenario `widetrack-ride` (8 movers
   commuting between two stops, liveTick re-orders; 3000 ticks: 6 halts, 48 boardings, 40 rides);
   tests `widetrack_rides`. Boarding and getting off are a jump between platform and seat.
-- **Next for riding**: movers choosing the cart themselves (like `ShouldUseTrain`: a far trip with a
-  stop near both ends), E on a cart / stop for the selected mover, walking on and off instead of the
-  jump, stops built in game.
+- **Movers choose the cart** (setting `wideRideChoice`, on): right after a mover without a job gets a
+  path (beside `MaybeTakeTrain`), `WideRideBestTrip` prices every stop pair on its level: walk to
+  the stop (straight line x 1.3), the expected wait (half a cart's round trip / carts, plus doors),
+  the ride, walk on from the other stop. Better than 90% of walking the path: it walks to the
+  platform (`WT_RIDE_WALKING`), waits, rides, and walks on to its own goal once off. Gives up and
+  walks after `WT_WAIT_MAX` 60 s (x patience), when a job / need / other goal takes it over, or with
+  no way to the platform (30 s before it considers a cart again). On an open line a cart takes only
+  riders for stops ahead of it. Riders in line or on a cart are kept out of job assignment.
+  Cart speed now scales with the day length like trains and walking; doors 2 s (was 4).
+  Scenario `widetrack-commute` (152-cell line, 5 stops, 2 carts at 25 cells/s, 24 wanderers):
+  6000 ticks: chose 37, boarded 34, off at their stop 29, gave up 0; expected 13.4 s to the other
+  stop, took 13.8 s; arrivals 311 vs 298 with `--set wideRideChoice 0`. At the default
+  `wideCartSpeed` 6 (walking pace is 6.2 cells/s) nobody rides: a cart needs ~4x walking, as trains.
+- **Next for riding**: jobs riding too (the 1-wide train's job cases: not on the pickup leg, clear
+  on pickup / cancel), E on a cart / stop for the selected mover, walking on and off instead of the
+  jump, stops built in game, a faster default `wideCartSpeed`.
 - **Defaults are still the spike's** (radius 4, car 3x2, gap 1). For the tile look use
   `--set wideCurveRadius 1 --set wideCarLength 2 --set wideCarBogies 1 --set wideCarGap 1.75`.
 

@@ -1671,6 +1671,7 @@ static void AssignNewMoverGoal(Mover* m) {
     MoverPlanPath(moverIdx, start, newGoal);
     m->needsRepath = false;
     if (m->pathLength > 0) MaybeTakeTrain(moverIdx);   // a far goal may be quicker by train
+    if (m->pathLength > 0) WideRideMaybeTake(moverIdx);   // ... or by 2-wide cart (widetrack.h)
 }
 
 // Walking to something a need wants (food, a bed, a toilet, ...): it keeps its goal, so a
@@ -1919,7 +1920,7 @@ void UpdateMovers(void) {
 
         // Transport: RIDING movers are moved by TrainsTick (on a 2-wide cart's seat: WideTrackTick)
         // — skip all normal movement
-        if (m->transportState == TRANSPORT_RIDING || WideTrackRiding(i)) {
+        if (m->transportState == TRANSPORT_RIDING || WideTrackRiding(i) || WideRideState(i) == WT_RIDE_WAITING) {
             m->timeWithoutProgress = 0.0f;
             continue;
         }
@@ -2730,8 +2731,9 @@ void ProcessMoverRepaths(void) {
         m->repathCooldown = REPATH_COOLDOWN_FRAMES;
         moverRepathFails[i] = 0;
 
-        // Transport check: after successful pathfind, consider using train
+        // Transport check: after successful pathfind, consider using train (or a 2-wide cart)
         MaybeTakeTrain(i);
+        WideRideMaybeTake(i);
 
         repathsThisFrame++;
     }

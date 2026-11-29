@@ -289,7 +289,7 @@ describe(widetrack_rides) {
         float sx, sy, sh;
         WideSeatPose(c, 0, 0, &sx, &sy, &sh);
         expect(Near(movers[0].x, sx * CELL_SIZE, 0.01f) && Near(movers[0].y, sy * CELL_SIZE, 0.01f));
-        WideTrackTick(2.0f);                       // still standing (doors open 4 s)
+        WideTrackTick(WT_DOOR_TIME * 0.5f);        // still standing (the doors stay open WT_DOOR_TIME)
         expect(wtCarts[c].atStop == a && Near(wtCarts[c].s, 5.5f, 1e-3f));
         for (int t = 0; t < 40 && WideRideState(0) == WT_RIDE_RIDING; t++) {
             WideTrackTick(0.25f);
@@ -329,6 +329,92 @@ describe(widetrack_rides) {
     }
 }
 
+// A 40-cell straight east along y = 10 from x = 4, stops at 4 (x = 8) and 36 (x = 40), cart speed
+// 25; mover 0 on stop A's platform walking slowly toward (41, 8), with a path
+static int ChoiceSetup(int* stopA, int* stopB) {
+    Fresh();
+    gameSpeed = 1.0f;
+    gameTime = 100.0;
+    wideCartSpeed = 25.0f;
+    wideRideChoice = true;
+    ClearMovers();
+    char err[96];
+    int li = WideTrackLay(4, 10, 0, 0, "40", err, sizeof(err));
+    *stopA = WideStopAdd(li, 4.0f);
+    *stopB = WideStopAdd(li, 36.0f);
+    Point goal = { 41, 8, 0 };
+    InitMover(&movers[0], 8.5f * CELL_SIZE, 8.5f * CELL_SIZE, 0.0f, goal, MOVER_SPEED * 0.25f);
+    moverCount = 1;
+    movers[0].pathLength = 1;   // it has a way: the choice is made right after a path
+    movers[0].pathIndex = -1;
+    return li;
+}
+
+describe(widetrack_choice) {
+    it("a slow walker with a far goal takes the cart, rides, and walks on to its goal") {
+        int a, b;
+        int li = ChoiceSetup(&a, &b);
+        int c = WideCartSpawn(li, 0.0f, 1);
+        expect(WideRideMaybeTake(0));
+        expect(WideRideState(0) == WT_RIDE_WALKING);
+        expect(movers[0].goal.x == 8 && movers[0].goal.y == 8);   // the platform cell it stands on
+        movers[0].pathLength = 0;
+        for (int t = 0; t < 80 && wideRideArrivals == 0; t++) WideTrackTick(0.1f);
+        expect(wideRideBoardings == 1 && wideRideArrivals == 1);
+        expect(WideRideState(0) == WT_RIDE_NONE);
+        expect(movers[0].goal.x == 41 && movers[0].goal.y == 8 && movers[0].needsRepath);
+        expect(wtCarts[c].seat[0][0] == -1);
+        int mx = (int)(movers[0].x / CELL_SIZE);
+        expect(mx >= 39 && mx <= 41);   // got off at stop B
+    }
+
+    it("nobody takes the cart for a short walk, or with the setting off") {
+        int a, b;
+        int li = ChoiceSetup(&a, &b);
+        WideCartSpawn(li, 0.0f, 1);
+        movers[0].goal = (Point){ 14, 8, 0 };
+        expect(!WideRideMaybeTake(0));
+        movers[0].goal = (Point){ 41, 8, 0 };
+        wideRideChoice = false;
+        expect(!WideRideMaybeTake(0));
+        wideRideChoice = true;
+        movers[0].currentJobId = 3;   // a job's walk: not yet
+        expect(!WideRideMaybeTake(0));
+    }
+
+    it("a rider waits for a cart going its way on an open line") {
+        int a, b;
+        int li = ChoiceSetup(&a, &b);
+        int c = WideCartSpawn(li, wtLines[li].length, 1);   // at the far end, coming back west
+        wtCarts[c].dirSign = -1;
+        expect(WideRideJoin(0, a, b));
+        for (int t = 0; t < 400 && wtCarts[c].dirSign < 0; t++) {
+            WideTrackTick(0.05f);
+            expect(!WideTrackRiding(0));   // passes stop A heading west: not its way
+        }
+        for (int t = 0; t < 100 && !WideTrackRiding(0); t++) WideTrackTick(0.05f);
+        expect(WideTrackRiding(0) && wtCarts[c].dirSign > 0);   // on its way back east
+    }
+
+    it("a mover that waited too long walks after all, and not straight back to the cart") {
+        int a, b;
+        int li = ChoiceSetup(&a, &b);
+        WideCartSpawn(li, 0.0f, 1);
+        expect(WideRideMaybeTake(0));
+        movers[0].pathLength = 0;
+        wideCartSpeed = 0.0f;                        // the cart doesn't come
+        WideTrackTick(0.1f);
+        expect(WideRideState(0) == WT_RIDE_WAITING);
+        gameTime += WT_WAIT_MAX + 1.0;
+        WideTrackTick(0.1f);
+        expect(WideRideState(0) == WT_RIDE_NONE && wideRideGaveUp == 1);
+        expect(movers[0].goal.x == 41 && wtStops[a].waitingCount == 0);
+        wideCartSpeed = 25.0f;
+        movers[0].pathLength = 1;
+        expect(!WideRideMaybeTake(0));               // cooling down
+    }
+}
+
 describe(widetrack_not_saved) {
     it("a save holds no wide track, and a load clears it") {
         Fresh();
@@ -351,6 +437,7 @@ int main(int argc, char* argv[]) {
     test(widetrack_loop);
     test(widetrack_cars);
     test(widetrack_rides);
+    test(widetrack_choice);
     test(widetrack_not_saved);
     return summary();
 }

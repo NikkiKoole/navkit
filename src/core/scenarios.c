@@ -7000,6 +7000,63 @@ static bool WideTrackRideCheck(char* why, int whyLen) {
     return true;
 }
 
+// widetrack-commute: movers choose the cart themselves (setting wideRideChoice). A long straight
+// line across a wide map with five stops and two carts going back and forth; 24 movers wander to
+// random goals and ride when walking to a stop, waiting, riding and walking on is quicker.
+static int wtcLine = -1;
+
+static void SetupWideTrackCommute(void) {
+    endlessMoverMode = true;
+    moodEnabled = false;
+    hungerEnabled = thirstEnabled = energyEnabled = false;
+    wideCartSpeed = 25.0f;   // ~4x walking, as trains: worth it past a short walk
+    wideCurveRadius = 1;
+    wideCarLength = 3.0f;
+    wideCarBogies = 1.5f;
+    wideCarGap = 1.75f;
+    char err[96] = "";
+    wtcLine = WideTrackLay(4, 16, 1, 0, "152", err, sizeof(err));
+    if (wtcLine < 0) { TraceLog(LOG_WARNING, "widetrack-commute: %s", err); return; }
+    for (int k = 0; k < 5; k++) WideStopAdd(wtcLine, 6.0f + k * (wtLines[wtcLine].length - 12.0f) / 4.0f);
+    WideCartSpawn(wtcLine, 0.0f, 2);
+    WideCartSpawn(wtcLine, wtLines[wtcLine].length, 2);
+    for (int i = 0; i < 24; i++) SpawnMoverAt(6 + (i % 12) * 13, 4 + (i / 12) * 22, 1);
+    currentViewZ = 1;
+    AddMessage("Wide track: movers take the cart when it's quicker than walking (setting wideRideChoice)", GREEN);
+}
+
+static void WideTrackCommutePrintStats(void) {
+    printf("\n=== WIDE TRACK COMMUTE ===\n");
+    printf("line %d: %.0f cells, %d stops; halts %d\n", wtcLine, wtcLine >= 0 ? wtLines[wtcLine].length : 0.0f,
+           WideStopCount(), wideRideStops);
+    printf("chose the cart %d; boarded %d; got off at their stop %d; gave up and walked %d\n",
+           wideRideChosen, wideRideBoardings, wideRideArrivals, wideRideGaveUp);
+    if (wideRideArrivals > 0)
+        printf("to the other stop, per own ride: expected %.1f s, took %.1f s\n",
+               wideRideExpectSec / wideRideArrivals, wideRideTookSec / wideRideArrivals);
+    if (moverCount > 0 && wtcLine >= 0) {   // the trade-off for mover 0 going from one end of the line to the other
+        float spc = MoverWalkSecondsPerCell(0);
+        int from, to;
+        float ride;
+        Mover save = movers[0];
+        movers[0].x = 6.5f * CELL_SIZE; movers[0].y = 14.5f * CELL_SIZE; movers[0].z = 1;
+        bool ok = WideRideBestTrip(0, 154, 14, 1, &from, &to, &ride);
+        movers[0] = save;
+        printf("walking %.2f s/cell (%.1f cells/s), cart %.1f cells/s; end to end (148 cells): walk %.0f s, by cart %s%.0f s\n",
+               spc, spc > 0 ? 1.0f / spc : 0.0f, wideCartSpeed * 60.0f / dayLength, 148.0f * spc, ok ? "" : "(no trip) ", ok ? ride : 0.0f);
+    }
+}
+
+static bool WideTrackCommuteCheck(char* why, int whyLen) {
+    if (wtcLine < 0) { snprintf(why, (size_t)whyLen, "no line"); return false; }
+    if (wideRideChoice && wideRideArrivals < 4) {
+        snprintf(why, (size_t)whyLen, "only %d own-choice rides ended at their stop (chose %d, gave up %d)",
+                 wideRideArrivals, wideRideChosen, wideRideGaveUp);
+        return false;
+    }
+    return true;
+}
+
 static const Scenario scenarios[] = {
     {"ladders",    "Ground + deck joined by one ladder, 16 wandering movers: watch the queue",
                    NULL,        SetupLadders,  LadderTickStats, LadderPrintStats, LadderCheck, 0, 0},
@@ -7099,6 +7156,8 @@ static const Scenario scenarios[] = {
                    NULL,        SetupWideTrackLoop, WideTrackTickStats, WideTrackPrintStats, WideTrackCheck, 48, 44},
     {"widetrack-ride", "2-wide cart with seats: 8 movers ride between two stops on an S-bend line, sitting, and back again (console widetrack stop / ride)",
                    NULL,        SetupWideTrackRide, NULL, WideTrackRidePrintStats, WideTrackRideCheck, 40, 32, WideRideReorder},
+    {"widetrack-commute", "2-wide line across a wide map, 5 stops, 2 carts: 24 wandering movers take the cart when it's quicker (setting wideRideChoice)",
+                   NULL,        SetupWideTrackCommute, NULL, WideTrackCommutePrintStats, WideTrackCommuteCheck, 160, 32},
     {"metro",      "Four coloured lines (circle, east-west, two north-south) with interchanges, 48 movers",
                    NULL,        SetupMetro, MetroTickStats, MetroPrintStats, MetroCheck, 320, 240},
     {"transfer",   "A T of three loop lines: trips between the ends need a change of line, 40 movers (compare useTrainTransfers 0)",
