@@ -920,9 +920,12 @@ static const Recipe* BillRecipe(const Workshop* ws, const Bill* bill) {
     return (bill->recipeIdx >= 0 && bill->recipeIdx < recipeCount) ? &recipes[bill->recipeIdx] : NULL;
 }
 
+// Never NULL: a recipe matching a kind of item (compost: anything compostable) has no input type
 static const char* RecipeInputName(const Recipe* r, int which) {
-    if (which == 1) return r->inputItemMatch == ITEM_MATCH_ANY_FUEL ? "Any Fuel" : ItemName(r->inputType);
-    return ItemName(which == 2 ? r->inputType2 : r->inputType3);
+    if (which == 1 && r->inputItemMatch == ITEM_MATCH_ANY_FUEL) return "Any Fuel";
+    if (which == 1 && r->inputItemMatch == ITEM_MATCH_ANY_COMPOSTABLE) return "Compostables";
+    const char* n = ItemName(which == 1 ? r->inputType : which == 2 ? r->inputType2 : r->inputType3);
+    return n ? n : "?";
 }
 
 void DescribeWorkshopStatus(int wsIdx, DescLines* out) {

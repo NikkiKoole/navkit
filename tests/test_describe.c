@@ -359,6 +359,17 @@ describe(click_selection) {
         expect(!workshops[ws].markedForDeconstruct);
     }
 
+    it("describes a waiting compost pile's bill (its input is a kind, not an item type)") {
+        int ws = CreateWorkshop(10, 10, 1, WORKSHOP_COMPOST_PILE);
+        expect(ws >= 0);
+        if (ws < 0) return;
+        WorkshopAddBill(ws, 0);
+        DescLines d = {0};
+        DescribeWorkshopBill(ws, 0, false, &d);   // crashed: strncat of a NULL item name
+        expect(d.count == 2 && strstr(d.lines[1].text, "Compostables") != NULL);
+        DeleteWorkshop(ws);
+    }
+
     it("picks a stockpile and edits it through the shared stockpile actions") {
         SetupFlat();
         ClearStockpiles();
