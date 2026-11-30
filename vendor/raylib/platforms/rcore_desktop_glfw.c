@@ -1735,7 +1735,13 @@ static void WindowPosCallback(GLFWwindow* window, int x, int y)
 }
 static void WindowContentScaleCallback(GLFWwindow *window, float scalex, float scaley)
 {
+    // NavKit patch: on APPLE the system scales the framebuffer itself (InitPlatform leaves
+    // screenScale at identity there, SetupViewport multiplies by the DPI). macOS sends this
+    // callback again on wake from sleep (scale 2 on a Retina screen): setting screenScale
+    // here then drew everything, UI and text included, twice as big.
+#if !defined(__APPLE__)
     CORE.Window.screenScale = MatrixScale(scalex, scaley, 1.0f);
+#endif
 }
 
 // GLFW3 WindowIconify Callback, runs when window is minimized/restored
