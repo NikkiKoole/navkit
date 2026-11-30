@@ -368,6 +368,8 @@ static StepResult QStepRideWide(int moverIdx, MoverAction* a) {
             return STEP_DONE;
         case WT_RIDE_WAITING:
         case WT_RIDE_RIDING:
+        case WT_RIDE_BOARDING:
+        case WT_RIDE_ALIGHTING:
             m->timeWithoutProgress = 0.0f;
             return STEP_RUNNING;
         default: break;
@@ -543,6 +545,8 @@ const char* QueueStepName(int moverIdx) {
             switch (WideRideState(moverIdx)) {
                 case WT_RIDE_WAITING: return TextFormat("Waiting for the cart at stop %d", a->target);
                 case WT_RIDE_RIDING:  return TextFormat("Riding the cart to stop %d", a->pad);
+                case WT_RIDE_BOARDING:  return "Getting on the cart";
+                case WT_RIDE_ALIGHTING: return "Getting off the cart";
                 default:              return TextFormat("Walking to stop %d", a->target);
             }
         default:          return NULL;

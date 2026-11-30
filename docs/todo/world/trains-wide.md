@@ -119,8 +119,13 @@
   0.836-0.840 ms/tick, interleaved runs).
 - **The 1-wide train on the same seam** (2026-11-30): see `trains.md` Phase 3; `MoverOnTransitLeg` /
   `MoverHeldByTransit` (mover.c) cover both, the train checks in the pickup / carry steps are gone.
-- **Next for riding**: E on a cart / stop
-  for the selected mover, walking on and off instead of the jump, stops built in game, a faster
+- **Getting on and off** (2026-11-30, user's picks: over the side, everyone at once): a waiter takes
+  the free seat nearest it, its own side first (`NearestFreeSeat`), and steps onto it at its walking
+  pace (`WT_RIDE_BOARDING`, `WtSteppingTick`); a rider steps from its seat to the platform cell
+  beside it (`WT_RIDE_ALIGHTING`). The cart stands until everyone is on or off (`CartStepping`).
+  Was: everyone onto seats in one tick, seats filled from the front (a 6-cell jump). Saves don't
+  keep the step (on = seated, off = got off). Plan line: "Getting on / off the cart".
+- **Next for riding**: E on a cart / stop for the selected mover, stops built in game, a faster
   default `wideCartSpeed`.
 - **Drawn with the mouse** (user's pick: drag a route): Draw > traiN (N) > Wide track (W). Press and
   release snap to grid corners; a drag lays a straight, one corner (`wideCurveRadius`) and a

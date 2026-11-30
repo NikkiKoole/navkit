@@ -40,6 +40,11 @@ static bool LineHas(int line, int x, int y) {
 
 static bool Near(float a, float b, float tol) { return fabsf(a - b) <= tol; }
 
+// Stepping on over the side takes a moment (walking pace): tick until mover mi sits
+static void UntilSeated(int mi) {
+    for (int t = 0; t < 400 && !WideTrackRiding(mi); t++) WideTrackTick(0.05f);
+}
+
 describe(widetrack_cells) {
     it("a straight on the line between two rows covers exactly those two rows") {
         Fresh();
@@ -289,16 +294,24 @@ describe(widetrack_rides) {
         WideTrackTick(1.0f);                       // 6 cells would pass it: it halts with its middle there
         expect(wtCarts[c].atStop == a);
         expect(Near(wtCarts[c].s, 5.5f, 1e-3f));
-        expect(WideTrackRiding(0) && wtStops[a].waitingCount == 0);
+        expect(WideRideState(0) == WT_RIDE_BOARDING && wtStops[a].waitingCount == 0);   // stepping on
+        int car = wtCarts[c].seat[0][0] == 0 ? 0 : -1, seat = 0;
+        for (int s2 = 0; s2 < WT_MAX_SEATS && car < 0; s2++) if (wtCarts[c].seat[0][s2] == 0) { car = 0; seat = s2; }
+        expect(car == 0);
         float sx, sy, sh;
-        WideSeatPose(c, 0, 0, &sx, &sy, &sh);
+        WideSeatPose(c, 0, seat, &sx, &sy, &sh);
+        float x0 = movers[0].x;
+        WideTrackTick(0.05f);
+        expect(fabsf(movers[0].x - x0) < CELL_SIZE * 0.5f);   // a step, not a jump
+        UntilSeated(0);
+        expect(WideTrackRiding(0));
         expect(Near(movers[0].x, sx * CELL_SIZE, 0.01f) && Near(movers[0].y, sy * CELL_SIZE, 0.01f));
-        WideTrackTick(WT_DOOR_TIME * 0.5f);        // still standing (the doors stay open WT_DOOR_TIME)
+        WideTrackTick(WT_DOOR_TIME * 0.25f);       // still standing (the doors stay open WT_DOOR_TIME)
         expect(wtCarts[c].atStop == a && Near(wtCarts[c].s, 5.5f, 1e-3f));
-        for (int t = 0; t < 40 && WideRideState(0) == WT_RIDE_RIDING; t++) {
+        for (int t = 0; t < 80 && WideRideState(0) != WT_RIDE_ARRIVED; t++) {
             WideTrackTick(0.25f);
             if (WideTrackRiding(0)) {              // carried along on its seat
-                WideSeatPose(c, 0, 0, &sx, &sy, &sh);
+                WideSeatPose(c, 0, seat, &sx, &sy, &sh);
                 expect(Near(movers[0].x, sx * CELL_SIZE, 0.01f));
             }
         }
@@ -310,6 +323,45 @@ describe(widetrack_rides) {
         expect(wideRideBoardings == 1 && wideRideArrivals == 1);
         WideRideClear(0);
         expect(WideRideState(0) == WT_RIDE_NONE);
+    }
+
+    it("each waiter steps onto the free seat nearest it, its own side first") {
+        int a, b;
+        int li = RideSetup(&a, &b);
+        int c = WideCartSpawn(li, 0.0f, 1);
+        // mover 0 at the car's west end above the track (y 8), mover 1 at its east end below (y 11)
+        Point g = { 7, 8, 0 };
+        InitMover(&movers[1], 9.5f * CELL_SIZE, 11.5f * CELL_SIZE, 0.0f, g, MOVER_SPEED);
+        moverCount = 2;
+        movers[0].x = 7.5f * CELL_SIZE;
+        expect(WideRideJoin(0, a, b) && WideRideJoin(1, a, b));
+        WideTrackTick(1.0f);
+        expect(WideRideState(0) == WT_RIDE_BOARDING && WideRideState(1) == WT_RIDE_BOARDING);
+        for (int mi = 0; mi < 2; mi++) {
+            int seat = -1;
+            for (int k = 0; k < WT_MAX_SEATS; k++) if (wtCarts[c].seat[0][k] == mi) seat = k;
+            expect(seat >= 0);
+            float sx, sy, sh;
+            WideSeatPose(c, 0, seat, &sx, &sy, &sh);
+            expect(fabsf(sx - movers[mi].x / CELL_SIZE) < 1.2f);       // the seat in front of it
+            expect((sy < 10.0f) == (movers[mi].y / CELL_SIZE < 10.0f));  // on its side of the line
+        }
+    }
+
+    it("the cart stands until a slow boarder is on") {
+        int a, b;
+        int li = RideSetup(&a, &b);
+        int c = WideCartSpawn(li, 0.0f, 1);
+        movers[0].speed = MOVER_SPEED * 0.04f;   // very slow: the step on outlasts the doors
+        expect(WideRideJoin(0, a, b));
+        WideTrackTick(1.0f);
+        expect(WideRideState(0) == WT_RIDE_BOARDING);
+        for (int t = 0; t < 10; t++) WideTrackTick(WT_DOOR_TIME * 0.2f);   // the door time is over
+        expect(WideRideState(0) == WT_RIDE_BOARDING && wtCarts[c].atStop == a);   // still waiting for it
+        UntilSeated(0);
+        expect(WideTrackRiding(0));
+        WideTrackTick(WT_DOOR_TIME);
+        expect(wtCarts[c].atStop != a);   // seated: off it goes
     }
 
     it("a cart with nobody to pick up or drop off runs past a stop") {
@@ -327,6 +379,7 @@ describe(widetrack_rides) {
         WideCartSpawn(li, 0.0f, 1);
         expect(WideRideJoin(0, a, b));
         WideTrackTick(1.0f);
+        UntilSeated(0);
         expect(WideTrackRiding(0));
         expect(WideTrackRemove(li));
         expect(WideRideState(0) == WT_RIDE_NONE);
@@ -792,13 +845,16 @@ describe(widetrack_saved) {
         int c = WideCartSpawn(li, 0.0f, 1);
         expect(WideRideJoin(0, a, b));
         WideTrackTick(1.0f);
+        UntilSeated(0);
         expect(WideTrackRiding(0));
         expect(SaveWorld("/tmp/test_widetrack_save.bin"));
         ClearWideTrack();
         expect(!WideTrackRiding(0));
         expect(LoadWorld("/tmp/test_widetrack_save.bin"));
-        expect(WideTrackRiding(0) && wtCarts[c].seat[0][0] == 0);
-        for (int t = 0; t < 60 && WideRideState(0) == WT_RIDE_RIDING; t++) WideTrackTick(0.25f);
+        bool seated = false;
+        for (int k = 0; k < WT_MAX_SEATS; k++) seated = seated || wtCarts[c].seat[0][k] == 0;
+        expect(WideTrackRiding(0) && seated);
+        for (int t = 0; t < 80 && WideRideState(0) != WT_RIDE_ARRIVED; t++) WideTrackTick(0.25f);
         expect(WideRideState(0) == WT_RIDE_ARRIVED && wtCarts[c].atStop == b);
         remove("/tmp/test_widetrack_save.bin");
     }

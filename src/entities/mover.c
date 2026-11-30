@@ -1930,7 +1930,7 @@ void UpdateMovers(void) {
 
         // Transport: RIDING movers are moved by TrainsTick (on a 2-wide cart's seat: WideTrackTick)
         // — skip all normal movement
-        if (m->transportState == TRANSPORT_RIDING || WideTrackRiding(i) || WideRideState(i) == WT_RIDE_WAITING) {
+        if (m->transportState == TRANSPORT_RIDING || WideRideHolds(i)) {   // (2-wide: in line, stepping, seated)
             m->timeWithoutProgress = 0.0f;
             continue;
         }

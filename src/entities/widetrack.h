@@ -164,12 +164,16 @@ int  WideStopPlatform(int stop, int16_t* outX, int16_t* outY, int max);   // wal
 bool WideStopNearestPlatform(int stop, int fromX, int fromY, int* x, int* y);
 int  WideCarSeats(void);               // seats per car at the current car length
 void WideSeatPose(int cart, int car, int seat, float* x, float* y, float* heading);   // cells
-typedef enum { WT_RIDE_NONE, WT_RIDE_WAITING, WT_RIDE_RIDING, WT_RIDE_ARRIVED, WT_RIDE_WALKING } WtRideState;
+// BOARDING / ALIGHTING: stepping between its platform spot and its seat at walking pace (over the
+// side, to the free seat nearest it; off to the platform cell beside the seat); the cart stands until
+// everyone is on or off. Appended: saves store the number.
+typedef enum { WT_RIDE_NONE, WT_RIDE_WAITING, WT_RIDE_RIDING, WT_RIDE_ARRIVED, WT_RIDE_WALKING,
+               WT_RIDE_BOARDING, WT_RIDE_ALIGHTING } WtRideState;
 int  WideRideState(int moverIdx);
 bool WideRideJoin(int moverIdx, int fromStop, int toStop);   // into the stop's line; false: can't
 void WideRideClear(int moverIdx);      // arrived: forget the ride
 void WideRideCancel(int moverIdx);     // out of the line, or off the cart where it is (queue ended)
-bool WideTrackRiding(int moverIdx);    // on a seat: carts move it (mover update, drawing skip it)
+bool WideTrackRiding(int moverIdx);    // sitting on a seat: drawn seated by the cart (drawing skips it)
 // Own choice (setting wideRideChoice): right after a mover got a path, if walking to a stop, the
 // expected wait, the ride and the walk on from the other stop beat walking the path by 10%, it
 // takes the cart. The ride is a leg of its trip, under its goal: the goal stays where it was going
