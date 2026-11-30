@@ -224,7 +224,7 @@ static void DrawPlayerHUD(void) {
     CommandButtonInline(bx, y, "10x", "speed 10");
     y += 22;
 
-    // Tools and the mover roster: tab bar bottom left (src/render/play_hud.c)
+    // The bottom bar: tools and the roster (src/render/play_hud.c)
     DrawPlayHudTabs();
     DrawTownOverview();   // town games: the town in one line, top centre
     y += 4;
@@ -273,12 +273,13 @@ static void DrawPlayerHUD(void) {
         DrawTextEx(font, hint, hintPos, hintSize, 2.0f, (Color){150, 150, 150, 255});
     }
 
-    // Hint text
-    if (inputAction != ACTION_NONE) {
-        DrawTextShadow("L-drag designate  R-drag cancel  ESC: back", 10, (int)y, 12, (Color){180, 180, 100, 255});
-        y += 16;
-    }
     DrawTextShadow("TAB: dev UI", 10, (int)y, 12, (Color){100, 100, 100, 255});
+}
+
+// The soil tools' pile radius, drawn in the bottom bar's hints row (play_hud.c)
+void DrawSoilPileRadius(float x, float y) {
+    DraggableFloatT(x, y, "Pile Radius", &soilPileRadius, 0.5f, 1.0f, 10.0f,
+        "Shift+draw: How far soil spreads when piling (1-10)");
 }
 
 void DrawUI(void) {
@@ -288,6 +289,7 @@ void DrawUI(void) {
     }
 
     ui_begin_frame();
+    DrawPlayHudTabs();   // the bottom bar (play_hud.c), the same with the dev UI on
     float y = 30.0f;
     float x = 10.0f;
     float ix = x + 10;  // indented x for sub-sections

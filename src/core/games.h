@@ -64,9 +64,12 @@ const GameDef* GameCurrent(void);            // last game started, or NULL
 // save or at startup) the one matching gameMode.
 const GameDef* GameActive(void);
 GameToolContext GameToolContextNow(void);   // scans items once
-// Whether the game offers this tool with the dev UI off (allTools, or listed and available).
-// With the dev UI on every tool is offered: it is the cheat overlay.
-bool GameOffersAction(const GameDef* game, int action, const GameToolContext* ctx);
+// What the game does with a tool when the dev UI is off (with it on every tool is offered:
+// it is the cheat overlay). recipe: a CONSTRUCTION_* the tool would build, -1 = the tool at
+// all. LOCKED = listed, not yet available: shown greyed, *needs says what's missing.
+typedef enum { TOOL_HIDDEN, TOOL_LOCKED, TOOL_OFFERED } GameToolState;
+GameToolState GameToolStateOf(const GameDef* game, int action, int recipe, const GameToolContext* ctx, const char** needs);
+bool GameOffersAction(const GameDef* game, int action, const GameToolContext* ctx);   // OFFERED
 
 // Start a game by name. Returns false (and prints the known names) if unknown.
 bool StartGame(const char* name);

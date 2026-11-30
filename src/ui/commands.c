@@ -1052,6 +1052,16 @@ static void RunToolTree(const CmdValue* v) {
     }
 }
 
+// bar: open a bottom bar tab (and group) by name, as a click does
+static void RunBar(const CmdValue* v) {
+    char tab[32];
+    const char* sp = strchr(v[0].s, ' ');
+    int len = sp ? (int)(sp - v[0].s) : (int)strlen(v[0].s);
+    snprintf(tab, sizeof(tab), "%.*s", len, v[0].s);
+    const char* group = sp ? sp + 1 : NULL;
+    if (!PlayHudOpen(tab, group)) FindSay(TextFormat("bar: no tab '%s'%s%s here", tab, group ? " / " : "", group ? group : ""));
+}
+
 static void RunShake(const CmdValue* v) {
     static const float strength[] = { 2.0f, 4.0f, 8.0f }, duration[] = { 0.2f, 0.4f, 0.6f };
     TriggerScreenShake(strength[v[0].choice], duration[v[0].choice]);
@@ -1213,6 +1223,8 @@ static const CommandDef commandTable[] = {
       0, { { 0 } }, RunSupport, NULL },
     { "cutscene", "Rendering & Debug", "Play the test cutscene", 0, { { 0 } }, RunCutscene, NULL },
     { "shake", "Rendering & Debug", "Screen shake: small, medium, large", 1, { ARG_CHOICE("size", shakeChoices) }, RunShake, NULL },
+    { "bar", "Dev", "Open a bottom bar tab and group by name: bar huisje, bar klusje dig",
+      1, { { .name = "tab", .type = CARG_TEXT } }, RunBar, NULL },
     { "tooltree", "Dev", "The bottom bar's tools by tab and group, as the active game offers them with the dev UI off (all: every tool, * = dev)",
       1, { { .name = "all", .type = CARG_CHOICE, .optional = true, .choices = tooltreeChoices, .choiceCount = 1 } }, RunToolTree, NULL },
     { "tool", "Dev", "Pick a tool by name, as the find palette does: tool farm, tool wall",

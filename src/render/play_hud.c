@@ -1,7 +1,22 @@
-// play_hud.c - The play HUD's tab bar and the face strip, bottom left (dev UI off).
+// play_hud.c - The bottom bar (dev UI on or off), the face strip and the view strip.
 //
-//   [Huisje] [Boompje] [Beestje (2)]  [:)] [:|] [:)]    click a tab to open its row above it
-//                                     ‾‾‾  ‾‾‾  ‾‾‾     a face per person: click = select + follow
+// docs/todo/ui-redesign.md "Plan 2026-11-30". Bottom row, left: the tabs and the faces.
+//
+//    Build   Zones   Transport                    <- the open tab's groups
+//   [Wall] [Floor] [Door] [Ladder] ...            <- the open group's tools (greyed: locked)
+//   [Huisje] [Spulletjes] [Klusje] [Dev]  (:)(:|)(:)
+//
+// With a tool picked the panel shows its path, its choices (the tool's option, or its group's
+// tools when it has none) and its mouse hints:
+//
+//   Huisje > Build > Wall                 [now | order]   <- the switch with the dev UI only
+//   [Stone] [Wood] [Dirt] ...  >
+//   L-drag place - R-drag erase - Esc back
+//
+// The tree is the action registry's (ActionPlace: tab, group, dev flag). A game offers the
+// tools its GameDef says (GameToolStateOf); with the dev UI on every tool shows (cheat overlay)
+// plus the Dev tab. A group holding one tool with a recipe option (Furniture) lists the
+// recipes as its tools. Beestje is the roster: movers (click: select + follow) and animals.
 //
 // The face strip (up to HUD_MAX_FACES people): each face with a line in the colour of why it
 // does what it does now (plan.h: own need / you asked / work / own idea), a dot when a need
@@ -9,13 +24,9 @@
 // the strip on, Beestje lists only the animals (and is hidden without any); a bigger group
 // gets the old name list in Beestje instead of faces.
 //
-// Huisje (build) and Boompje (nature) show the active game's tools for that tab
-// (GameDef.tools in src/core/games.c, each tool names its HudTab). Beestje shows
-// the movers (click: select + follow) and animals (click: select + go there).
-//
 // Layout() runs twice per frame, like the inspector panel: from main.c before
 // input (draw == false) to know which screen area to keep clicks out of, and
-// from DrawPlayerHUD to draw and handle clicks.
+// from DrawUI to draw and handle clicks.
 #include "../core/describe.h"
 #include "../entities/town.h"
 #include "play_hud.h"
@@ -28,6 +39,10 @@
 #include "../entities/animals.h"
 #include "../entities/belts.h"
 #include "../entities/plan.h"
+#include "../core/action_registry.h"
+#include <ctype.h>
+#include <string.h>
+#include <strings.h>
 
 Color DescToneColor(DescTone tone);   // tooltips.c
 void DrawMoverFaceIcon(int i, Rectangle dest);   // rendering.c
@@ -44,13 +59,18 @@ void DrawMoverFaceIcon(int i, Rectangle dest);   // rendering.c
 #define HUD_FACE        36   // a face tile
 #define HUD_FACE_GAP    4
 
-static int openTab = -1;   // HudTab, or -1 when all tabs are closed
+static int openTab = -1;              // ToolTab, or -1 when all tabs are closed
+static const char* openGroup = NULL;  // the open tab's group (a registry group string, NULL = "Other")
+static bool openGroupSet = false;     // false: the tab's first group
+static int choiceScroll = 0;          // first choice shown when the choices don't fit
 
-static const char* const tabNames[HUD_TAB_COUNT] = {"Huisje", "Boompje", "Beestje"};
-static const char* const tabTips[HUD_TAB_COUNT] = {
-    "Build: stockpiles, zones, fires, beds",
-    "Nature: gather, harvest, knap, explore",
+static const char* const tabTips[TOOLTAB_COUNT] = {
+    "",
+    "Structure: walls, floors, doors, ladders, zones",
+    "Objects: furniture and workshops",
+    "Orders: dig, chop, gather, harvest, clean, explore, hunt",
     "People and animals: click one to select it and go there",
+    "Dev tools: water, fire, sculpt, soil, ...",
 };
 
 static float ButtonWidth(const char* label) {
@@ -171,9 +191,367 @@ static Rectangle Place(RowLayout* L, float w) {
     return r;
 }
 
-static bool ToolActive(const GameTool* tool) {
-    return inputAction == (InputAction)tool->action &&
-           (tool->recipe < 0 || IsBuildRecipeSelected(tool->recipe));
+// ---- The tool tree (ActionPlace) as the bar shows it ----
+
+typedef struct {
+    InputAction action;   // the tool (the order side of a now/order pair)
+    int recipe;           // a recipe piece (Furniture's beds, chairs ...), else -1
+    char label[40];
+    GameToolState state;
+    const char* needs;    // LOCKED: what it waits for
+} BarTool;
+
+#define BAR_MAX_TOOLS 48
+#define BAR_MAX_GROUPS 12
+
+// "cHannel" -> "Channel", "remove ramp(Z)" -> "Remove ramp" (the old bar showed its key in the text)
+static void ToolLabel(const char* text, char* out, int size) {
+    int n = 0;
+    for (int i = 0; text && text[i] && n < size - 1; i++) {
+        if (text[i] == '(') break;
+        char c = (char)tolower((unsigned char)text[i]);
+        out[n] = (n == 0) ? (char)toupper((unsigned char)c) : c;
+        n++;
+    }
+    while (n > 0 && out[n - 1] == ' ') n--;
+    out[n] = 0;
+}
+
+static GameToolState ToolStateNow(InputAction a, int recipe, const GameToolContext* ctx, const char** needs) {
+    if (needs) *needs = NULL;
+    if (devUI) return TOOL_OFFERED;
+    return GameToolStateOf(GameActive(), (int)a, recipe, ctx, needs);
+}
+
+static bool IsCategory(InputAction a) {
+    for (int k = 0; k < ACTION_REGISTRY_COUNT; k++)
+        if (ACTION_REGISTRY[k].parentAction == a) return true;
+    return false;
+}
+
+// A tool the bar lists: not ACTION_NONE, not the now side of a pair, not a category
+static bool IsBarTool(const ActionDef* d) {
+    if (d->action == ACTION_NONE || !d->barDisplayText) return false;
+    if (d->requiredMode == MODE_DRAW && d->twin != ACTION_NONE) return false;
+    return !IsCategory(d->action);
+}
+
+static bool SameGroup(const char* a, const char* b) {
+    return (a == NULL) == (b == NULL) && (!a || strcmp(a, b) == 0);
+}
+
+// The tools of a tab's group, hidden ones left out
+static int GroupTools(int tab, const char* group, const GameToolContext* ctx, BarTool* out) {
+    int n = 0, firstTool = -1, toolCount = 0;
+    for (int i = 0; i < ACTION_REGISTRY_COUNT; i++) {
+        const ActionDef* d = &ACTION_REGISTRY[i];
+        if (!IsBarTool(d)) continue;
+        ToolPlace p = ActionPlace(d->action);
+        if ((int)p.tab != tab || !SameGroup(p.group, group)) continue;
+        toolCount++;
+        if (firstTool < 0) firstTool = i;
+        if (n >= BAR_MAX_TOOLS) continue;
+        BarTool* t = &out[n];
+        t->action = d->action;
+        t->recipe = -1;
+        t->state = ToolStateNow(d->action, -1, ctx, &t->needs);
+        if (t->state == TOOL_HIDDEN) continue;
+        ToolLabel(d->barDisplayText, t->label, sizeof(t->label));
+        n++;
+    }
+    // One tool with recipes in its group (Furniture): the recipes are the group's tools
+    if (toolCount == 1) {
+        const ActionDef* d = &ACTION_REGISTRY[firstTool];
+        const ActionOption* o = GetActionOption(d->action);
+        if (o && o->recipeAt) {
+            n = 0;
+            int count = o->count(o->ctx);
+            for (int i = 0; i < count && n < BAR_MAX_TOOLS; i++) {
+                BarTool* t = &out[n];
+                t->action = d->action;
+                t->recipe = o->recipeAt(o->ctx, i);
+                t->state = ToolStateNow(d->action, t->recipe, ctx, &t->needs);
+                if (t->state == TOOL_HIDDEN) continue;
+                snprintf(t->label, sizeof(t->label), "%s", o->nameAt(o->ctx, i));
+                n++;
+            }
+        }
+    }
+    return n;
+}
+
+// The groups of a tab that have tools to show, in a fixed order
+static int TabGroups(int tab, const GameToolContext* ctx, const char** out) {
+    static const char* const order[] = {"Build", "Zones", "Furniture", "Workshops", "Dig", "Nature", NULL,
+                                        "Transport", "Town", "Soil"};
+    const int orderCount = (int)(sizeof(order) / sizeof(order[0]));
+    const char* found[BAR_MAX_GROUPS];
+    int foundCount = 0;
+    for (int i = 0; i < ACTION_REGISTRY_COUNT; i++) {
+        const ActionDef* d = &ACTION_REGISTRY[i];
+        if (!IsBarTool(d)) continue;
+        ToolPlace p = ActionPlace(d->action);
+        if ((int)p.tab != tab) continue;
+        bool seen = false;
+        for (int g = 0; g < foundCount; g++) if (SameGroup(found[g], p.group)) seen = true;
+        if (!seen && foundCount < BAR_MAX_GROUPS) found[foundCount++] = p.group;
+    }
+    int n = 0;
+    BarTool tools[BAR_MAX_TOOLS];
+    for (int k = 0; k <= orderCount; k++) {   // the fixed order, then any other group
+        for (int g = 0; g < foundCount; g++) {
+            bool inOrder = false;
+            for (int o = 0; o < orderCount; o++) if (SameGroup(found[g], order[o])) inOrder = true;
+            if (k < orderCount ? !SameGroup(found[g], order[k]) : inOrder) continue;
+            if (GroupTools(tab, found[g], ctx, tools) > 0) out[n++] = found[g];
+        }
+    }
+    return n;
+}
+
+static bool TabVisible(int tab, const GameToolContext* ctx, bool faces, int animalTotal) {
+    if (tab == TOOLTAB_BEESTJE) return !(faces && animalTotal == 0);
+    if (tab == TOOLTAB_DEV && !devUI) return false;
+    const char* groups[BAR_MAX_GROUPS];
+    return TabGroups(tab, ctx, groups) > 0;
+}
+
+// The tool the bar shows as picked: the order side of a now tool
+static InputAction PickedTool(void) {
+    if (inputAction == ACTION_NONE) return ACTION_NONE;
+    const ActionDef* d = GetActionDef(inputAction);
+    if (d->requiredMode == MODE_DRAW && d->twin != ACTION_NONE) return d->twin;
+    return inputAction;
+}
+
+static void PickTool(const BarTool* t) {
+    if (t->recipe >= 0) SelectBuildRecipe(t->recipe);
+    // Player bars order; the dev UI does it now or by order (buildNow, the switch)
+    InputAction a = devUI ? InputMode_HowOf(t->action) : t->action;
+    InputMode_SelectAction(a);
+    if (a == ACTION_DRAW_WALL || a == ACTION_DRAW_FLOOR || a == ACTION_DRAW_LADDER) selectedMaterial = 1;
+    choiceScroll = 0;
+}
+
+// Keep the open tab / group where the keys (W, B, ...) or the palette went
+static void SyncOpenTab(void) {
+    static InputAction lastAction = ACTION_NONE;
+    static InputMode lastMode = MODE_NORMAL;
+    static WorkSubMode lastSub = SUBMODE_NONE;
+    InputAction picked = PickedTool();
+    if (picked != lastAction && picked != ACTION_NONE) {
+        ToolPlace p = ActionPlace(picked);
+        if (p.tab != TOOLTAB_NONE) { openTab = p.tab; openGroup = p.group; openGroupSet = true; }
+    } else if (picked == ACTION_NONE && (inputMode != lastMode || workSubMode != lastSub) && inputMode != MODE_NORMAL) {
+        // the old key menus: Work > Build / Dig / Harvest, Sandbox
+        int tab = -1; const char* group = NULL; bool set = true;
+        if (inputMode == MODE_SANDBOX) tab = TOOLTAB_DEV;
+        else if (inputMode == MODE_DRAW) { tab = TOOLTAB_HUISJE; group = "Build"; }
+        else if (workSubMode == SUBMODE_BUILD) { tab = TOOLTAB_HUISJE; group = "Build"; }
+        else if (workSubMode == SUBMODE_DIG) { tab = TOOLTAB_KLUSJE; group = "Dig"; }
+        else if (workSubMode == SUBMODE_HARVEST) { tab = TOOLTAB_KLUSJE; group = "Nature"; }
+        else { tab = TOOLTAB_KLUSJE; set = false; }
+        openTab = tab; openGroup = group; openGroupSet = set;
+    }
+    if (picked != lastAction) choiceScroll = 0;
+    lastAction = picked; lastMode = inputMode; lastSub = workSubMode;
+}
+
+// Flat text button (path crumbs, group names); true when clicked
+static bool TextButton(float x, float y, const char* label, bool current, bool draw, float* w) {
+    *w = (float)MeasureTextUI(label, HUD_FONT) + 8;
+    if (!draw) return false;
+    Rectangle r = {x, y, *w, HUD_BUTTON_H};
+    bool hover = CheckCollisionPointRec(GetMousePosition(), r);
+    Color c = current ? YELLOW : hover ? WHITE : (Color){170, 170, 170, 255};
+    DrawTextShadow(label, (int)x + 4, (int)(y + (HUD_BUTTON_H - HUD_FONT) / 2.0f), HUD_FONT, c);
+    if (current) DrawRectangle((int)x + 4, (int)(y + HUD_BUTTON_H - 4), (int)*w - 8, 2, YELLOW);
+    if (!hover) return false;
+    ui_set_hovered();
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { ui_consume_click(); return true; }
+    return false;
+}
+
+// A tool / choice button; locked ones greyed with what they need
+static bool ToolButton(Rectangle r, const char* label, bool selected, bool locked, const char* tip, bool draw) {
+    if (!locked) return HudButton(r, label, selected, tip, draw);
+    if (!draw) return false;
+    DrawRectangleRec(r, (Color){25, 25, 25, 200});
+    DrawRectangleLinesEx(r, 1, (Color){70, 70, 70, 255});
+    DrawTextShadow(label, (int)(r.x + HUD_PAD), (int)(r.y + (HUD_BUTTON_H - HUD_FONT) / 2.0f), HUD_FONT, (Color){110, 110, 110, 255});
+    if (CheckCollisionPointRec(GetMousePosition(), r)) { ui_set_hovered(); if (tip) ui_set_tooltip(tip); }
+    return false;
+}
+
+// One row of buttons from x0 to xMax that scrolls with < > when it doesn't fit.
+// Returns the index clicked, or -1.
+static int ChoiceRow(float x0, float xMax, float y, int count, const char* const* labels, const bool* selected,
+                     const bool* locked, const char* const* tips, bool draw, float* right) {
+    float total = 0;
+    for (int i = 0; i < count; i++) total += ButtonWidth(labels[i]) + HUD_GAP;
+    bool scrolls = x0 + total > xMax;
+    if (!scrolls) choiceScroll = 0;
+    if (choiceScroll >= count) choiceScroll = count > 0 ? count - 1 : 0;
+    float x = x0;
+    int clicked = -1;
+    float arrowW = ButtonWidth("<");
+    if (scrolls && choiceScroll > 0) {
+        if (HudButton((Rectangle){x, y, arrowW, HUD_BUTTON_H}, "<", false, NULL, draw)) choiceScroll--;
+        x += arrowW + HUD_GAP;
+    }
+    int last = choiceScroll;
+    for (int i = choiceScroll; i < count; i++) {
+        float w = ButtonWidth(labels[i]);
+        if (scrolls && x + w > xMax - arrowW - HUD_GAP) break;
+        if (ToolButton((Rectangle){x, y, w, HUD_BUTTON_H}, labels[i], selected[i], locked[i], tips[i], draw)) clicked = i;
+        x += w + HUD_GAP;
+        last = i;
+    }
+    if (scrolls) {
+        bool more = last < count - 1;
+        if (HudButton((Rectangle){x, y, arrowW, HUD_BUTTON_H}, ">", false, NULL, draw && more) && more) choiceScroll++;
+        x += arrowW + HUD_GAP;
+    }
+    *right = x;
+    return clicked;
+}
+
+void DrawSoilPileRadius(float x, float y);   // ui_panels.c: the soil tools' pile radius slider
+
+// The open tab's panel above the tabs row; returns its top y, widens *rightmost
+static float ToolPanel(float x0, float xMax, float rowsBase, const GameToolContext* ctx, bool draw, float* rightmost) {
+    float rowH = HUD_BUTTON_H + HUD_GAP;
+    float y = rowsBase - rowH;   // the bottom row of the panel
+    InputAction picked = PickedTool();
+    const char* labels[BAR_MAX_TOOLS];
+    bool selected[BAR_MAX_TOOLS], locked[BAR_MAX_TOOLS];
+    const char* tips[BAR_MAX_TOOLS];
+    static char tipText[BAR_MAX_TOOLS][64];
+    BarTool tools[BAR_MAX_TOOLS];
+    float right = x0;
+
+    const char* groups[BAR_MAX_GROUPS];
+    int groupCount = TabGroups(openTab, ctx, groups);
+    if (groupCount == 0) return rowsBase;
+    bool groupOk = false;
+    for (int g = 0; g < groupCount; g++) if (openGroupSet && SameGroup(groups[g], openGroup)) groupOk = true;
+    if (!groupOk) { openGroup = groups[0]; openGroupSet = true; }
+
+    ToolPlace pickedPlace = ActionPlace(picked);
+    bool showPicked = picked != ACTION_NONE && (int)pickedPlace.tab == openTab && SameGroup(pickedPlace.group, openGroup);
+
+    if (!showPicked) {
+        // Group view: the group's tools, the groups above
+        int n = GroupTools(openTab, openGroup, ctx, tools);
+        for (int i = 0; i < n; i++) {
+            labels[i] = tools[i].label;
+            selected[i] = false;
+            locked[i] = tools[i].state == TOOL_LOCKED;
+            snprintf(tipText[i], sizeof(tipText[i]), "Needs %s", tools[i].needs ? tools[i].needs : "more");
+            tips[i] = locked[i] ? tipText[i] : NULL;
+        }
+        int c = ChoiceRow(x0, xMax, y, n, labels, selected, locked, tips, draw, &right);
+        if (c >= 0) PickTool(&tools[c]);
+        if (right > *rightmost) *rightmost = right;
+        y -= rowH;
+        float x = x0;
+        for (int g = 0; g < groupCount; g++) {
+            float w;
+            if (TextButton(x, y, groups[g] ? groups[g] : "Other", SameGroup(groups[g], openGroup), draw, &w)) {
+                openGroup = groups[g]; openGroupSet = true; choiceScroll = 0;
+            }
+            x += w + HUD_PAD;
+        }
+        if (devUI) {   // now / order: how the next build tool works
+            float w;
+            if (TextButton(x + 20, y, buildNow ? "[now] order" : "now [order]", false, draw, &w)) InputMode_FlipHow();
+            x += 20 + w;
+        }
+        if (x > *rightmost) *rightmost = x;
+        return y;
+    }
+
+    // Picked view: hints (bottom), choices, path
+    const ActionDef* cur = GetActionDef(inputAction);
+    if (draw) {
+        char hints[160];
+        int len = 0;
+        hints[0] = 0;
+        for (int i = 0; i < 4 && cur->hints[i]; i++)
+            len += snprintf(hints + len, sizeof(hints) - len, "%s%s", len ? "  -  " : "", cur->hints[i]);
+        if (!cur->hints[0]) {
+            if (cur->canDrag) len += snprintf(hints + len, sizeof(hints) - len, "%sL-drag designate", len ? "  -  " : "");
+            if (cur->canErase) len += snprintf(hints + len, sizeof(hints) - len, "%sR-drag cancel", len ? "  -  " : "");
+        }
+        const ActionOption* o = GetActionOption(inputAction);
+        if (o && o->style == OPT_CYCLE && len < (int)sizeof(hints) - 20)
+            len += snprintf(hints + len, sizeof(hints) - len, "%s%s: next", len ? "  -  " : "", o->label);
+        if (o && o->keysHint && len < (int)sizeof(hints) - 40)
+            len += snprintf(hints + len, sizeof(hints) - len, "%s%s", len ? "  -  " : "", o->keysHint);
+        snprintf(hints + len, sizeof(hints) - len, "%sEsc back", len ? "  -  " : "");
+        DrawTextShadow(hints, (int)x0 + 4, (int)(y + 8), HUD_FONT - 2, (Color){150, 150, 150, 255});
+        if (inputAction >= ACTION_DRAW_SOIL_DIRT && inputAction <= ACTION_DRAW_SOIL_PEAT)
+            DrawSoilPileRadius(x0 + MeasureTextUI(hints, HUD_FONT - 2) + 40, y + 6);
+    }
+    y -= rowH;
+
+    // Choices: the tool's option, else the group's tools with this one marked
+    const ActionOption* o = GetActionOption(inputAction);
+    if (o) {
+        int count = o->count(o->ctx), cur = o->get(o->ctx), n = 0;
+        int index[BAR_MAX_TOOLS];
+        static char optLabel[BAR_MAX_TOOLS][48];
+        for (int i = 0; i < count && n < BAR_MAX_TOOLS; i++) {
+            const char* needs = NULL;
+            GameToolState st = o->recipeAt ? ToolStateNow(picked, o->recipeAt(o->ctx, i), ctx, &needs) : TOOL_OFFERED;
+            if (st == TOOL_HIDDEN) continue;
+            if (o->style == OPT_NUMBERED && i < 9) snprintf(optLabel[n], sizeof(optLabel[n]), "%d %s", i + 1, o->nameAt(o->ctx, i));
+            else snprintf(optLabel[n], sizeof(optLabel[n]), "%s", o->nameAt(o->ctx, i));
+            labels[n] = optLabel[n];
+            selected[n] = i == cur;
+            locked[n] = st == TOOL_LOCKED;
+            snprintf(tipText[n], sizeof(tipText[n]), "Needs %s", needs ? needs : "more");
+            tips[n] = locked[n] ? tipText[n] : NULL;
+            index[n++] = i;
+        }
+        int c = ChoiceRow(x0, xMax, y, n, labels, selected, locked, tips, draw, &right);
+        if (c >= 0) o->set(o->ctx, index[c]);
+    } else {
+        int n = GroupTools(openTab, openGroup, ctx, tools);
+        for (int i = 0; i < n; i++) {
+            labels[i] = tools[i].label;
+            selected[i] = tools[i].action == picked;
+            locked[i] = tools[i].state == TOOL_LOCKED;
+            snprintf(tipText[i], sizeof(tipText[i]), "Needs %s", tools[i].needs ? tools[i].needs : "more");
+            tips[i] = locked[i] ? tipText[i] : NULL;
+        }
+        int c = ChoiceRow(x0, xMax, y, n, labels, selected, locked, tips, draw, &right);
+        if (c >= 0 && tools[c].action != picked) PickTool(&tools[c]);
+    }
+    if (right > *rightmost) *rightmost = right;
+    y -= rowH;
+
+    // Path: Tab > Group > Tool (click a crumb to go back to it)
+    float x = x0, w;
+    char toolName[40];
+    ToolLabel(GetActionDef(picked)->barDisplayText, toolName, sizeof(toolName));
+    if (TextButton(x, y, ToolTabName((ToolTab)openTab), false, draw, &w)) { InputMode_ExitToNormal(); openGroupSet = false; }
+    x += w;
+    if (draw) DrawTextShadow(">", (int)x, (int)(y + 6), HUD_FONT, GRAY);
+    x += 14;
+    if (TextButton(x, y, openGroup ? openGroup : "Other", false, draw, &w)) InputMode_ExitToNormal();
+    x += w;
+    if (draw) DrawTextShadow(">", (int)x, (int)(y + 6), HUD_FONT, GRAY);
+    x += 14;
+    const char* nowTag = (cur->requiredMode == MODE_DRAW && cur->twin != ACTION_NONE) ? " (now)" : "";
+    TextButton(x, y, TextFormat("%s%s", toolName, nowTag), true, draw, &w);
+    x += w;
+    if (devUI && cur->twin != ACTION_NONE) {
+        if (TextButton(x + 20, y, cur->requiredMode == MODE_DRAW ? "[now] order" : "now [order]", false, draw, &w)) InputMode_FlipHow();
+        x += 20 + w;
+    }
+    if (x > *rightmost) *rightmost = x;
+    return y;
 }
 
 // Returns the screen area the HUD covers
@@ -181,20 +559,28 @@ static Rectangle Layout(bool draw) {
     float screenW = (float)GetScreenWidth();
     float screenH = (float)GetScreenHeight();
     float tabsY = screenH - HUD_BUTTON_H - HUD_MARGIN;
+    GameToolContext ctx = GameToolContextNow();
+    if (draw) SyncOpenTab();
 
     // Tab strip
     int moverTotal = CountActiveMovers();
     int animalTotal = CountActiveAnimals();
     bool faces = moverTotal > 0 && moverTotal <= HUD_MAX_FACES;
-    if (faces && animalTotal == 0 && openTab == HUD_TAB_CREATURES) openTab = -1;
+    if (openTab >= 0 && !TabVisible(openTab, &ctx, faces, animalTotal)) openTab = -1;
     float x = HUD_MARGIN;
-    for (int t = 0; t < HUD_TAB_COUNT; t++) {
-        if (t == HUD_TAB_CREATURES && faces && animalTotal == 0) continue;   // the faces show the people
-        int count = (t != HUD_TAB_CREATURES) ? 0 : faces ? animalTotal : moverTotal + animalTotal;
-        const char* label = count > 0 ? TextFormat("%s (%d)", tabNames[t], count) : tabNames[t];
+    for (int t = TOOLTAB_HUISJE; t < TOOLTAB_COUNT; t++) {
+        if (!TabVisible(t, &ctx, faces, animalTotal)) continue;
+        int count = (t != TOOLTAB_BEESTJE) ? 0 : faces ? animalTotal : moverTotal + animalTotal;
+        const char* name = ToolTabName((ToolTab)t);
+        const char* label = count > 0 ? TextFormat("%s (%d)", name, count) : name;
         float w = ButtonWidth(label);
-        if (HudButton((Rectangle){x, tabsY, w, HUD_BUTTON_H}, label, openTab == t, tabTips[t], draw))
-            openTab = (openTab == t) ? -1 : t;
+        if (HudButton((Rectangle){x, tabsY, w, HUD_BUTTON_H}, label, openTab == t, tabTips[t], draw)) {
+            if (openTab == t) openTab = -1;
+            else { openTab = t; openGroupSet = false; choiceScroll = 0; }
+            // a tool from another tab stops when its tab closes or another opens
+            ToolPlace p = ActionPlace(PickedTool());
+            if (inputAction != ACTION_NONE && (int)p.tab != openTab) InputMode_ExitToNormal();
+        }
         x += w + HUD_GAP;
     }
     // Faces, right of the tabs, bottoms lined up
@@ -215,13 +601,22 @@ static Rectangle Layout(bool draw) {
     Rectangle area = {HUD_MARGIN, rowsBase, stripRight - HUD_MARGIN, screenH - HUD_MARGIN - rowsBase};
     if (openTab < 0) return area;
 
-    // Row(s) above the tabs. Items are laid out bottom row first, wrapping upwards.
     float xMax = screenW - HUD_RIGHT_KEEP;
     if (xMax < stripRight) xMax = stripRight;
-    RowLayout L = {HUD_MARGIN, xMax, HUD_MARGIN, rowsBase - HUD_BUTTON_H - HUD_GAP, rowsBase, 1};
     float rightmost = stripRight;
 
-    if (openTab == HUD_TAB_CREATURES) {
+    if (openTab != TOOLTAB_BEESTJE) {
+        float top = ToolPanel(HUD_MARGIN, xMax, rowsBase, &ctx, draw, &rightmost);
+        area.y = top;
+        area.width = rightmost - HUD_MARGIN;
+        area.height = screenH - HUD_MARGIN - top;
+        return area;
+    }
+
+    // Beestje: row(s) above the tabs, laid out bottom row first, wrapping upwards
+    RowLayout L = {HUD_MARGIN, xMax, HUD_MARGIN, rowsBase - HUD_BUTTON_H - HUD_GAP, rowsBase, 1};
+
+    if (openTab == TOOLTAB_BEESTJE) {
         int shown = 0;
         for (int i = 0; !faces && i < moverCount && shown < HUD_MAX_ROSTER; i++) {
             if (!movers[i].active) continue;
@@ -260,42 +655,6 @@ static Rectangle Layout(bool draw) {
                 if (r.x + r.width > rightmost) rightmost = r.x + r.width;
             }
         }
-    } else {
-        const GameDef* game = GameActive();
-        GameToolContext ctx = GameToolContextNow();
-        int shown = 0;
-        for (int t = 0; game && t < game->toolCount; t++) {
-            const GameTool* tool = &game->tools[t];
-            if ((int)tool->tab != openTab) continue;
-            if (tool->available && !tool->available(&ctx)) continue;
-            bool active = ToolActive(tool);
-            Rectangle r = Place(&L, ButtonWidth(tool->label));
-            if (HudButton(r, tool->label, active, NULL, draw)) {
-                if (active) {
-                    InputMode_ExitToNormal();
-                } else {
-                    if (tool->recipe >= 0) SelectBuildRecipe(tool->recipe);
-                    InputMode_SelectAction((InputAction)tool->action);
-                }
-            }
-            if (r.x + r.width > rightmost) rightmost = r.x + r.width;
-            shown++;
-            // Belt tool: a direction button next to it (click cycles N/E/S/W/lift/chute;
-            // arrows and PgUp/PgDn also work)
-            if (active && tool->action == ACTION_WORK_BELT) {
-                const char* dirLabel = TextFormat("Dir: %s", GetSelectedBeltDirectionName());
-                Rectangle d = Place(&L, ButtonWidth(dirLabel));
-                if (HudButton(d, dirLabel, false, NULL, draw))
-                    selectedBeltDirection = (selectedBeltDirection + 1) % (BELT_DOWN + 1);
-                if (d.x + d.width > rightmost) rightmost = d.x + d.width;
-            }
-        }
-        if (shown == 0) {
-            const char* none = "Nothing yet: gather some materials first";
-            Rectangle r = Place(&L, ButtonWidth(none));
-            if (draw) DrawTextShadow(none, (int)(r.x + HUD_PAD), (int)(r.y + 6), HUD_FONT, GRAY);
-            if (r.x + r.width > rightmost) rightmost = r.x + r.width;
-        }
     }
 
     area.y = L.top;
@@ -305,7 +664,6 @@ static Rectangle Layout(bool draw) {
 }
 
 Rectangle PlayHudRect(void) {
-    if (devUI) return (Rectangle){0, 0, 0, 0};
     return Layout(false);
 }
 
@@ -320,6 +678,27 @@ void DrawTownOverview(void) {
     DrawRectangleRec(r, (Color){20, 22, 32, 220});
     DrawRectangleLinesEx(r, 1, (Color){110, 110, 160, 255});
     DrawTextShadow(line, (int)(r.x + HUD_PAD), (int)(r.y + 5), HUD_FONT, RAYWHITE);
+}
+
+// Open a tab (and a group in it) by name, as a click does: console "bar klusje dig"
+bool PlayHudOpen(const char* tab, const char* group) {
+    for (int t = TOOLTAB_HUISJE; t < TOOLTAB_COUNT; t++) {
+        if (strcasecmp(tab, ToolTabName((ToolTab)t)) != 0) continue;
+        if (inputAction != ACTION_NONE) InputMode_ExitToNormal();
+        openTab = t;
+        openGroupSet = false;
+        choiceScroll = 0;
+        if (group && group[0]) {
+            GameToolContext ctx = GameToolContextNow();
+            const char* groups[BAR_MAX_GROUPS];
+            int n = TabGroups(t, &ctx, groups);
+            for (int g = 0; g < n; g++)
+                if (strcasecmp(group, groups[g] ? groups[g] : "Other") == 0) { openGroup = groups[g]; openGroupSet = true; }
+            if (!openGroupSet) return false;
+        }
+        return true;
+    }
+    return false;
 }
 
 void DrawPlayHudTabs(void) {

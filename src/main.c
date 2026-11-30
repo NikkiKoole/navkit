@@ -541,26 +541,6 @@ int GetItemsAtCell(int cellX, int cellY, int cellZ, int* outItems, int maxItems)
     return count;
 }
 
-// The dev bottom bar (Draw / Work / Sandbox, input_mode.c): bottom left, up to the view strip
-// (play_hud.c) on the right, wrapping into rows upwards. One place for its size so the input
-// block rect and the drawing agree.
-#define DEVBAR_X       10
-#define DEVBAR_H       28
-#define DEVBAR_PAD     12
-#define DEVBAR_SPACING 12
-#define DEVBAR_FONT    16
-static int DevBarItemWidth(const BarItem* it) { return MeasureTextUI(it->text, DEVBAR_FONT) + DEVBAR_PAD * 2 + 8; }
-static int DevBarRightX(void) { return (int)ViewStripRect().x - 10; }
-static int DevBarRows(const BarItem* items, int count) {
-    int rows = 1, x = DEVBAR_X, right = DevBarRightX();
-    for (int i = 0; i < count; i++) {
-        int w = DevBarItemWidth(&items[i]);
-        if (x + w > right && x > DEVBAR_X) { rows++; x = DEVBAR_X; }
-        x += w + DEVBAR_SPACING;
-    }
-    return rows;
-}
-
 void GenerateCurrentTerrain(void) {
     TraceLog(LOG_INFO, "Generating terrain: %s", terrainNames[currentTerrain]);
     waterEdgeOutflow = true;   // generated worlds drain off the map edge (an island sets its sea)
@@ -1719,19 +1699,12 @@ int main(int argc, char** argv) {
 
         // Register UI block areas BEFORE HandleInput so clicks are blocked immediately
         ui_clear_block_rects();
-        if (devUI) {
-            // Dev bottom bar, all its rows
-            BarItem items[MAX_BAR_ITEMS];
-            int rows = DevBarRows(items, InputMode_GetBarItems(items));
-            int h = (DEVBAR_H + 4) * rows;
-            ui_add_block_rect((Rectangle){DEVBAR_X, GetScreenHeight() - h - 2, DevBarRightX() - DEVBAR_X, h});
-        }
         ui_add_block_rect(ViewStripRect());   // Z, idle, front view, help (play_hud.c)
         {
             // Inspector panel for the selection (src/render/inspector.c)
             Rectangle ip = InspectorPanelRect();
             if (ip.width > 0) ui_add_block_rect(ip);
-            // Play HUD tab bar (src/render/play_hud.c)
+            // The bottom bar (src/render/play_hud.c), dev UI on or off
             Rectangle hud = PlayHudRect();
             if (hud.width > 0) ui_add_block_rect(hud);
         }
@@ -2454,111 +2427,6 @@ int main(int argc, char** argv) {
         PROFILE_END(DrawUI);
 
         DrawInspectorPanel();       // the selected thing (after DrawUI: ui frame has begun)
-
-        // Input mode bar at bottom - individual buttons (after DrawUI so ui_begin_frame has run)
-        if (devUI) {
-            int barH = DEVBAR_H;
-            int barX = DEVBAR_X;
-            int padding = DEVBAR_PAD;
-            int spacing = DEVBAR_SPACING;
-            int fontSize = DEVBAR_FONT;
-            int rightX = DevBarRightX();
-
-            BarItem items[MAX_BAR_ITEMS];
-            int itemCount = InputMode_GetBarItems(items);
-
-            int rowCount = DevBarRows(items, itemCount);
-
-            int barY = GetScreenHeight() - (barH + 4) * rowCount - 2;
-            int x = barX;
-            int currentRow = 0;
-
-            for (int i = 0; i < itemCount; i++) {
-                int btnW = DevBarItemWidth(&items[i]);
-
-                // Wrap to next row if this item would overflow
-                if (x + btnW > rightX && x > barX) {
-                    currentRow++;
-                    x = barX;
-                }
-
-                int rowY = barY + currentRow * (barH + 4);
-                int textY = rowY + (barH - fontSize) / 2 - 4;  // Shift up more for bottom margin
-
-                bool isClickable = (items[i].key != 0 || items[i].backSteps > 0) && !items[i].isHint;
-                Rectangle btnRect = {x, rowY, btnW, barH};
-                bool hovered = isClickable && CheckCollisionPointRec(GetMousePosition(), btnRect);
-
-                // Choose colors based on type
-                Color bgColor = {30, 30, 30, 220};
-                Color textColor = WHITE;
-
-                if (items[i].isHeader) {
-                    textColor = YELLOW;
-                    if (hovered) bgColor = (Color){60, 60, 40, 220};
-                } else if (items[i].isHint) {
-                    textColor = GRAY;
-                } else if (items[i].isSelected) {
-                    bgColor = (Color){60, 60, 80, 220};
-                    textColor = WHITE;
-                } else if (hovered) {
-                    bgColor = (Color){60, 60, 60, 220};
-                }
-
-                // Draw button background for clickable items
-                if (isClickable) {
-                    DrawRectangle(x, rowY, btnW, barH, bgColor);
-                    DrawRectangleLinesEx(btnRect, 1, hovered ? WHITE : (items[i].isHeader ? (Color){80, 80, 40, 255} : GRAY));
-                }
-
-                // Draw text
-                DrawTextShadow(items[i].text, x + padding, textY, fontSize, textColor);
-                
-                // Draw underline under the shortcut character
-                if (items[i].underlinePos >= 0 && items[i].underlinePos < (int)strlen(items[i].text)) {
-                    // Measure width up to the underlined character
-                    char before[32];
-                    strncpy(before, items[i].text, items[i].underlinePos);
-                    before[items[i].underlinePos] = '\0';
-                    int beforeW = MeasureTextUI(before, fontSize);
-                    
-                    // Measure the underlined character
-                    char underlineChar[2] = {items[i].text[items[i].underlinePos], '\0'};
-                    int charW = MeasureTextUI(underlineChar, fontSize);
-                    
-                    // Draw underline
-                    int underlineX = x + padding + beforeW;
-                    int underlineY = textY + fontSize + 4;
-                    DrawRectangle(underlineX, underlineY, charW, 2, textColor);
-                }
-
-                // Handle hover and click
-                if (hovered) {
-                    ui_set_hovered();
-                    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-                        if (items[i].backSteps > 0) {
-                            // Header click: go back N levels directly
-                            for (int b = 0; b < items[i].backSteps; b++) {
-                                InputMode_Back();
-                            }
-                        } else if (items[i].key != 0) {
-                            InputMode_TriggerKey(items[i].key);
-                        }
-                        ui_consume_click();
-                    }
-                }
-
-                x += btnW + spacing;
-            }
-            
-            // Pile radius control (show when in soil drawing mode)
-            if (inputAction >= ACTION_DRAW_SOIL_DIRT && inputAction <= ACTION_DRAW_SOIL_PEAT) {
-                int lastRowY = barY + currentRow * (barH + 4);
-                x += 40;  // Extra spacing before control
-                DraggableFloatT(x, lastRowY + 5, "Pile Radius", &soilPileRadius, 0.5f, 1.0f, 10.0f,
-                    "Shift+draw: How far soil spreads when piling (1-10)");
-            }
-        }
 
         // Pie menu overlay
         PieMenu_Draw();

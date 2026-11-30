@@ -5,7 +5,8 @@
 #include "../../vendor/raylib.h"
 
 Rectangle PlayHudRect(void);   // screen area it covers (zero when the dev UI is on)
-void DrawPlayHudTabs(void);    // draw + handle clicks (inside DrawPlayerHUD)
+void DrawPlayHudTabs(void);    // the bottom bar: draw + handle clicks (inside DrawUI)
+bool PlayHudOpen(const char* tab, const char* group);   // open a tab / group by name (console "bar")
 void DrawTownOverview(void);   // the town in one line, top centre (only when there is a town)
 Rectangle ViewStripRect(void); // bottom right: Z level, idle count, front view, help (one row)
 void DrawViewStrip(void);      // draw + handle clicks

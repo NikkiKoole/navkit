@@ -265,9 +265,13 @@ that, sit there, go there; Shift+E appends): `src/entities/action_queue.c`.
 New per-entity actions go there too; object-level ones as a row in the `SelectionVerb` table
 (name, label, key, run): the hover keys, the inspector's button row and the `?` help panel read it.
 
-With the dev UI off, the play HUD's tab bar (`src/render/play_hud.c`, bottom left) has
-Huisje (build) / Boompje (nature) / Beestje (movers + animals roster). A game's tools pick
-their tab with `GameTool.tab` in `games.c`. Plan and what's left: `docs/todo/ui/game-structure.md`.
+The bottom bar (`src/render/play_hud.c`, bottom left, dev UI on or off) has the tabs
+Huisje (structure) / Spulletjes (objects) / Klusje (orders) / Beestje (who) and, with the dev UI,
+Dev. A tab says what a tool is, the game says how (now, by order, bought). Tools are placed by
+`ActionPlace()` (action_registry.c: tab, group, dev flag; a new registry row lands by its mode,
+or set `.tab` / `.group`); games offer them with `GameDef.allTools` or their tool list
+(`GameToolStateOf`: offered / locked = greyed / hidden). Console `tooltree [all]`, `bar <tab>
+[group]`. Bottom right: the view strip (Z, idle, front view, help). Plan: `docs/todo/ui-redesign.md`.
 
 ## Scenarios
 

@@ -829,15 +829,36 @@ extern char runningGameName[SAVED_GAME_NAME_LEN];   // saveload.c (saved since v
 
 int GameCount(void) { return GAME_COUNT; }
 
-bool GameOffersAction(const GameDef* game, int action, const GameToolContext* ctx) {
-    if (!game || action == ACTION_NONE) return false;
-    if (game->allTools && !ActionPlace((InputAction)action).devOnly) return true;
+// What a locked tool waits for (the GameTool.available functions above)
+static const char* NeedsText(bool (*available)(const GameToolContext*)) {
+    static const struct { bool (*fn)(const GameToolContext*); const char* text; } needs[] = {
+        {HasItems, "something gathered"}, {HasRocks, "rocks"}, {HasLeaves, "leaves"}, {HasGrass, "dry grass"},
+        {HasPlanks, "planks"}, {HasSticks, "sticks"}, {HasPlanksOrClay, "planks or clay"},
+        {HasGunpowder, "gunpowder"}, {HasLogsOrPlanks, "logs or planks"}, {HasSticksOrPlanks, "sticks or planks"},
+    };
+    for (int i = 0; i < (int)(sizeof(needs) / sizeof(needs[0])); i++)
+        if (needs[i].fn == available) return needs[i].text;
+    return "more materials";
+}
+
+GameToolState GameToolStateOf(const GameDef* game, int action, int recipe, const GameToolContext* ctx, const char** needs) {
+    if (needs) *needs = NULL;
+    if (!game || action == ACTION_NONE) return TOOL_HIDDEN;
+    if (game->allTools && !ActionPlace((InputAction)action).devOnly) return TOOL_OFFERED;
+    GameToolState state = TOOL_HIDDEN;
     for (int t = 0; t < game->toolCount; t++) {
         const GameTool* tool = &game->tools[t];
         if (tool->action != action) continue;
-        if (!tool->available || (ctx && tool->available(ctx))) return true;
+        if (recipe >= 0 && tool->recipe >= 0 && tool->recipe != recipe) continue;
+        if (!tool->available || (ctx && tool->available(ctx))) return TOOL_OFFERED;
+        if (state == TOOL_HIDDEN && needs) *needs = NeedsText(tool->available);
+        state = TOOL_LOCKED;
     }
-    return false;
+    return state;
+}
+
+bool GameOffersAction(const GameDef* game, int action, const GameToolContext* ctx) {
+    return GameToolStateOf(game, action, -1, ctx, NULL) == TOOL_OFFERED;
 }
 
 const GameDef* GameAt(int index) {

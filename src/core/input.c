@@ -2535,8 +2535,14 @@ static void OptRecipeSet(int category, int i) {
     const ConstructionRecipe* recipe = GetConstructionRecipe(*sel);
     AddMessage(TextFormat("%s recipe: %s", OptRecipeCategoryLabel(category), recipe ? recipe->name : "?"), BLUE);
 }
+static int OptRecipeAt(int category, int i) {
+    int idx[16];
+    int n = GetConstructionRecipeIndicesForCategory((BuildCategory)category, idx, 16);
+    return (i >= 0 && i < n) ? idx[i] : -1;
+}
 #define RECIPE_OPTION(cat) { .label = "Recipe", .style = OPT_CYCLE, .ctx = (cat), \
-    .count = OptRecipeCount, .nameAt = OptRecipeName, .get = OptRecipeGet, .set = OptRecipeSet, .cycleKey = KEY_R }
+    .count = OptRecipeCount, .nameAt = OptRecipeName, .get = OptRecipeGet, .set = OptRecipeSet, .cycleKey = KEY_R, \
+    .recipeAt = OptRecipeAt }
 static const ActionOption optRecipeWall = RECIPE_OPTION(BUILD_WALL);
 static const ActionOption optRecipeFloor = RECIPE_OPTION(BUILD_FLOOR);
 static const ActionOption optRecipeLadder = RECIPE_OPTION(BUILD_LADDER);

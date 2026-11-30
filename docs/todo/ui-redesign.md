@@ -54,10 +54,16 @@ readouts (Idle, Z) sit under the Huisje tab.
    non-dev tool) and `GameOffersAction()`; survival, island and town keep their lists.
    Console `tooltree [all]` prints it. Tests: `tool_places` in tests/test_action_registry.c.
    User picks: dollhouse / sandbox get the full tree; the four tabs above.
-3. One renderer: path / choices / hints rows, a fixed now/order switch; both bars draw from
-   the tree; the old bar drawing goes. Open: a game list entry with a recipe (survival's
-   "Build Railing" = Wall + railing) must limit the tool's option to that recipe; town puts its
-   Farm lot in Boompje (GameTool.tab) while the tree says Huisje / Town: which wins.
+3. One renderer - **3a done**: play_hud.c draws the bar from the tree with the dev UI on and
+   off (old dev bar drawing in main.c gone): tabs, groups, tools (locked = greyed with
+   "Needs ..."), a picked tool's path / choices (its option, filtered by the game's recipes) /
+   hints; a one-tool group with recipes (Furniture) lists the recipes; the now/order switch with
+   the dev UI. The old keys (W, B, ...) still work and the bar opens where they lead.
+   **3b next**: keys that follow the tree (letter = tool in the open group, a key per tab),
+   then remove `InputMode_GetBarItems` (no caller now) and the old menu-key code. Was open: a game list entry with a recipe (survival's
+   "Build Railing" = Wall + railing) must limit the tool's option to that recipe (done in 3a);
+   town puts its Farm lot in Boompje (GameTool.tab) while the tree says Huisje / Town: the tree
+   wins, `GameTool.tab` is no longer read.
 4. Icons, starting with the ~40 that can come from existing sprites.
 
 ---
