@@ -2415,6 +2415,7 @@ static void DrawTrackLines(void) {
 
 // Conveyor belts: a dark strip with chevrons that crawl in the belt's direction; lifts and
 // chutes a framed shaft with a triangle. Belt blueprints draw the same, see-through and still.
+static void DrawCellSpriteTurned(int sprite, Rectangle cell, bool turn90, Color tint);
 static void DrawBeltCell(int x, int y, int z, int dir, float phase, unsigned char alpha) {
     int viewZ = currentViewZ;
     float size = CELL_SIZE * zoom;
@@ -2436,22 +2437,19 @@ static void DrawBeltCell(int x, int y, int z, int dir, float phase, unsigned cha
         if (s < 0) DrawTriangle(tip, l, rr, mark); else DrawTriangle(tip, rr, l, mark);
         return;
     }
-    DrawRectangleRec(r, bed);
-    DrawRectangleLinesEx(r, fmaxf(1.0f, size * 0.04f), rim);
-    // Two chevrons per cell, pointing along (dx, dy)
-    float cx = sx + size * 0.5f, cy = sy + size * 0.5f;
-    float px = (float)-dy, py = (float)dx;   // perpendicular
-    float w = size * 0.28f, back = size * 0.14f, thick = fmaxf(1.0f, size * 0.06f);
-    for (int k = 0; k < 2; k++) {
-        float t = (phase + k * 0.5f - 0.25f) * size;   // -0.25..0.75 cell along the belt
-        if (t > size * 0.4f) t -= size;                 // keep inside the cell
-        if (t < -size * 0.4f) continue;
-        Vector2 tip = { cx + dx * t, cy + dy * t };
-        Vector2 a = { tip.x - dx * back + px * w, tip.y - dy * back + py * w };
-        Vector2 c = { tip.x - dx * back - px * w, tip.y - dy * back - py * w };
-        DrawLineEx(a, tip, thick, mark);
-        DrawLineEx(c, tip, thick, mark);
-    }
+    Color sky = forceDaylight ? WHITE : GetSkyColorForTime(timeOfDay);
+    Color light = GetLightColor(x, y, z, sky);
+    bed = MultiplyColor(bed, light); bed.a = alpha;
+    DrawRectangleRec((Rectangle){ sx, sy, size, size }, bed);   // under the slats, the whole cell like the tile
+    // The user's slat tiles (belt-ew1..4): drawn moving east, 1 px a frame, repeating every
+    // 4 px (half a cell, the phase's period). South = the same turned 90 degrees; west and
+    // north play the frames backwards (the slats are symmetric, so no flip is needed).
+    static const int frames[4] = { SPRITE_belt_ew1, SPRITE_belt_ew2, SPRITE_belt_ew3, SPRITE_belt_ew4 };
+    int f = (int)(phase * 8.0f) & 3;
+    if (dx + dy < 0) f = 3 - f;
+    Color tint = MultiplyColor((Color){ 150, 140, 110, 255 }, light);
+    tint.a = alpha;
+    DrawCellSpriteTurned(frames[f], (Rectangle){ sx, sy, size, size }, dy != 0, tint);
 }
 
 static void DrawBelts(void) {
