@@ -58,10 +58,10 @@ static const int DIR_DX[4] = {0, 1, 0, -1};
 static const int DIR_DY[4] = {-1, 0, 1, 0};
 
 // Helper: Check if mover's path is exhausted (no path or index exhausted)
-// A mover on a 2-wide cart leg of its trip (walking to the platform, in line, riding: widetrack.h)
-// isn't done walking: no job resets its goal, calls it stuck or nudges it the last bit meanwhile.
+// A mover on a transit leg of its trip (train or 2-wide cart: walking to the platform, in line,
+// riding) isn't done walking: no job resets its goal, calls it stuck or nudges it the last bit meanwhile.
 static inline bool IsPathExhausted(Mover* mover) {
-    return (mover->pathLength == 0 || mover->pathIndex < 0) && !WideRideLeg((int)(mover - movers));
+    return (mover->pathLength == 0 || mover->pathIndex < 0) && !MoverOnTransitLeg((int)(mover - movers));
 }
 
 // Helper: Final approach - move mover directly toward target when path exhausted but close
@@ -971,16 +971,6 @@ static JobRunResult RunPickupStep(Job* job, Mover* mover, Point nextGoal) {
 static JobRunResult RunCarryStep(Job* job, Mover* mover, int destX, int destY, int destZ) {
     int itemIdx = job->carryingItem;
     if (itemIdx < 0 || !items[itemIdx].active) return JOBRUN_FAIL;
-
-    // Transport: mover is en route via train — don't override goal or detect stuck
-    if (mover->transportState != TRANSPORT_NONE) {
-        // Still update carried item position
-        items[itemIdx].x = mover->x;
-        items[itemIdx].y = mover->y;
-        items[itemIdx].z = mover->z;
-        if (items[itemIdx].contentCount > 0) MoveContainer(itemIdx, mover->x, mover->y, mover->z);
-        return JOBRUN_RUNNING;
-    }
 
     float targetX = destX * CELL_SIZE + CELL_SIZE * 0.5f;
     float targetY = destY * CELL_SIZE + CELL_SIZE * 0.5f;
@@ -4010,9 +4000,9 @@ void JobsTick(void) {
             continue;
         }
 
-        // In line for a 2-wide cart or on its seat (a leg of the job's walk, widetrack.h): the job
-        // waits; what it carries comes along
-        if (WideRideHolds(i)) {
+        // In line for a train or 2-wide cart, or riding (a leg of the job's walk): the job waits;
+        // what it carries comes along
+        if (MoverHeldByTransit(i)) {
             int carried[2] = { job->carryingItem, job->fuelItem };
             for (int k = 0; k < 2; k++) {
                 int it = carried[k];
@@ -4278,7 +4268,6 @@ void CancelJob(void* moverPtr, int moverIdx) {
             m->y = t->y;
             m->z = (float)t->z;
         }
-        m->goal = m->transportFinalGoal;
         m->transportState = TRANSPORT_NONE;
         m->transportStation = -1;
         m->transportExitStation = -1;

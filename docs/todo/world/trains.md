@@ -55,14 +55,23 @@ What's already in the codebase (`src/entities/trains.h`, `src/entities/trains.c`
 - **Transport state machine on Mover**: `TRANSPORT_NONE → TRANSPORT_WALKING_TO_STATION → TRANSPORT_WAITING → TRANSPORT_RIDING`
 - **Mover struct fields**: `transportState`, `transportStation`, `transportExitStation`, `transportTrainIdx`, `transportFinalGoal`
 - **BoardMoverOnTrain()**: removes from waiting set, adds to riding list, clears path
-- **ExitMoverFromTrain()**: places mover on spread-out platform cell, restores original goal, triggers repath
+- **ExitMoverFromTrain()**: places mover on spread-out platform cell, triggers repath to its goal (which it kept)
 - **DismountAllRiders()**: emergency dismount when track destroyed
 - **Riding movers locked to cart position** (updated every tick in TrainsTick)
 - **Capacity limit**: MAX_CART_CAPACITY=8, excess waiters remain in queue
 - **Train-mover collision**: moving trains push non-riding movers out of the way
 - **Queue positions**: `StationGetQueuePosition()` for visual queue layout along platform
 - **Multi-car trains**: `carCount` field, trailing cars follow via trail cell history (MAX_TRAIL_LENGTH=8)
-- **Haul integration**: transport only triggers on carry/delivery legs (`STEP_MOVING_TO_PICKUP` excluded)
+- **A trip is a leg under the goal** (2026-11-30, as the 2-wide cart: `trains-wide.md`): the mover keeps
+  its goal (`transportFinalGoal` = that goal, kept for saves and the inspector); only its path leads to
+  the platform (`TrainPathTarget`, the repath in mover.c). Jobs and needs aren't told: `IsPathExhausted`
+  is false on a transit leg (`MoverOnTransitLeg`), and `JobsTick` / needs.c pause while it waits or
+  rides (`MoverHeldByTransit`). A goal that changes while walking to the station or waiting ends the
+  trip (`MoverAbandonTrain`); riding, it gets off where it planned and walks on. So any walk may go by
+  train, a job's walk out to a pickup too (that used to be excluded). Saves from before: the goal is
+  set back from `transportFinalGoal` on load (`RebuildPostLoadState`). Train scenarios unchanged
+  (same trips by train, same arrivals, ms/tick within noise) except cargo: rocks reach town sooner
+  (28 against 13 by tick 3000, 56 against 48 by 4500).
 - **Cancel job cleanup**: CancelJob properly resets transport state (waiting or riding)
 
 ### Phase 4: Pathfinder Decision (heuristic)
@@ -386,7 +395,7 @@ Currently moveCost is uniform (10/14) in the pathfinder. Speed modifiers (mud, f
 - [x] DismountAllRiders for emergency dismount (track destroyed)
 - [x] Train-mover collision push (non-riders shoved out of way)
 - [x] Multi-car trains (SpawnTrainWithCars, trailing car rendering via trail history)
-- [x] Haul integration (transport only on carry/delivery legs, not pickup walks)
+- [x] Haul integration (any leg: the trip is a leg under the job's goal, 2026-11-30)
 - [x] Cancel job cleanup (transport state properly reset)
 - [ ] Manual usage: player orders drafted mover to take train
 

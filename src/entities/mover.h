@@ -276,6 +276,10 @@ int MoverYieldingFor(int moverIdx);  // who it is waiting for at a narrow entran
 // (TryFinalApproach in jobs.c).
 #define MOVER_REACH (CELL_SIZE * 0.75f)
 bool MoverCanReach(const Mover* m, float x, float y, int z);
+// Transit legs (1-wide train, 2-wide cart): the mover keeps its goal, its path leads to the platform.
+// On a leg its walk isn't over (jobs: IsPathExhausted); held (waiting / riding) its job and need wait.
+bool MoverOnTransitLeg(int moverIdx);
+bool MoverHeldByTransit(int moverIdx);
 float MoverYieldWaitTime(int moverIdx);   // seconds it has waited there so far (0 = not waiting)
 float MoverNodTime(int moverIdx);         // > 0: nodding "after you" at the one it let through
 float MoverThanksTime(int moverIdx);      // > 0: was just let through, smiles back

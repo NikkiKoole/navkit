@@ -604,7 +604,8 @@ describe(mover_transport_state) {
         moverCount = 1;
         float platX = 11 * CELL_SIZE + CELL_SIZE * 0.5f;
         float platY = 5 * CELL_SIZE + CELL_SIZE * 0.5f;
-        InitMover(&movers[0], platX, platY, 1.0f, (Point){11, 5, 1}, MOVER_SPEED);
+        // The trip is a leg under its goal: the goal stays where it is going, only the path led here
+        InitMover(&movers[0], platX, platY, 1.0f, (Point){30, 30, 1}, MOVER_SPEED);
         movers[0].transportState = TRANSPORT_WALKING_TO_STATION;
         movers[0].transportStation = 0;
         movers[0].transportExitStation = -1;
@@ -616,6 +617,29 @@ describe(mover_transport_state) {
 
         expect(movers[0].transportState == TRANSPORT_WAITING);
         expect(stations[0].waitingCount == 1);
+    }
+
+    it("a waiting mover whose goal changes (a job's next step, a need) leaves the line and walks") {
+        SetupClean();
+        GRID(10, 5, 1) = CELL_TRACK;
+        GRID(11, 5, 1) = CELL_PLATFORM;
+        RebuildStations();
+        moverCount = 1;
+        InitMover(&movers[0], 11 * CELL_SIZE + CELL_SIZE * 0.5f, 5 * CELL_SIZE + CELL_SIZE * 0.5f, 1.0f,
+                  (Point){30, 30, 1}, MOVER_SPEED);
+        movers[0].transportState = TRANSPORT_WALKING_TO_STATION;
+        movers[0].transportStation = 0;
+        movers[0].transportExitStation = -1;
+        movers[0].transportFinalGoal = (Point){30, 30, 1};
+        movers[0].pathLength = 0;
+        movers[0].pathIndex = -1;
+        UpdateMovers();
+        expect(movers[0].transportState == TRANSPORT_WAITING && stations[0].waitingCount == 1);
+        movers[0].goal = (Point){3, 3, 1};   // sent elsewhere
+        UpdateMovers();
+        expect(movers[0].transportState == TRANSPORT_NONE);
+        expect(stations[0].waitingCount == 0);
+        expect(movers[0].goal.x == 3 && movers[0].goal.y == 3);   // the new goal stands
     }
 }
 
@@ -663,11 +687,11 @@ describe(transport_haul_integration) {
     // Key constraint: mover and goal must each be within 20 cells of a station,
     // and manhattan distance between them must be > 40.
 
-    it("haul step 0 (pickup walk) should not trigger transport") {
-        // Mover near station B (right), item near station A (left).
-        // Mover's goal is the item at (5,5). Without the fix, ShouldUseTrain
-        // would redirect mover to station B, ride to station A, pick up item,
-        // then need to carry it all the way back RIGHT — defeating the purpose.
+    it("haul step 0 (pickup walk) may take the train too") {
+        // Mover near station B (right), item near station A (left), stockpile by B. The trip is a
+        // leg under the job's goal (the job only sees IsPathExhausted and waits while the mover
+        // rides), so it rides out to the item and, carrying it, back: the hauler who delivered at
+        // one end rides back for the next one (as on the 2-wide cart).
         SetupWideGrid();
 
         GRID(5, 10, 1) = CELL_TRACK;
@@ -699,9 +723,7 @@ describe(transport_haul_integration) {
         job->assignedMover = 0;
         items[itemIdx].reservedBy = 0;
 
-        // Verify the scenario would normally trigger transport (distance and stations match)
-        // but should NOT because this is the pickup leg (step 0)
-        expect(ShouldUseTrain(0) == false);
+        expect(ShouldUseTrain(0) == true);
     }
 
     it("haul step 1 (carrying to stockpile) should trigger transport") {

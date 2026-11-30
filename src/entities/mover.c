@@ -694,6 +694,8 @@ static bool MoverMoveBlocked(int cx, int cy, int z, float x0, float y0, float x1
     return false;
 }
 static void MaybeTakeTrain(int i);
+static bool TrainPathTarget(int i, Point* p);
+static void MoverAbandonTrain(int i, const char* why);
 // Seconds this mover needs to walk one cell on plain ground right now: its speed
 // at the current day length, slowed by what it carries (same factor as movement)
 float MoverWalkSecondsPerCell(int i) {
@@ -1918,6 +1920,14 @@ void UpdateMovers(void) {
             }
         }
 
+        // A train trip under a goal that changed (a job's next step, a need, a new wander goal): on
+        // foot, or out of the line, it walks to the new goal instead; riding, it gets off where it planned
+        if ((m->transportState == TRANSPORT_WALKING_TO_STATION || m->transportState == TRANSPORT_WAITING) &&
+            !PointsEqual(m->goal, m->transportFinalGoal)) {
+            MoverAbandonTrain(i, "goal changed");
+            continue;
+        }
+
         // Transport: RIDING movers are moved by TrainsTick (on a 2-wide cart's seat: WideTrackTick)
         // — skip all normal movement
         if (m->transportState == TRANSPORT_RIDING || WideTrackRiding(i) || WideRideState(i) == WT_RIDE_WAITING) {
@@ -1937,14 +1947,8 @@ void UpdateMovers(void) {
                         if (waited > TRANSPORT_WAIT_TIMEOUT * MoverPatience(m)) {
                             // Timeout — abandon transport, walk directly
                             EventLog("Mover %d (%s) transport TIMEOUT at station %d (waited %.1fs)", i, m->name, m->transportStation, waited);
-                            StationRemoveWaiter(m->transportStation, i);
                             TrainsNoteGaveUp(i);   // walk; don't come straight back for a train
-                            m->goal = m->transportFinalGoal;
-                            m->transportState = TRANSPORT_NONE;
-                            m->transportStation = -1;
-                            m->transportExitStation = -1;
-                            m->transportTrainIdx = -1;
-                            m->needsRepath = true;
+                            MoverAbandonTrain(i, "waited too long");
                         }
                         break;
                     }
@@ -2037,6 +2041,12 @@ void UpdateMovers(void) {
             // Transport: WALKING_TO_STATION mover arrived at platform → transition to WAITING
             if (m->transportState == TRANSPORT_WALKING_TO_STATION) {
                 int stIdx = m->transportStation;
+                Point plat;
+                if (TrainPathTarget(i, &plat) && (abs(plat.x - currentX) > 1 || abs(plat.y - currentY) > 1 ||
+                                                  plat.z != currentZ)) {
+                    m->needsRepath = true;   // the path ran out short of the platform: plan there again
+                    continue;
+                }
                 if (stIdx >= 0 && stIdx < stationCount && stations[stIdx].active) {
                     m->transportState = TRANSPORT_WAITING;
                     EventLog("Mover %d (%s) arrived at station %d, now WAITING", i, m->name, stIdx);
@@ -2049,14 +2059,7 @@ void UpdateMovers(void) {
                         m->y = s->platY * CELL_SIZE + CELL_SIZE * 0.5f;
                     }
                 } else {
-                    // Station gone — abandon transport
-                    EventLog("Mover %d (%s) station %d gone, abandoning transport", i, m->name, stIdx);
-                    m->goal = m->transportFinalGoal;
-                    m->transportState = TRANSPORT_NONE;
-                    m->transportStation = -1;
-                    m->transportExitStation = -1;
-                    m->transportTrainIdx = -1;
-                    m->needsRepath = true;
+                    MoverAbandonTrain(i, "the station went");
                 }
                 continue;
             }
@@ -2609,6 +2612,44 @@ void UpdateMovers(void) {
 // After a mover got a walking path: take the train instead if ShouldUseTrain
 // says so (it picks the entry/exit stations): remember the real goal and walk to
 // the entry platform first.
+// Transit legs (1-wide train, 2-wide cart): the mover keeps its goal; only its path leads to the
+// platform, and while it waits or rides it doesn't walk and its job / need waits (jobs.c, needs.c).
+bool MoverOnTransitLeg(int i) {
+    return movers[i].transportState != TRANSPORT_NONE || WideRideLeg(i);
+}
+
+bool MoverHeldByTransit(int i) {
+    int ts = movers[i].transportState;
+    return ts == TRANSPORT_WAITING || ts == TRANSPORT_RIDING || WideRideHolds(i);
+}
+
+// Walking to a train station: the platform cell its path leads to
+static bool TrainPathTarget(int i, Point* p) {
+    const Mover* m = &movers[i];
+    if (m->transportState != TRANSPORT_WALKING_TO_STATION) return false;
+    int st = m->transportStation;
+    if (st < 0 || st >= stationCount || !stations[st].active) return false;
+    int px, py;
+    GetNearestPlatformCell(st, (int)(m->x / CELL_SIZE), (int)(m->y / CELL_SIZE), &px, &py);
+    *p = (Point){ px, py, stations[st].z };
+    return true;
+}
+
+// Walk after all (the goal it kept): out of the station's line, plan to the goal
+static void MoverAbandonTrain(int i, const char* why) {
+    Mover* m = &movers[i];
+    if (m->transportState == TRANSPORT_WAITING && m->transportStation >= 0) StationRemoveWaiter(m->transportStation, i);
+    EventLog("Mover %d (%s) gives up on the train (%s)", i, m->name, why);
+    m->transportState = TRANSPORT_NONE;
+    m->transportStation = -1;
+    m->transportExitStation = -1;
+    m->transportTrainIdx = -1;
+    m->pathLength = 0;
+    m->pathIndex = -1;
+    moverRouteLen[i] = 0;
+    m->needsRepath = true;
+}
+
 static void MaybeTakeTrain(int i) {
     Mover* m = &movers[i];
     if (m->transportState != TRANSPORT_NONE || !ShouldUseTrain(i)) return;
@@ -2620,8 +2661,7 @@ static void MaybeTakeTrain(int i) {
     if (TrainCargoRedirectHaul(i, entryStation)) return;
     TrainNoteDecision(i, entryStation, exitStation);   // stats: train vs walking time
     TrainsMarkPersonalTrip(i, m->currentJobId < 0);
-    int mx = (int)(m->x / CELL_SIZE), my = (int)(m->y / CELL_SIZE);
-    m->transportFinalGoal = m->goal;
+    m->transportFinalGoal = m->goal;   // = its goal, which stays (a goal that changes ends the trip)
     m->transportState = TRANSPORT_WALKING_TO_STATION;
     m->transportStation = entryStation;
     m->transportExitStation = exitStation;
@@ -2629,10 +2669,7 @@ static void MaybeTakeTrain(int i) {
     EventLog("Mover %d (%s) using train: entry=%d exit=%d, goal=(%d,%d,z%d)",
              i, m->name, entryStation, exitStation,
              m->transportFinalGoal.x, m->transportFinalGoal.y, m->transportFinalGoal.z);
-    int nearPlatX, nearPlatY;
-    GetNearestPlatformCell(entryStation, mx, my, &nearPlatX, &nearPlatY);
-    m->goal = (Point){nearPlatX, nearPlatY, stations[entryStation].z};
-    m->needsRepath = true;
+    m->needsRepath = true;   // the repath plans to the platform (TrainPathTarget)
     m->repathCooldown = 0;
 }
 
@@ -2647,7 +2684,7 @@ void ProcessMoverRepaths(void) {
         int i = (repathCursor + n) % moverCount;
         Mover* m = &movers[i];
         if (!m->active || !m->needsRepath) continue;
-        if (WideRideHolds(i)) { m->needsRepath = false; continue; }   // in line or on a cart: no walking
+        if (MoverHeldByTransit(i)) { m->needsRepath = false; continue; }   // in line or riding: no walking
 
         // Cooldowns tick for every waiting mover, also once this frame's budget is spent
         if (m->repathCooldown > 0) {
@@ -2668,16 +2705,18 @@ void ProcessMoverRepaths(void) {
         PathAlgorithm algo = moverPathAlgorithm;
         
         (void)algo;
-        // On a cart leg (widetrack.h): the path leads to the platform; the goal stays
+        // On a transit leg (train, 2-wide cart): the path leads to the platform; the goal stays
         Point target = m->goal;
         int platX, platY, platZ;
-        bool toPlatform = WideRidePathTarget(i, &platX, &platY, &platZ);
+        bool toStation = TrainPathTarget(i, &target);
+        bool toPlatform = !toStation && WideRidePathTarget(i, &platX, &platY, &platZ);
         if (toPlatform) target = (Point){ platX, platY, platZ };
         double pathStart = GetTime();
         int len = MoverPlanPath(i, start, target);
         double pathTime = (GetTime() - pathStart) * 1000.0;
-        if (toPlatform && m->pathLength == 0) {   // can't get to the platform: walk after all
-            WideRideNoWay(i);
+        if ((toPlatform || toStation) && m->pathLength == 0) {   // can't get to the platform: walk after all
+            if (toStation) { TrainsNoteGaveUp(i); MoverAbandonTrain(i, "no way to the station"); }
+            else WideRideNoWay(i);
             m->needsRepath = true;
             repathsThisFrame++;
             continue;

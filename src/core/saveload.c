@@ -693,6 +693,14 @@ bool SaveWorld(const char* filename) {
 // Rebuild transient state that isn't saved: entity counts, job free list,
 // and clear stale item reservations. Called after LoadWorld and usable from tests.
 void RebuildPostLoadState(void) {
+    // A train trip keeps the mover's goal (mover.c MaybeTakeTrain); saves made before that held the
+    // platform as its goal and the trip's in transportFinalGoal: give it its goal back
+    for (int i = 0; i < moverCount; i++)
+        if (movers[i].active && movers[i].transportState != TRANSPORT_NONE) {
+            movers[i].goal = movers[i].transportFinalGoal;
+            if (movers[i].transportState == TRANSPORT_WALKING_TO_STATION) movers[i].needsRepath = true;
+        }
+
     // Rebuild entity count globals
     itemCount = 0;
     for (int i = 0; i < itemHighWaterMark; i++) {

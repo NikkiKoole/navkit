@@ -38,9 +38,10 @@ Movers, items, jobs, stockpiles, workshops, animals, trains, containers, stackin
   Movers in mover-centric phase loops are wrapped in `PhaseMoverSkip/Begin/End`.
 
 - **Walking**: ask `IsPathExhausted(mover)`, never `pathLength` / `pathIndex` directly. A mover on a
-  2-wide cart leg (walking to the platform, in line, riding: widetrack.h) keeps the job's goal and
-  isn't done walking; `JobsTick` pauses the driver while it waits or rides. That is how every job
-  rides without being told (setting `wideRideJobs`).
+  transit leg (1-wide train or 2-wide cart: walking to the platform, in line, riding;
+  `MoverOnTransitLeg`) keeps the job's goal and isn't done walking; `JobsTick` pauses the driver
+  while it waits or rides (`MoverHeldByTransit`), needs.c pauses the need. That is how every job and
+  need rides without being told. Never swap a mover's goal for a platform: the path leads there.
 
 ## Item Reservation Rules
 

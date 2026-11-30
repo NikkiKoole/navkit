@@ -1212,9 +1212,9 @@ static void ProcessMoverFreetime(Mover* m, int moverIdx) {
     if (m->freetimeState == FREETIME_NONE && m->currentJobId < 0) idleTime[moverIdx] += gameDeltaTime;
     else idleTime[moverIdx] = 0.0f;
 
-    // Walking to what a need wants by 2-wide cart, now in line or on its seat (widetrack.h): the
-    // need waits (a cart passing the food is not getting there; its search doesn't time out)
-    if (m->freetimeState != FREETIME_NONE && WideRideHolds(moverIdx)) return;
+    // Walking to what a need wants by train or 2-wide cart, now in line or riding: the need waits
+    // (passing the food is not getting there; its search doesn't time out)
+    if (m->freetimeState != FREETIME_NONE && MoverHeldByTransit(moverIdx)) return;
 
     // Profiled: deciding (no need active) vs carrying on with one
     bool deciding = m->freetimeState == FREETIME_NONE;

@@ -117,7 +117,9 @@
   over). Scenario `widetrack-lunch`: 6 hungry movers at the west end, 12 berries at the east end:
   by tick 2400 riding ate 10, walking 1. Survival (no track) timing unchanged (0.835-0.838 against
   0.836-0.840 ms/tick, interleaved runs).
-- **Next for riding**: the 1-wide train onto the same seam (its checks in the pickup / carry steps), E on a cart / stop
+- **The 1-wide train on the same seam** (2026-11-30): see `trains.md` Phase 3; `MoverOnTransitLeg` /
+  `MoverHeldByTransit` (mover.c) cover both, the train checks in the pickup / carry steps are gone.
+- **Next for riding**: E on a cart / stop
   for the selected mover, walking on and off instead of the jump, stops built in game, a faster
   default `wideCartSpeed`.
 - **Drawn with the mouse** (user's pick: drag a route): Draw > traiN (N) > Wide track (W). Press and

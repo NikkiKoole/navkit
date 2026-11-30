@@ -393,9 +393,7 @@ void RebuildStations(void) {
                     movers[mi].transportStation = -1;
                     movers[mi].transportExitStation = -1;
                     movers[mi].transportTrainIdx = -1;
-                    // Restore original goal
-                    movers[mi].goal = movers[mi].transportFinalGoal;
-                    movers[mi].needsRepath = true;
+                    movers[mi].needsRepath = true;   // on to its goal (it kept it)
                 }
             }
         }
@@ -1017,14 +1015,8 @@ bool ShouldUseTrain(int moverIdx) {
     if (m->transportState != TRANSPORT_NONE) return false;
     if (moverGaveUpInit && gameTime - moverGaveUpOnTrain[moverIdx] < TRAIN_GIVE_UP_COOLDOWN) return false;
 
-    // Don't use train for pickup walks — only for carrying/delivery legs.
-    // During pickup (step 0), the goal is the item location. After picking up,
-    // the mover will repath to the delivery destination, and THAT is when
-    // transport should be considered.
-    if (m->currentJobId >= 0) {
-        Job* j = GetJob(m->currentJobId);
-        if (j && j->step == STEP_MOVING_TO_PICKUP) return false;
-    }
+    // Any walk may go by train, a job's walk out to a pickup too: the trip is a leg under the goal
+    // (the job only sees IsPathExhausted, and waits while the mover waits or rides).
 
     int mx = (int)(m->x / CELL_SIZE);
     int my = (int)(m->y / CELL_SIZE);
@@ -1131,8 +1123,7 @@ void ExitMoverFromTrain(int trainIdx, int riderSlot, int stationIdx) {
     m->lastY = m->y;
     m->lastZ = m->z;
 
-    // Restore original goal
-    m->goal = m->transportFinalGoal;
+    // On to its goal (it kept it)
     m->transportState = TRANSPORT_NONE;
     m->transportStation = -1;
     m->transportExitStation = -1;
@@ -1158,7 +1149,6 @@ void DismountAllRiders(int trainIdx) {
         m->lastZ = m->z;
 
         EventLog("Mover %d dismounted from train %d (DismountAll)", moverIdx, trainIdx);
-        m->goal = m->transportFinalGoal;
         m->transportState = TRANSPORT_NONE;
         m->transportStation = -1;
         m->transportExitStation = -1;
