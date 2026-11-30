@@ -52,8 +52,18 @@
 - **Next for riding**: jobs riding too (the 1-wide train's job cases: not on the pickup leg, clear
   on pickup / cancel), E on a cart / stop for the selected mover, walking on and off instead of the
   jump, stops built in game, a faster default `wideCartSpeed`.
-- **Defaults are still the spike's** (radius 4, car 3x2, gap 1). For the tile look use
-  `--set wideCurveRadius 1 --set wideCarLength 2 --set wideCarBogies 1 --set wideCarGap 1.75`.
+- **Drawn with the mouse** (user's pick: drag a route): Draw > traiN (N) > Wide track (W). Press and
+  release snap to grid corners; a drag lays a straight, one corner (`wideCurveRadius`) and a
+  straight, the first leg along the longer side, previewed in the tiles (green, or red with why:
+  crosses track, blocked, behind the line's end, too close for a curve). Starting on an open line
+  end (ringed) continues that line the way it runs out; ending on its start the right way round
+  closes a loop (one corner per drag, so a loop takes four). Right-drag erases the pieces under the
+  rectangle; a line cut in the middle becomes two, carts wholly on a part and stops on it stay.
+  `WideTrackPlanRoute` / `WideTrackApplyRoute` / `WideTrackErase`; console `widetrack route x0 y0
+  x1 y1` / `widetrack erase x1 y1 x2 y2` do the same; tests `widetrack_draw_routes`.
+- **Defaults are the tile look now**: radius 1, car 3 x 2, bogies 1.5, gap 1.75 (`widetrack-loop`
+  still passes; the spike's numbers below were measured with `--set wideCurveRadius 4 --set
+  wideCarBogies 2 --set wideCarGap 1`). Not saved yet: a drawn layout is gone after a load.
 
 ## Try it
 

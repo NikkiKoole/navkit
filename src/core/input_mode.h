@@ -3,6 +3,7 @@
 #define INPUT_MODE_H
 
 #include <stdbool.h>
+#include "../../vendor/raylib.h"    // Vector2 (dragStartGridF)
 #include "../world/material.h"   // MaterialType (DrawMaterialFor)
 #include "../entities/items.h"   // ItemType (DrawMaterialFor)
 
@@ -65,6 +66,7 @@ typedef enum {
     ACTION_DRAW_TRACK,      // Place/remove train tracks
     ACTION_DRAW_TRAIN,      // Place/remove trains on tracks
     ACTION_DRAW_PLATFORM,   // Place/remove platforms next to tracks
+    ACTION_DRAW_WIDETRACK,  // Draw / erase 2-wide track (widetrack.h): drag a route
     // Work > Dig actions
     ACTION_WORK_MINE,
     ACTION_WORK_CHANNEL,
@@ -174,6 +176,7 @@ extern bool brushStrokeActive;     // True during continuous drag
 extern bool isDragging;
 extern int dragStartX;
 extern int dragStartY;
+extern Vector2 dragStartGridF;   // the drag's start in cells, unrounded (tools that snap to grid corners)
 extern int dragStartZ;
 
 // Quick edit mode - left/right click draws/erases walls in normal mode

@@ -2191,6 +2191,39 @@ static void Tool_PileSoilAtMouse(const ToolArgs* a) {
 }
 
 // Track and platforms: stations are rebuilt after any change
+// Wide track (widetrack.h): routes run between grid corners, the nearest one to the mouse
+void WideTrackMouseVertex(int* vx, int* vy) {
+    Vector2 gp = ScreenToGrid(GetMousePosition());
+    *vx = (int)lroundf(gp.x);
+    *vy = (int)lroundf(gp.y);
+}
+
+// The route from where the drag started to the corner under the mouse (also the drag preview)
+bool WideTrackDragRoute(WtRoute* r) {
+    int x1, y1;
+    WideTrackMouseVertex(&x1, &y1);
+    return WideTrackPlanRoute((int)lroundf(dragStartGridF.x), (int)lroundf(dragStartGridF.y), x1, y1, currentViewZ, r);
+}
+
+static void Tool_WideTrack(const ToolArgs* a) {
+    (void)a;
+    WtRoute r;
+    char err[96];
+    if (!WideTrackDragRoute(&r)) return;   // a click, no drag
+    if (!r.ok) { AddMessage(TextFormat("Wide track: %s", r.why), ORANGE); return; }
+    int pieces = r.shape->pieceCount;
+    bool closes = r.closes, extends = r.line >= 0;
+    int li = WideTrackApplyRoute(&r, err, sizeof(err));
+    if (li < 0) { AddMessage(TextFormat("Wide track: %s", err), ORANGE); return; }
+    AddMessage(TextFormat("Wide track: %s line %d (%d piece%s)%s", extends ? "extended" : "new", li, pieces,
+                          pieces == 1 ? "" : "s", closes ? ", now a loop" : ""), GREEN);
+}
+
+static void Tool_WideTrackErase(const ToolArgs* a) {
+    int n = WideTrackErase(a->x1, a->y1, a->x2, a->y2, a->z);
+    if (n > 0) AddMessage(TextFormat("Wide track: removed %d piece%s", n, n == 1 ? "" : "s"), YELLOW);
+}
+
 static void Tool_PlaceTrack(const ToolArgs* a) { ExecutePlaceTrack(a->x1, a->y1, a->x2, a->y2, a->z); RebuildStations(); }
 static void Tool_RemoveTrack(const ToolArgs* a) { ExecuteRemoveTrack(a->x1, a->y1, a->x2, a->y2, a->z); RebuildStations(); }
 static void Tool_PlacePlatform(const ToolArgs* a) { ExecutePlacePlatform(a->x1, a->y1, a->x2, a->y2, a->z); RebuildStations(); }
@@ -2281,6 +2314,7 @@ static const ToolHandler toolHandlers[] = {
     [ACTION_DRAW_SOIL_ROCK]     = SOIL(SOIL_TOOL_ROCK),
     [ACTION_DRAW_TRACK]         = PAIR(PlaceTrack, RemoveTrack),
     [ACTION_DRAW_PLATFORM]      = PAIR(PlacePlatform, RemovePlatform),
+    [ACTION_DRAW_WIDETRACK]     = {Tool_WideTrack, Tool_WideTrackErase, 0, NULL},
     [ACTION_DRAW_TRAIN]         = PAIR(SpawnTrain, RemoveTrain),
     [ACTION_DRAW_ROAD]          = PAIR(TownRoad, TownRemoveRoad),
     [ACTION_DRAW_LOT_HOME]      = {Tool_TownLot, Tool_TownRemoveLot, LOT_HOME, NULL},
@@ -3243,6 +3277,7 @@ void HandleInput(void) {
             dragStartX = (int)gp.x;
             dragStartY = (int)gp.y;
             dragStartZ = currentViewZ;
+            dragStartGridF = gp;
         }
         isDragging = true;
 

@@ -106,6 +106,26 @@ int  WideTrackLay(int x, int y, int z, int dir, const char* spec, char* err, int
 int  WideTrackLoop(int x, int y, int z, int w, int h, char* err, int errLen);
 bool WideTrackRemove(int line);
 
+// Drawing with the mouse (the Wide track tool, input.c): a route between two grid vertices is a
+// straight, one curve (wideCurveRadius) and a straight, the first leg along the longer side.
+// Starting on an open line's end continues that line (its first leg goes the way the line runs
+// out there); ending where that line starts (the right way round) closes it into a loop.
+typedef struct {
+    bool ok;              // can be laid
+    char why[64];         // why not
+    int line;             // the line it extends, -1 = a new line
+    bool atStart;         // extends that line at its start
+    bool closes;          // and closes it into a loop
+    int endX, endY;       // the vertex the route ends on
+    const WtLine* shape;  // the route alone, laid (for drawing); NULL = nothing to lay
+} WtRoute;
+bool WideTrackPlanRoute(int x0, int y0, int x1, int y1, int z, WtRoute* out);   // false: nothing to lay
+int  WideTrackApplyRoute(const WtRoute* r, char* err, int errLen);   // the line, or -1
+bool WideTrackOpenEndAt(int x, int y, int z);   // an open line ends (or starts) on this vertex
+// Remove the pieces touching cells x1..x2, y1..y2 on level z: a line cut in the middle becomes two;
+// carts and stops on what's left stay. Returns the pieces removed.
+int  WideTrackErase(int x1, int y1, int x2, int y2, int z);
+
 // Geometry (cells)
 void WideTrackPointAt(int line, float s, float* x, float* y, float* heading);   // heading radians, 0 = east
 int  WideTrackPieceCells(const WtPiece* p, int16_t* outX, int16_t* outY, int max);
@@ -163,7 +183,13 @@ extern int wideTrackShoves;      // ticks a mover was slid out of a cart's way
 extern int wideTrackMaxOffTrack; // most body cells of one car outside the footprint, seen while running
 extern int wideRideBoardings, wideRideArrivals, wideRideStops;   // boarded, got off at their stop, halts
 
-// Drawing (render/widetrack_draw.c): placeholder shapes until there are tiles
+// The Wide track tool (input.c): the grid corner under the mouse, the route being dragged
+void WideTrackMouseVertex(int* vx, int* vy);
+bool WideTrackDragRoute(WtRoute* r);
+
+// Drawing (render/widetrack_draw.c): the user's tiles where they exist, placeholder shapes elsewhere
+void DrawWideTrackRoute(const WtRoute* r);   // the tool's drag preview
+void DrawWideTrackCursor(int vx, int vy);     // the tool's grid corner + open line ends
 void DrawWideTrack(void);    // ground: before movers
 void DrawWideCarts(void);    // after movers and trains
 

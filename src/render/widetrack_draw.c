@@ -34,7 +34,7 @@ static int WtSideBit(int heading) {
 // wtrack_ns / wtrack_ew that matches its cell's parity, so a run repeats the tile seamlessly;
 // a radius-1 corner is one whole tile, named after the two sides it joins. Curves of a bigger
 // radius have no tile yet: false, and the placeholder draws them.
-static bool WtDrawPieceTile(const WtPiece* p, const int16_t* xs, const int16_t* ys, int n) {
+static bool WtDrawPieceTile(const WtPiece* p, const int16_t* xs, const int16_t* ys, int n, Color tint) {
     if (n <= 0) return false;
     float cell = CELL_SIZE * zoom;
     int minX = xs[0], minY = ys[0];
@@ -63,22 +63,22 @@ static bool WtDrawPieceTile(const WtPiece* p, const int16_t* xs, const int16_t* 
         src = SpriteGetRect(sprite);
         dest = (Rectangle){ a.x, a.y, 2 * cell, 2 * cell };
     }
-    DrawTexturePro(atlas, src, dest, (Vector2){ 0, 0 }, 0, WHITE);
+    DrawTexturePro(atlas, src, dest, (Vector2){ 0, 0 }, 0, tint);
     return true;
 }
 
-static void WtDrawPiece(int line, const WtPiece* p) {
-    const WtLine* L = &wtLines[line];
+// One piece of line L (line = its index, or -1 for a route preview: no sleepers), tinted
+static void WtDrawPieceOf(const WtLine* L, int line, const WtPiece* p, Color tint) {
     float cell = CELL_SIZE * zoom;
     int16_t xs[64], ys[64];
     int n = WideTrackPieceCells(p, xs, ys, 64);
-    if (WtDrawPieceTile(p, xs, ys, n)) return;
+    if (WtDrawPieceTile(p, xs, ys, n, tint)) return;
     for (int i = 0; i < n; i++) {
         Vector2 a = WtScreen(xs[i], ys[i]);
-        DrawRectangle((int)a.x, (int)a.y, (int)ceilf(cell), (int)ceilf(cell), WT_BALLAST);
+        DrawRectangle((int)a.x, (int)a.y, (int)ceilf(cell), (int)ceilf(cell), ColorTint(WT_BALLAST, tint));
     }
     float thick = fmaxf(1.0f, cell * 0.12f);
-    for (float s = L->ptS[p->p0] + WT_SLEEPER_STEP * 0.5f; s < L->ptS[p->p1]; s += WT_SLEEPER_STEP) {
+    for (float s = L->ptS[p->p0] + WT_SLEEPER_STEP * 0.5f; line >= 0 && s < L->ptS[p->p1]; s += WT_SLEEPER_STEP) {
         float x, y, h;
         WideTrackPointAt(line, s, &x, &y, &h);
         float nx = -sinf(h), ny = cosf(h);
@@ -91,8 +91,46 @@ static void WtDrawPiece(int line, const WtPiece* p) {
         float nx = -dy / len * WT_RAIL_OFF, ny = dx / len * WT_RAIL_OFF;
         for (int side = -1; side <= 1; side += 2)
             DrawLineEx(WtScreen(L->ptX[k] + side * nx, L->ptY[k] + side * ny),
-                       WtScreen(L->ptX[k + 1] + side * nx, L->ptY[k + 1] + side * ny), thick, WT_RAIL);
+                       WtScreen(L->ptX[k + 1] + side * nx, L->ptY[k + 1] + side * ny), thick, ColorTint(WT_RAIL, tint));
     }
+}
+
+static void WtDrawPiece(int line, const WtPiece* p) {
+    WtDrawPieceOf(&wtLines[line], line, p, WHITE);
+}
+
+// The Wide track tool (input.c): the route being dragged, in the tiles, green when it can be laid
+// (with its open ends marked), red with the reason when not
+void DrawWideTrackRoute(const WtRoute* r) {
+    if (!r->shape) {
+        if (r->why[0]) {
+            Vector2 m = GetMousePosition();
+            DrawTextShadow(r->why, (int)m.x + 14, (int)m.y + 14, 14, (Color){ 255, 140, 120, 255 });
+        }
+        return;
+    }
+    Color tint = r->ok ? (Color){ 170, 255, 170, 210 } : (Color){ 255, 110, 100, 200 };
+    for (int i = 0; i < r->shape->pieceCount; i++) WtDrawPieceOf(r->shape, -1, &r->shape->pieces[i], tint);
+    Vector2 m = GetMousePosition();
+    const char* say = !r->ok ? r->why : r->closes ? "closes the loop" : r->line >= 0 ? "extends the line" : NULL;
+    if (say) DrawTextShadow(say, (int)m.x + 14, (int)m.y + 14, 14, r->ok ? (Color){ 190, 255, 190, 255 } : (Color){ 255, 140, 120, 255 });
+}
+
+// The Wide track tool's cursor: the grid corner a route starts or ends on; open line ends ringed
+void DrawWideTrackCursor(int vx, int vy) {
+    float cell = CELL_SIZE * zoom;
+    Vector2 c = WtScreen((float)vx, (float)vy);
+    float r = fmaxf(3.0f, cell * 0.22f);
+    for (int li = 0; li < WT_MAX_LINES; li++) {   // every open end on this level
+        const WtLine* L = &wtLines[li];
+        if (!L->active || L->closed || L->z != currentViewZ || L->pieceCount == 0) continue;
+        Vector2 a = WtScreen(L->pieces[0].x, L->pieces[0].y);
+        Vector2 b = WtScreen(L->ptX[L->pointCount - 1], L->ptY[L->pointCount - 1]);
+        DrawCircleLinesV(a, r * 1.3f, (Color){ 250, 220, 90, 220 });
+        DrawCircleLinesV(b, r * 1.3f, (Color){ 250, 220, 90, 220 });
+    }
+    bool end = WideTrackOpenEndAt(vx, vy, currentViewZ);
+    DrawCircleV(c, r, end ? (Color){ 250, 220, 90, 230 } : (Color){ 255, 255, 255, 200 });
 }
 
 void DrawWideTrack(void) {

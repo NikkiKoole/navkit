@@ -415,7 +415,7 @@ static void RunDoor(const CmdValue* v) {
 }
 
 // ---- mech: levers, pressure plates, links (mechanisms.h), on the viewed level ----
-static const char* const wideTrackChoices[] = { "loop", "lay", "cart", "remove", "clear", "list", "stop", "ride" };
+static const char* const wideTrackChoices[] = { "loop", "lay", "cart", "remove", "clear", "list", "stop", "ride", "route", "erase" };
 static void RunWideTrack(const CmdValue* v) {
     int z = currentViewZ, c = v[0].choice;
     const char* rest = v[1].given ? v[1].s : "";
@@ -464,6 +464,20 @@ static void RunWideTrack(const CmdValue* v) {
         if (sscanf(rest, "%d %d %d", &mi, &from, &to) != 3) { Say(YELLOW, "widetrack ride mover fromStop toStop"); return; }
         if (QueueRideWide(mi, from, to, said, sizeof(said))) Say(WHITE, "%s", said);
         else Say(YELLOW, "%s", said);
+    } else if (c == 8) {
+        int x0, y0, x1, y1;
+        if (sscanf(rest, "%d %d %d %d", &x0, &y0, &x1, &y1) != 4) { Say(YELLOW, "widetrack route x0 y0 x1 y1 (grid corners: what a drag of the Wide track tool lays)"); return; }
+        WtRoute r;
+        if (!WideTrackPlanRoute(x0, y0, x1, y1, z, &r) || !r.ok) { Say(YELLOW, "%s", r.why[0] ? r.why : "nothing to lay"); return; }
+        bool ext = r.line >= 0, closes = r.closes;
+        int li = WideTrackApplyRoute(&r, err, sizeof(err));
+        if (li < 0) Say(YELLOW, "%s", err);
+        else Say(WHITE, "Line %d %s: %d pieces, %.1f cells%s", li, ext ? "extended" : "laid", wtLines[li].pieceCount,
+                 wtLines[li].length, closes ? ", closed" : "");
+    } else if (c == 9) {
+        int x1, y1, x2, y2;
+        if (sscanf(rest, "%d %d %d %d", &x1, &y1, &x2, &y2) != 4) { Say(YELLOW, "widetrack erase x1 y1 x2 y2 (cells)"); return; }
+        Say(WHITE, "Removed %d pieces", WideTrackErase(x1 < x2 ? x1 : x2, y1 < y2 ? y1 : y2, x1 > x2 ? x1 : x2, y1 > y2 ? y1 : y2, z));
     } else {
         int n = 0;
         for (int i = 0; i < WT_MAX_LINES; i++) {
@@ -1029,7 +1043,7 @@ static const CommandDef commandTable[] = {
            { .name = "tx", .type = CARG_INT, .optional = true, .lo = 0, .hi = 4095 },
            { .name = "ty", .type = CARG_INT, .optional = true, .lo = 0, .hi = 4095 } },
       RunMech, NULL },
-    { "widetrack", "World/Wide track", "2-wide track (spike, not saved), on the viewed level: widetrack loop x y w h (centre line's top-left corner at grid corner x y, corners curve with wideCurveRadius), widetrack lay x y e|s|w|n spec (spec: numbers = straights, R / L = 90-degree curves, e.g. 6R4L2), widetrack cart line [cars], remove line, clear, list, widetrack stop line s (a stop s cells along the line, platform both sides), widetrack ride mover fromStop toStop (walk to the platform, wait, ride sitting, get off)",
+    { "widetrack", "World/Wide track", "2-wide track (spike, not saved), on the viewed level: widetrack loop x y w h (centre line's top-left corner at grid corner x y, corners curve with wideCurveRadius), widetrack lay x y e|s|w|n spec (spec: numbers = straights, R / L = 90-degree curves, e.g. 6R4L2), widetrack cart line [cars], remove line, clear, list, widetrack stop line s (a stop s cells along the line, platform both sides), widetrack ride mover fromStop toStop (walk to the platform, wait, ride sitting, get off), widetrack route x0 y0 x1 y1 (what a drag of the Wide track tool lays: straight, corner, straight; from an open end it continues that line), widetrack erase x1 y1 x2 y2 (remove the pieces on those cells)",
       2, { ARG_CHOICE("what", wideTrackChoices),
            { .name = "args", .type = CARG_TEXT, .optional = true } },
       RunWideTrack, NULL },

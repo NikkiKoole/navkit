@@ -535,6 +535,18 @@ const ActionDef ACTION_REGISTRY[] = {
         .canErase = true
     },
     {
+        .action = ACTION_DRAW_WIDETRACK,
+        .name = "WIDE TRACK",
+        .barDisplayText = "Wide track",
+        .barKey = 'w',
+        .barUnderlinePos = 0,
+        .requiredMode = MODE_DRAW,
+        .requiredSubMode = SUBMODE_NONE,
+        .parentAction = ACTION_DRAW_TRANSPORT,
+        .canDrag = true,
+        .canErase = true
+    },
+    {
         .action = ACTION_WORK_HARVEST_BERRY,
         .name = "HARVEST BERRY",
         .barDisplayText = "harvest Berry",

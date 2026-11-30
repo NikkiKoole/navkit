@@ -17,11 +17,11 @@ WtCart wtCarts[WT_MAX_CARTS];
 WtStop wtStops[WT_MAX_STOPS];
 
 float wideCartSpeed = 6.0f;
-int   wideCurveRadius = 4;
+int   wideCurveRadius = 1;      // the tile look: tight corners (one 16x16 tile)
 float wideCarLength = 3.0f;
 float wideCarWidth = 2.0f;
-float wideCarBogies = 2.0f;
-float wideCarGap = 1.0f;
+float wideCarBogies = 1.5f;
+float wideCarGap = 1.75f;      // enough for 3-cell cars round radius-1 corners
 bool  wideTrackEnvelope = false;
 
 int wideTrackShoves = 0;
@@ -211,25 +211,61 @@ static bool BuildFootprint(WtLine* L, char* err, int errLen) {
     return true;
 }
 
-int WideTrackLay(int x, int y, int z, int dir, const char* spec, char* err, int errLen) {
+// A piece to lay: what it is; where comes from laying
+typedef struct { uint8_t kind; int8_t turn; int16_t radius; } WtProto;
+
+// Lay pieces from vertex (x, y) heading dir into L (not a live line: the caller copies it in)
+static bool BuildLine(WtLine* L, int x, int y, int z, int dir, const WtProto* pr, int n, char* err, int errLen) {
     if (z < 0 || z >= gridDepth || x < 0 || y < 0 || x > gridWidth || y > gridHeight) {
         SetErr(err, errLen, "start is off the map");
-        return -1;
+        return false;
     }
-    if (dir < 0 || dir > 3) { SetErr(err, errLen, "heading must be 0-3 (e, s, w, n)"); return -1; }
-    int li = -1;
-    for (int i = 0; i < WT_MAX_LINES; i++) if (!wtLines[i].active) { li = i; break; }
-    if (li < 0) { SetErr(err, errLen, "too many lines"); return -1; }
-    WtLine* L = &wtLines[li];
+    if (dir < 0 || dir > 3) { SetErr(err, errLen, "heading must be 0-3 (e, s, w, n)"); return false; }
+    if (n <= 0) { SetErr(err, errLen, "empty spec"); return false; }
+    if (n > WT_MAX_PIECES) { SetErr(err, errLen, "too many pieces"); return false; }
+    L->active = false;
     L->pieceCount = 0;
     L->pointCount = 0;
     L->z = z;
     int px = x, py = y, pd = dir;
-    int R = wideCurveRadius < 1 ? 1 : wideCurveRadius;
     AddPoint(L, (float)px, (float)py);
+    for (int k = 0; k < n; k++) {
+        WtPiece* p = &L->pieces[L->pieceCount++];
+        memset(p, 0, sizeof(*p));
+        p->kind = pr[k].kind;
+        p->turn = pr[k].turn;
+        p->radius = pr[k].radius;
+        p->x = (int16_t)px; p->y = (int16_t)py; p->dir = (uint8_t)pd;
+        if (!CompilePiece(L, p)) { SetErr(err, errLen, "track too long"); return false; }
+        PieceEnd(p, &px, &py, &pd);
+    }
+    if (!BuildFootprint(L, err, errLen)) return false;
+    L->length = L->ptS[L->pointCount - 1];
+    L->closed = (px == x && py == y && pd == dir);
+    return true;
+}
+
+static WtLine wtBuild;   // a line being built (big: not on the stack)
+
+// Copy a built line into slot li (live)
+static void PutLine(int li, const WtLine* L) {
+    wtLines[li] = *L;
+    wtLines[li].active = true;
+    wtLineGen[li]++;
+}
+
+static int FreeLineSlot(void) {
+    for (int i = 0; i < WT_MAX_LINES; i++) if (!wtLines[i].active) return i;
+    return -1;
+}
+
+int WideTrackLay(int x, int y, int z, int dir, const char* spec, char* err, int errLen) {
+    static WtProto pr[WT_MAX_PIECES];
+    int n = 0;
+    int R = wideCurveRadius < 1 ? 1 : wideCurveRadius;
     for (const char* c = spec; *c; c++) {
         int count = 0;
-        WtPiece proto = { 0 };
+        WtProto proto = { 0 };
         if (*c >= '0' && *c <= '9') {
             while (c[0] >= '0' && c[0] <= '9') { count = count * 10 + (c[0] - '0'); c++; }
             c--;
@@ -246,20 +282,14 @@ int WideTrackLay(int x, int y, int z, int dir, const char* spec, char* err, int 
             return -1;
         }
         for (int k = 0; k < count; k++) {
-            if (L->pieceCount >= WT_MAX_PIECES) { SetErr(err, errLen, "too many pieces"); return -1; }
-            WtPiece* p = &L->pieces[L->pieceCount++];
-            *p = proto;
-            p->x = (int16_t)px; p->y = (int16_t)py; p->dir = (uint8_t)pd;
-            if (!CompilePiece(L, p)) { SetErr(err, errLen, "track too long"); return -1; }
-            PieceEnd(p, &px, &py, &pd);
+            if (n >= WT_MAX_PIECES) { SetErr(err, errLen, "too many pieces"); return -1; }
+            pr[n++] = proto;
         }
     }
-    if (L->pieceCount == 0) { SetErr(err, errLen, "empty spec"); return -1; }
-    if (!BuildFootprint(L, err, errLen)) return -1;
-    L->length = L->ptS[L->pointCount - 1];
-    L->closed = (px == x && py == y && pd == dir);
-    L->active = true;
-    wtLineGen[li]++;
+    int li = FreeLineSlot();
+    if (li < 0) { SetErr(err, errLen, "too many lines"); return -1; }
+    if (!BuildLine(&wtBuild, x, y, z, dir, pr, n, err, errLen)) return -1;
+    PutLine(li, &wtBuild);
     return li;
 }
 
@@ -272,6 +302,258 @@ int WideTrackLoop(int x, int y, int z, int w, int h, char* err, int errLen) {
 }
 
 static void UnseatAll(int ci);
+static void RemoveStop(int stop);
+static float TrainLength(int cars);
+static bool LineHasCell(const WtLine* L, int x, int y);
+
+// ---------------------------------------------------------------------------
+// Drawing with the mouse: routes and erasing
+// ---------------------------------------------------------------------------
+
+static WtLine wtRouteShape;    // the planned route alone (WtRoute.shape)
+static WtProto wtRouteProtos[WT_MAX_PIECES];
+static int wtRouteCount, wtRouteX0, wtRouteY0, wtRouteZ, wtRouteDir0;
+
+static void LineStart(const WtLine* L, int* x, int* y, int* dir) {
+    *x = L->pieces[0].x; *y = L->pieces[0].y; *dir = L->pieces[0].dir;
+}
+
+static void LineEnd(const WtLine* L, int* x, int* y, int* dir) {
+    PieceEnd(&L->pieces[L->pieceCount - 1], x, y, dir);
+}
+
+static int HeadingOf(int dx, int dy) {   // a unit step -> 0 e, 1 s, 2 w, 3 n
+    return dx > 0 ? 0 : dy > 0 ? 1 : dx < 0 ? 2 : 3;
+}
+
+// An open line with an end on (x, y, z): the line, and the heading leaving the line there
+static int OpenEndAt(int x, int y, int z, int* outDir, bool* atStart) {
+    for (int i = 0; i < WT_MAX_LINES; i++) {
+        const WtLine* L = &wtLines[i];
+        if (!L->active || L->closed || L->z != z || L->pieceCount == 0) continue;
+        int ex, ey, ed;
+        LineEnd(L, &ex, &ey, &ed);
+        if (ex == x && ey == y) { *outDir = ed; *atStart = false; return i; }
+        LineStart(L, &ex, &ey, &ed);
+        if (ex == x && ey == y) { *outDir = (ed + 2) % 4; *atStart = true; return i; }
+    }
+    return -1;
+}
+
+bool WideTrackOpenEndAt(int x, int y, int z) {
+    int d;
+    bool s;
+    return OpenEndAt(x, y, z, &d, &s) >= 0;
+}
+
+static bool ProtoPush(WtProto p) {
+    if (wtRouteCount >= WT_MAX_PIECES) return false;
+    wtRouteProtos[wtRouteCount++] = p;
+    return true;
+}
+
+// The pieces from (x0, y0) toward (x1, y1): the first leg along dir0 (or along the longer side when
+// dir0 < 0), then a curve toward the rest, then the second leg. False with *why: can't.
+static bool RouteProtos(int x0, int y0, int x1, int y1, int dir0, int* firstDir, char* why, int whyLen) {
+    int R = wideCurveRadius < 1 ? 1 : wideCurveRadius;
+    int dx = x1 - x0, dy = y1 - y0;
+    wtRouteCount = 0;
+    if (dir0 < 0) {
+        if (dx == 0 && dy == 0) { snprintf(why, (size_t)whyLen, "drag to lay track"); return false; }
+        dir0 = abs(dx) >= abs(dy) ? HeadingOf(dx > 0 ? 1 : -1, 0) : HeadingOf(0, dy > 0 ? 1 : -1);
+    }
+    *firstDir = dir0;
+    int fx = wtDx[dir0], fy = wtDy[dir0];
+    int fwd = dx * fx + dy * fy;                 // along the first leg
+    int lat = dx * (-fy) + dy * fx;              // to its right (screen: y down)
+    if (fwd < 0) { snprintf(why, (size_t)whyLen, "behind the end of the line"); return false; }
+    if (abs(lat) < R) {                          // too little sideways for a curve: straight on
+        if (fwd == 0) { snprintf(why, (size_t)whyLen, "drag along the line"); return false; }
+        for (int k = 0; k < fwd; k++) if (!ProtoPush((WtProto){ WT_STRAIGHT, 0, 0 })) goto toolong;
+        return true;
+    }
+    if (fwd < R) { snprintf(why, (size_t)whyLen, "too close for a curve"); return false; }
+    for (int k = 0; k < fwd - R; k++) if (!ProtoPush((WtProto){ WT_STRAIGHT, 0, 0 })) goto toolong;
+    if (!ProtoPush((WtProto){ WT_CURVE, (int8_t)(lat > 0 ? 1 : -1), (int16_t)R })) goto toolong;
+    for (int k = 0; k < abs(lat) - R; k++) if (!ProtoPush((WtProto){ WT_STRAIGHT, 0, 0 })) goto toolong;
+    return true;
+toolong:
+    snprintf(why, (size_t)whyLen, "too long");
+    return false;
+}
+
+// The route's cells: walkable, and not on any line's track
+static bool RouteCellsFree(const WtLine* shape, char* why, int whyLen) {
+    for (int k = 0; k < shape->footCount; k++) {
+        int x = shape->footX[k], y = shape->footY[k];
+        if (!IsCellWalkableAt(shape->z, y, x)) { snprintf(why, (size_t)whyLen, "blocked at %d,%d", x, y); return false; }
+        for (int i = 0; i < WT_MAX_LINES; i++)
+            if (wtLines[i].active && wtLines[i].z == shape->z && LineHasCell(&wtLines[i], x, y)) {
+                snprintf(why, (size_t)whyLen, "crosses track at %d,%d", x, y);
+                return false;
+            }
+    }
+    return true;
+}
+
+bool WideTrackPlanRoute(int x0, int y0, int x1, int y1, int z, WtRoute* out) {
+    memset(out, 0, sizeof(*out));
+    out->line = -1;
+    out->endX = x1; out->endY = y1;
+    int dir0 = -1;
+    out->line = OpenEndAt(x0, y0, z, &dir0, &out->atStart);
+    if (out->line < 0) dir0 = -1;
+    int first;
+    if (!RouteProtos(x0, y0, x1, y1, dir0, &first, out->why, sizeof(out->why))) return false;
+    char err[64];
+    if (!BuildLine(&wtRouteShape, x0, y0, z, first, wtRouteProtos, wtRouteCount, err, sizeof(err))) {
+        snprintf(out->why, sizeof(out->why), "%s", err);
+        return false;
+    }
+    wtRouteX0 = x0; wtRouteY0 = y0; wtRouteZ = z; wtRouteDir0 = first;
+    out->shape = &wtRouteShape;
+    int ex, ey, ed;
+    LineEnd(&wtRouteShape, &ex, &ey, &ed);
+    out->endX = ex; out->endY = ey;
+    if (out->line >= 0) {   // does it come back round to the line's other end, the right way?
+        const WtLine* L = &wtLines[out->line];
+        int ox, oy, od;
+        if (out->atStart) { LineEnd(L, &ox, &oy, &od); od = (od + 2) % 4; }
+        else LineStart(L, &ox, &oy, &od);
+        out->closes = ex == ox && ey == oy && ed == od;
+    }
+    out->ok = RouteCellsFree(&wtRouteShape, out->why, sizeof(out->why));
+    if (out->ok && out->line < 0 && FreeLineSlot() < 0) {
+        out->ok = false;
+        snprintf(out->why, sizeof(out->why), "too many lines");
+    }
+    return true;
+}
+
+static void ProtosOf(const WtLine* L, WtProto* out) {
+    for (int k = 0; k < L->pieceCount; k++)
+        out[k] = (WtProto){ L->pieces[k].kind, L->pieces[k].turn, L->pieces[k].radius };
+}
+
+int WideTrackApplyRoute(const WtRoute* r, char* err, int errLen) {
+    if (!r->ok || !r->shape || r->shape != &wtRouteShape) { SetErr(err, errLen, r->why[0] ? r->why : "nothing to lay"); return -1; }
+    if (r->line < 0) {
+        int li = FreeLineSlot();
+        if (li < 0) { SetErr(err, errLen, "too many lines"); return -1; }
+        PutLine(li, &wtRouteShape);
+        return li;
+    }
+    static WtProto pr[WT_MAX_PIECES];
+    const WtLine* L = &wtLines[r->line];
+    int n = L->pieceCount, add = wtRouteCount;
+    if (n + add > WT_MAX_PIECES) { SetErr(err, errLen, "too many pieces"); return -1; }
+    int sx, sy, sd;
+    float shift = 0.0f;
+    if (!r->atStart) {   // the route runs on from the end
+        ProtosOf(L, pr);
+        for (int k = 0; k < add; k++) pr[n + k] = wtRouteProtos[k];
+        LineStart(L, &sx, &sy, &sd);
+    } else {             // the route, turned round, leads into the start
+        for (int k = 0; k < add; k++) {
+            WtProto p = wtRouteProtos[add - 1 - k];
+            p.turn = (int8_t)-p.turn;
+            pr[k] = p;
+        }
+        ProtosOf(L, pr + add);
+        int ex, ey, ed;
+        LineEnd(&wtRouteShape, &ex, &ey, &ed);
+        sx = ex; sy = ey; sd = (ed + 2) % 4;
+        shift = wtRouteShape.length;
+    }
+    if (!BuildLine(&wtBuild, sx, sy, L->z, sd, pr, n + add, err, errLen)) return -1;
+    int li = r->line;
+    PutLine(li, &wtBuild);
+    if (shift != 0.0f) {   // what was on the line moves along with its start
+        for (int i = 0; i < WT_MAX_CARTS; i++) if (wtCarts[i].active && wtCarts[i].line == li) wtCarts[i].s += shift;
+        for (int i = 0; i < WT_MAX_STOPS; i++) if (wtStops[i].active && wtStops[i].line == li) wtStops[i].s += shift;
+    }
+    return li;
+}
+
+static bool PieceInRect(const WtPiece* p, int x1, int y1, int x2, int y2) {
+    int16_t xs[64], ys[64];
+    int n = WideTrackPieceCells(p, xs, ys, 64);
+    for (int k = 0; k < n; k++)
+        if (xs[k] >= x1 && xs[k] <= x2 && ys[k] >= y1 && ys[k] <= y2) return true;
+    return false;
+}
+
+// s on the old line -> distance into a part that starts at s0 (a loop wraps), or -1 if not in it
+static float IntoRun(float sv, float s0, float runLen, bool closed, float len) {
+    float d = sv - s0;
+    if (closed) { d = fmodf(d, len); if (d < 0.0f) d += len; }
+    return (d >= 0.0f && d <= runLen) ? d : -1.0f;
+}
+
+int WideTrackErase(int x1, int y1, int x2, int y2, int z) {
+    int removed = 0;
+    static WtProto pr[WT_MAX_PIECES];
+    static uint8_t hit[WT_MAX_PIECES];
+    static WtLine old;
+    for (int li = 0; li < WT_MAX_LINES; li++) {
+        WtLine* L = &wtLines[li];
+        if (!L->active || L->z != z) continue;
+        int n = L->pieceCount, hits = 0, firstHit = -1;
+        for (int k = 0; k < n; k++) {
+            hit[k] = PieceInRect(&L->pieces[k], x1, y1, x2, y2);
+            if (hit[k]) { hits++; if (firstHit < 0) firstHit = k; }
+        }
+        if (hits == 0) continue;
+        removed += hits;
+        old = *L;   // to place carts and stops on the parts that stay
+        bool closed = old.closed;
+        float len = old.length;
+        L->active = false;
+        wtLineGen[li]++;
+        bool cartMoved[WT_MAX_CARTS] = { 0 }, stopMoved[WT_MAX_STOPS] = { 0 };
+        // runs of pieces that stay, in line order (a loop: starting after a removed piece)
+        int start = closed ? firstHit + 1 : 0;
+        int k = 0;
+        while (k < n) {
+            if (hit[(start + k) % n]) { k++; continue; }
+            int run0 = k;
+            while (k < n && !hit[(start + k) % n]) k++;
+            int runN = k - run0;
+            int p0 = (start + run0) % n;
+            for (int j = 0; j < runN; j++) {
+                const WtPiece* p = &old.pieces[(p0 + j) % n];
+                pr[j] = (WtProto){ p->kind, p->turn, p->radius };
+            }
+            const WtPiece* first = &old.pieces[p0];
+            char err[64];
+            int slot = FreeLineSlot();
+            if (slot < 0 || !BuildLine(&wtBuild, first->x, first->y, z, first->dir, pr, runN, err, sizeof(err))) continue;
+            PutLine(slot, &wtBuild);
+            float s0 = old.ptS[first->p0], runLen = wtBuild.length;
+            for (int i = 0; i < WT_MAX_STOPS; i++) {
+                WtStop* st = &wtStops[i];
+                if (!st->active || st->line != li || stopMoved[i]) continue;
+                float d = IntoRun(st->s, s0, runLen, closed, len);
+                if (d < 0.0f) continue;
+                st->line = slot; st->s = d; stopMoved[i] = true;
+            }
+            for (int i = 0; i < WT_MAX_CARTS; i++) {   // a cart whose whole train is on this part stays
+                WtCart* c = &wtCarts[i];
+                if (!c->active || c->line != li || cartMoved[i]) continue;
+                float total = TrainLength(c->cars);
+                float nose = IntoRun(c->s, s0, runLen, closed, len);
+                float tail = IntoRun(c->s - c->dirSign * total, s0, runLen, closed, len);
+                if (nose < 0.0f || tail < 0.0f) continue;
+                c->line = slot; c->s = nose; c->atStop = -1; cartMoved[i] = true;
+            }
+        }
+        for (int i = 0; i < WT_MAX_CARTS; i++)   // carts on removed pieces go (riders stand up)
+            if (wtCarts[i].active && wtCarts[i].line == li && !cartMoved[i]) { UnseatAll(i); wtCarts[i].active = false; }
+        for (int i = 0; i < WT_MAX_STOPS; i++)   // and stops
+            if (wtStops[i].active && wtStops[i].line == li && !stopMoved[i]) RemoveStop(i);
+    }
+    return removed;
+}
 
 bool WideTrackRemove(int line) {
     if (line < 0 || line >= WT_MAX_LINES || !wtLines[line].active) return false;
@@ -952,6 +1234,18 @@ static void OwnRidesTick(void) {
             GiveUpOwnRide(i, "waited too long");
         }
     }
+}
+
+// A stop goes: whoever waits there walks (own choice) or its queue step fails
+static void RemoveStop(int stop) {
+    WtStop* st = &wtStops[stop];
+    for (int w = st->waitingCount - 1; w >= 0; w--) {
+        int mi = st->waiting[w];
+        if (wtRideOwn[mi]) GiveUpOwnRide(mi, "the stop went");
+        else wtRideState[mi] = WT_RIDE_NONE;
+    }
+    st->waitingCount = 0;
+    st->active = false;
 }
 
 static void UnseatAll(int ci) {

@@ -415,6 +415,109 @@ describe(widetrack_choice) {
     }
 }
 
+static int RouteLay(int x0, int y0, int x1, int y1) {
+    WtRoute r;
+    char err[96];
+    if (!WideTrackPlanRoute(x0, y0, x1, y1, 0, &r) || !r.ok) return -1;
+    return WideTrackApplyRoute(&r, err, sizeof(err));
+}
+
+describe(widetrack_draw_routes) {
+    it("a drag lays a straight, one corner and a straight, the first leg along the longer side") {
+        Fresh();
+        wideCurveRadius = 1;
+        WtRoute r;
+        expect(WideTrackPlanRoute(4, 4, 10, 9, 0, &r) && r.ok && r.line == -1);
+        expect(r.shape->pieceCount == 5 + 1 + 4);
+        expect(r.shape->pieces[0].dir == 0 && r.shape->pieces[5].kind == WT_CURVE && r.shape->pieces[5].turn == 1);
+        expect(r.endX == 10 && r.endY == 9);
+        expect(WideTrackPlanRoute(4, 4, 6, 14, 0, &r) && r.ok);   // longer down: south first
+        expect(r.shape->pieces[0].dir == 1 && r.endX == 6 && r.endY == 14);
+        expect(WideTrackPlanRoute(4, 4, 12, 4, 0, &r) && r.shape->pieceCount == 8);   // straight only
+        expect(!WideTrackPlanRoute(4, 4, 4, 4, 0, &r));   // a click lays nothing
+    }
+
+    it("a drag from a line's open end continues that line; behind it is refused") {
+        Fresh();
+        wideCurveRadius = 1;
+        int li = RouteLay(4, 4, 12, 4);   // east, 8 pieces
+        expect(li >= 0 && WideTrackOpenEndAt(12, 4, 0) && WideTrackOpenEndAt(4, 4, 0));
+        int c = WideCartSpawn(li, 5.0f, 1);
+        WtRoute r;
+        expect(!WideTrackPlanRoute(12, 4, 8, 4, 0, &r) || !r.ok);   // back over itself
+        expect(RouteLay(12, 4, 16, 10) == li);                      // on and round a corner, south
+        expect(wtLines[li].pieceCount == 8 + 3 + 1 + 5);
+        expect(Near(wtCarts[c].s, 5.0f, 1e-4f));                    // the cart stays where it was
+    }
+
+    it("a drag from a line's start leads into it: the line gets longer at the front, carts and stops move along") {
+        Fresh();
+        wideCurveRadius = 1;
+        int li = RouteLay(10, 4, 18, 4);   // east from (10, 4)
+        int c = WideCartSpawn(li, 5.0f, 1);
+        int st = WideStopAdd(li, 6.0f);
+        expect(RouteLay(10, 4, 4, 4) == li);   // 6 cells west of its start
+        expect(wtLines[li].pieceCount == 14);
+        expect(wtLines[li].pieces[0].x == 4 && wtLines[li].pieces[0].y == 4 && wtLines[li].pieces[0].dir == 0);
+        expect(Near(wtCarts[c].s, 11.0f, 1e-3f) && Near(wtStops[st].s, 12.0f, 1e-3f));
+        float x, y, h;
+        WideTrackPointAt(li, wtStops[st].s, &x, &y, &h);
+        expect(Near(x, 16.0f, 1e-3f) && Near(y, 4.0f, 1e-3f));   // the stop is where it was
+    }
+
+    it("four drags close a loop (one corner per drag)") {
+        Fresh();
+        wideCurveRadius = 1;
+        int li = RouteLay(5, 4, 14, 9);                 // east, corner, south: ends (14, 9) heading south
+        expect(li >= 0 && !wtLines[li].closed);
+        expect(RouteLay(14, 9, 4, 14) == li);           // on south, corner, west: (4, 14) heading west
+        expect(RouteLay(4, 14, 3, 5) == li);            // corner, north: (3, 5) heading north
+        WtRoute r;
+        expect(WideTrackPlanRoute(3, 5, 5, 4, 0, &r) && r.ok && r.closes);   // corner, east into the start
+        expect(RouteLay(3, 5, 5, 4) == li);
+        expect(wtLines[li].closed);
+        expect(!WideTrackOpenEndAt(5, 4, 0));
+    }
+
+    it("a route across another line or off the map is refused") {
+        Fresh();
+        wideCurveRadius = 1;
+        RouteLay(4, 10, 30, 10);
+        WtRoute r;
+        expect(WideTrackPlanRoute(15, 4, 15, 16, 0, &r) && !r.ok);   // crosses it
+        expect(!WideTrackPlanRoute(40, 4, 60, 4, 0, &r) || !r.ok);   // off the 48-wide map
+    }
+
+    it("erasing the middle of a line leaves two lines; a cart and a stop on what's left stay") {
+        Fresh();
+        wideCurveRadius = 1;
+        int li = RouteLay(4, 10, 40, 10);   // 36 pieces east along y = 10
+        int c = WideCartSpawn(li, 30.0f, 1);   // nose at 30, tail at 27: in the far part
+        int st = WideStopAdd(li, 5.0f);
+        int lost = WideCartSpawn(li, 22.0f, 1);   // across the cut
+        expect(WideTrackErase(24, 9, 25, 10, 0) == 2);   // cells x 24-25: pieces 20 and 21
+        int lines = 0;
+        for (int i = 0; i < WT_MAX_LINES; i++) if (wtLines[i].active) lines++;
+        expect(lines == 2);
+        expect(wtCarts[c].active && Near(wtCarts[c].s, 8.0f, 1e-3f));   // 30 - 22
+        expect(!wtCarts[lost].active);
+        expect(wtStops[st].active && Near(wtStops[st].s, 5.0f, 1e-3f));
+        expect(wtLines[wtCarts[c].line].pieces[0].x == 26);
+    }
+
+    it("erasing a piece of a loop opens it into one line") {
+        Fresh();
+        wideCurveRadius = 1;
+        int li = WideTrackLoop(8, 6, 0, 20, 10, NULL, 0);
+        expect(li >= 0 && wtLines[li].closed);
+        int pieces = wtLines[li].pieceCount;
+        expect(WideTrackErase(14, 5, 14, 6, 0) == 1);
+        int lines = 0, open = -1;
+        for (int i = 0; i < WT_MAX_LINES; i++) if (wtLines[i].active) { lines++; open = i; }
+        expect(lines == 1 && !wtLines[open].closed && wtLines[open].pieceCount == pieces - 1);
+    }
+}
+
 describe(widetrack_not_saved) {
     it("a save holds no wide track, and a load clears it") {
         Fresh();
@@ -438,6 +541,7 @@ int main(int argc, char* argv[]) {
     test(widetrack_cars);
     test(widetrack_rides);
     test(widetrack_choice);
+    test(widetrack_draw_routes);
     test(widetrack_not_saved);
     return summary();
 }

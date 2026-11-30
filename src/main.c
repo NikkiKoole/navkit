@@ -2090,8 +2090,23 @@ int main(int argc, char** argv) {
             }
         }
         
+        // Wide track tool: the grid corner under the mouse, and the route while left-dragging
+        // (a right-drag erases: the rectangle below)
+        bool wideRouteDrag = false;
+        if (inputAction == ACTION_DRAW_WIDETRACK && !frontViewMode) {
+            int vx, vy;
+            WideTrackMouseVertex(&vx, &vy);
+            DrawWideTrackCursor(vx, vy);
+            if (isDragging && IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+                WtRoute route;
+                WideTrackDragRoute(&route);
+                DrawWideTrackRoute(&route);
+                wideRouteDrag = true;
+            }
+        }
+
         // Draw drag preview when dragging (but not for sculpt brush)
-        if (isDragging && inputAction != ACTION_NONE &&
+        if (isDragging && inputAction != ACTION_NONE && !wideRouteDrag &&
             inputAction != ACTION_SANDBOX_SCULPT) {
             float size = CELL_SIZE * zoom;
 
