@@ -108,7 +108,16 @@
   24 movers 0.079 -> 0.085 ms/tick; maps without track unchanged. Headless stat: "off by ... on
   average" (`WideRidePrintEstimate`). Left: expected still 1 s short in commute (full seats, halts
   of riders who board later are not foreseen).
-- **Next for riding**: needs and free time riding (the same leg; now refused), E on a cart / stop
+- **Needs ride too** (2026-11-30, setting `wideRideNeeds`): a walk to what a need wants (food,
+  drink, tap, natural water, a bed, a toilet or bush, warmth, foraging, a bin, scrounging, fetching
+  its own bag: `FreetimeMayRide`) chooses the cart the same way; not the action queue (its own ride
+  steps) or games. The need's state machine pauses while it waits or rides (one line in needs.c
+  `ProcessMoverFreetime`): a cart passing the food is not getting there, the search doesn't time
+  out meanwhile. The ride gives up when the free-time state changes (the need ended or another took
+  over). Scenario `widetrack-lunch`: 6 hungry movers at the west end, 12 berries at the east end:
+  by tick 2400 riding ate 10, walking 1. Survival (no track) timing unchanged (0.835-0.838 against
+  0.836-0.840 ms/tick, interleaved runs).
+- **Next for riding**: the 1-wide train onto the same seam (its checks in the pickup / carry steps), E on a cart / stop
   for the selected mover, walking on and off instead of the jump, stops built in game, a faster
   default `wideCartSpeed`.
 - **Drawn with the mouse** (user's pick: drag a route): Draw > traiN (N) > Wide track (W). Press and
@@ -159,6 +168,7 @@ Settings (sidebar group *Entities/Wide track*): `wideCartSpeed`, `wideCurveRadiu
 | Tests: cells of straights and curves, positions along a loop, bodies on cells, coupling, running, save round trips (riders on a seat ride on after a load) | `tests/test_widetrack.c` |
 | Scenario `widetrack-haul` (haulers ride with their load) | `src/core/scenarios.c`, in `scenarios-check` |
 | Scenario `widetrack-build` (builders ride: haul-to-blueprint, no job is told) | `src/core/scenarios.c`, in `scenarios-check` |
+| Scenario `widetrack-lunch` (hungry movers ride to the food) | `src/core/scenarios.c`, in `scenarios-check` |
 
 Cleared with every new grid (`InitGrid...`), scenario reset and game start. **Saved (v129,
 2026-11-30)**: `WideTrackSave`/`WideTrackLoad` after the mechanisms: the wide track settings

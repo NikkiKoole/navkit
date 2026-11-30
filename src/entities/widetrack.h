@@ -175,7 +175,7 @@ bool WideTrackRiding(int moverIdx);    // on a seat: carts move it (mover update
 // takes the cart. The ride is a leg of its trip, under its goal: the goal stays where it was going
 // (a job's target, a wander goal), only its path leads to the platform (WT_RIDE_WALKING), it waits,
 // rides, gets off and plans on to the goal. Gives up (walks) after waiting WT_WAIT_MAX, or when
-// its goal or job changes, or a need or drafting takes it over.
+// its goal, job or need changes, or drafting takes it over.
 #define WT_WAIT_MAX 60.0f          // seconds in line before walking after all
 #define WT_GAVE_UP_COOLDOWN 30.0f  // seconds before a mover that gave up considers a cart again
 extern bool wideRideChoice;
@@ -186,6 +186,11 @@ extern bool wideRideChoice;
 // cancelled takes it off the cart or out of the line (WideRideJobEnded, from CancelJob / done).
 extern bool wideRideJobs;
 extern int wideRideWorkers, wideRideLoaded;   // job walks that chose a cart, of those carrying (headless stats)
+// Needs too (setting wideRideNeeds): a walk to what a need wants (food, drink, a bed, a toilet, ...)
+// chooses the cart the same way; the need's state machine pauses while it waits or rides (needs.c
+// ProcessMoverFreetime), so a cart passing the food doesn't count as getting there.
+extern bool wideRideNeeds;
+extern int wideRideNeedWalks;   // need walks that chose a cart (headless stats)
 bool WideRideOnJob(int moverIdx);   // on a cart leg of its current job
 bool WideRideLeg(int moverIdx);     // on a cart leg of its own trip (walking to the platform, waiting, riding)
 bool WideRideHolds(int moverIdx);   // waiting in line or on a seat (any ride): it doesn't walk

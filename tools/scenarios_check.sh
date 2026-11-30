@@ -94,6 +94,7 @@ done <<'EOF'
 117 | 0 | --scenario widetrack-commute
 4   | 0 | --scenario widetrack-haul
 4   | 0 | --scenario widetrack-build
+10  | 0 | --scenario widetrack-lunch
 67  | 0 | --scenario transfer
 57  | 0 | --scenario transit-chain
 10  | 0 | --scenario belt

@@ -18,6 +18,7 @@
 #include "balance.h"
 #include "mood.h"
 #include "../entities/mover.h"
+#include "../entities/widetrack.h"
 #include "../entities/items.h"
 #include "../entities/item_defs.h"
 #include "../entities/jobs.h"
@@ -1210,6 +1211,10 @@ static void ProcessMoverFreetime(Mover* m, int moverIdx) {
 
     if (m->freetimeState == FREETIME_NONE && m->currentJobId < 0) idleTime[moverIdx] += gameDeltaTime;
     else idleTime[moverIdx] = 0.0f;
+
+    // Walking to what a need wants by 2-wide cart, now in line or on its seat (widetrack.h): the
+    // need waits (a cart passing the food is not getting there; its search doesn't time out)
+    if (m->freetimeState != FREETIME_NONE && WideRideHolds(moverIdx)) return;
 
     // Profiled: deciding (no need active) vs carrying on with one
     bool deciding = m->freetimeState == FREETIME_NONE;

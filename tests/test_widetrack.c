@@ -517,6 +517,24 @@ describe(widetrack_haul) {
         expect(WideRideMaybeTake(0));
     }
 
+    it("a walk to food rides too, and none with the setting off or from the action queue") {
+        int a, b;
+        int li = ChoiceSetup(&a, &b);
+        WideCartSpawn(li, 0.0f, 1);
+        movers[0].freetimeState = FREETIME_SEEKING_FOOD;
+        wideRideNeeds = false;
+        expect(!WideRideMaybeTake(0));
+        movers[0].freetimeState = FREETIME_QUEUE;
+        wideRideNeeds = true;
+        expect(!WideRideMaybeTake(0));
+        movers[0].freetimeState = FREETIME_SEEKING_FOOD;
+        expect(WideRideMaybeTake(0));
+        expect(wideRideNeedWalks == 1);
+        movers[0].freetimeState = FREETIME_NONE;   // the need ended (ate something else, gave up)
+        WideTrackTick(0.1f);
+        expect(WideRideState(0) == WT_RIDE_NONE && wideRideGaveUp == 1);
+    }
+
     it("while it waits for the cart its job is paused and not called stuck") {
         int a, b;
         int li = ChoiceSetup(&a, &b);

@@ -33,7 +33,8 @@ double wideRideExpectSec = 0.0, wideRideTookSec = 0.0, wideRideErrSec = 0.0;
 int wideRideOwnArrivals = 0;
 bool wideRideChoice = true;
 bool wideRideJobs = true;
-int wideRideWorkers = 0, wideRideLoaded = 0;
+bool wideRideNeeds = true;
+int wideRideWorkers = 0, wideRideLoaded = 0, wideRideNeedWalks = 0;
 
 // Per mover ride state (saved: WideTrackSave)
 static uint8_t wtRideState[MAX_MOVERS];        // WtRideState
@@ -46,6 +47,7 @@ static float   wtRideSince[MAX_MOVERS];        // gameTime it got in line
 static float   wtRideGaveUpAt[MAX_MOVERS];     // gameTime it last gave up (0 = never)
 static float   wtRideChoseAt[MAX_MOVERS];      // gameTime it chose the cart
 static float   wtRideExpect[MAX_MOVERS];       // seconds it expected to the other stop
+static uint8_t wtRideFree[MAX_MOVERS];         // its free-time state when it chose (a need's walk; changes: taken over)
 static int     wtRideJob[MAX_MOVERS];          // the job whose carrying leg this own ride is (-1: none)
 static int     wtOwnRides;                     // movers on an own-choice ride (skip the pass when 0)
 
@@ -82,7 +84,7 @@ void ClearWideTrack(void) {
     wideTrackShoves = 0;
     wideTrackMaxOffTrack = 0;
     wideRideBoardings = wideRideArrivals = wideRideStops = 0;
-    wideRideChosen = wideRideGaveUp = wideRideWorkers = wideRideLoaded = 0;
+    wideRideChosen = wideRideGaveUp = wideRideWorkers = wideRideLoaded = wideRideNeedWalks = 0;
     wideRideExpectSec = wideRideTookSec = wideRideErrSec = 0.0;
     wideRideOwnArrivals = 0;
 }
@@ -1232,6 +1234,23 @@ static bool JobMayRide(const Mover* m) {
     return wideRideJobs && j && j->active;
 }
 
+// May this free-time walk go by cart (setting wideRideNeeds)? Walks to something a need wants
+// (food, drink, a bed, a toilet, warmth, ...): the need's own code only asks where the mover is, and
+// is paused while it waits or rides (needs.c). Not the action queue (its own ride steps) or games.
+static bool FreetimeMayRide(int state) {
+    if (state == FREETIME_NONE) return true;
+    if (!wideRideNeeds) return false;
+    switch (state) {
+        case FREETIME_SEEKING_FOOD: case FREETIME_SEEKING_REST: case FREETIME_SEEKING_WARMTH:
+        case FREETIME_SEEKING_DRINK: case FREETIME_SEEKING_NATURAL_WATER: case FREETIME_SEEKING_TOILET:
+        case FREETIME_SEEKING_BUSH: case FREETIME_SEEKING_TAP: case FREETIME_SEEKING_FORAGE:
+        case FREETIME_SEEKING_BIN: case FREETIME_SEEKING_SCROUNGE: case FREETIME_FETCHING_OWN:
+            return true;
+        default:
+            return false;
+    }
+}
+
 static bool JobCarrying(const Mover* m) {
     const Job* j = GetJob(m->currentJobId);
     return j && j->active && (j->carryingItem >= 0 ||
@@ -1387,6 +1406,7 @@ bool WideRideMaybeTake(int moverIdx) {
     if (!m->active || m->pathLength <= 0 || m->isDrafted) return false;
     if (m->currentJobId >= 0 && !JobMayRide(m)) return false;
     if (m->transportState != TRANSPORT_NONE || wtRideState[moverIdx] != WT_RIDE_NONE || QueueBusy(moverIdx)) return false;
+    if (!FreetimeMayRide(m->freetimeState)) return false;
     if (wtRideGaveUpAt[moverIdx] > 0.0f && (float)gameTime - wtRideGaveUpAt[moverIdx] < WT_GAVE_UP_COOLDOWN) return false;
     int from, to;
     float ride;
@@ -1403,6 +1423,8 @@ bool WideRideMaybeTake(int moverIdx) {
     wtRideOwn[moverIdx] = 1;
     wtOwnRides++;
     wtRideJob[moverIdx] = m->currentJobId;
+    wtRideFree[moverIdx] = (uint8_t)m->freetimeState;
+    if (m->freetimeState != FREETIME_NONE) wideRideNeedWalks++;
     bool loaded = m->currentJobId >= 0 && JobCarrying(m);
     if (m->currentJobId >= 0) { wideRideWorkers++; if (loaded) wideRideLoaded++; }
     wideRideChosen++;
@@ -1492,7 +1514,7 @@ static void OwnRidesTick(void) {
         if (!m->active) { WideRideCancel(i); continue; }
         if (st == WT_RIDE_RIDING) continue;
         bool otherJob = m->currentJobId != wtRideJob[i] || (m->currentJobId >= 0 && !JobMayRide(m));
-        if (otherJob || m->freetimeState != FREETIME_NONE || m->isDrafted ||
+        if (otherJob || m->freetimeState != wtRideFree[i] || m->isDrafted ||
             !StopValid(wtRideFrom[i]) || !StopValid(wtRideTo[i])) {
             GiveUpOwnRide(i, "busy with something else");
             continue;
@@ -1723,6 +1745,7 @@ bool WideTrackLoad(FILE* f) {
         wtRideGoal[i] = r.goal; wtRidePlat[i] = r.plat; wtRideSince[i] = r.since;
         wtRideGaveUpAt[i] = r.gaveUpAt; wtRideChoseAt[i] = r.choseAt; wtRideExpect[i] = r.expect;
         wtRideJob[i] = r.job;
+        wtRideFree[i] = i < moverCount ? (uint8_t)movers[i].freetimeState : 0;   // (not in the record: the same)
         if (r.own) wtOwnRides++;
         // Saved before rides were legs under the goal: the goal was the platform; it is the trip's again
         if (r.own && r.state == WT_RIDE_WALKING && i < moverCount && movers[i].goal.x == r.plat.x &&

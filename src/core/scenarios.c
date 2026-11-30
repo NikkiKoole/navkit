@@ -7176,6 +7176,64 @@ static bool WideTrackBuildCheck(char* why, int whyLen) {
     return true;
 }
 
+// widetrack-lunch: needs ride too. The same 168-cell line; 6 hungry movers by the west stop, the
+// only food (12 berries) by the east stop. Seeking food chooses the cart like any walk; the need
+// waits while they wait and ride. Compare --set wideRideNeeds 0.
+static int wtlLine = -1, wtlFood = 0;
+
+static void SetupWideTrackLunch(void) {
+    endlessMoverMode = true;
+    moodEnabled = false;
+    hungerEnabled = true;
+    thirstEnabled = energyEnabled = false;
+    preferDifferentZ = false;
+    wideCartSpeed = 25.0f;
+    wideCurveRadius = 1;
+    wideCarLength = 3.0f;
+    wideCarBogies = 1.5f;
+    wideCarGap = 1.75f;
+    char err[96] = "";
+    wtlLine = WideTrackLay(4, 16, 1, 0, "168", err, sizeof(err));
+    if (wtlLine < 0) { TraceLog(LOG_WARNING, "widetrack-lunch: %s", err); return; }
+    WideStopAdd(wtlLine, 8.0f);
+    WideStopAdd(wtlLine, wtLines[wtlLine].length - 8.0f);
+    WideCartSpawn(wtlLine, wtLines[wtlLine].length * 0.5f, 2);
+    wtlFood = 0;
+    for (int x = 158; x < 164; x++)
+        for (int y = 20; y <= 22; y += 2) { SpawnItem((x + 0.5f) * CELL_SIZE, (y + 0.5f) * CELL_SIZE, 1.0f, ITEM_BERRIES); wtlFood++; }
+    int n = scenarioMovers > 0 ? scenarioMovers : 6;
+    for (int i = 0; i < n; i++) {
+        SpawnMoverAt(8 + i * 3, 12, 1);
+        movers[moverCount - 1].hunger = 0.2f;   // hungry now
+    }
+    currentViewZ = 1;
+    AddMessage(TextFormat("Wide track: %d hungry people at the west end, the food at the east end; "
+                          "they ride for it (setting wideRideNeeds)", n), GREEN);
+}
+
+static int WideTrackLunchLeft(void) {
+    int left = 0;
+    for (int i = 0; i < itemHighWaterMark; i++) if (items[i].active && items[i].type == ITEM_BERRIES) left++;
+    return left;
+}
+
+static void WideTrackLunchPrintStats(void) {
+    printf("\n=== WIDE TRACK LUNCH ===\n");
+    printf("berries %d; eaten %d\n", wtlFood, wtlFood - WideTrackLunchLeft());
+    printf("chose the cart %d (for a need %d); boarded %d; got off at their stop %d; gave up and walked %d\n",
+           wideRideChosen, wideRideNeedWalks, wideRideBoardings, wideRideArrivals, wideRideGaveUp);
+    WideRidePrintEstimate();
+}
+
+static bool WideTrackLunchCheck(char* why, int whyLen) {
+    if (wtlLine < 0) { snprintf(why, (size_t)whyLen, "no line"); return false; }
+    if (wideRideChoice && wideRideNeeds && wideRideNeedWalks == 0) {
+        snprintf(why, (size_t)whyLen, "nobody walking to food took the cart (chose %d)", wideRideChosen);
+        return false;
+    }
+    return true;
+}
+
 static const Scenario scenarios[] = {
     {"ladders",    "Ground + deck joined by one ladder, 16 wandering movers: watch the queue",
                    NULL,        SetupLadders,  LadderTickStats, LadderPrintStats, LadderCheck, 0, 0},
@@ -7279,6 +7337,8 @@ static const Scenario scenarios[] = {
                    NULL,        SetupWideTrackHaul, NULL, WideTrackHaulPrintStats, WideTrackHaulCheck, 180, 32},
     {"widetrack-build", "2-wide line, a stop at each end: 4 movers build 8 dry stone walls at the east end from rocks at the west end and ride the cart for it (setting wideRideJobs)",
                    NULL,        SetupWideTrackBuild, NULL, WideTrackBuildPrintStats, WideTrackBuildCheck, 180, 32},
+    {"widetrack-lunch", "2-wide line, a stop at each end: 6 hungry movers at the west end, the only food at the east end; they ride the cart to it (setting wideRideNeeds)",
+                   NULL,        SetupWideTrackLunch, NULL, WideTrackLunchPrintStats, WideTrackLunchCheck, 180, 32},
     {"widetrack-commute", "2-wide line across a wide map, 5 stops, 2 carts: 24 wandering movers take the cart when it's quicker (setting wideRideChoice)",
                    NULL,        SetupWideTrackCommute, NULL, WideTrackCommutePrintStats, WideTrackCommuteCheck, 160, 32},
     {"metro",      "Four coloured lines (circle, east-west, two north-south) with interchanges, 48 movers",
