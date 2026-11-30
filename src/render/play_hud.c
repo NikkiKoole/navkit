@@ -1,6 +1,13 @@
-// play_hud.c - The play HUD's tab bar, bottom left (dev UI off).
+// play_hud.c - The play HUD's tab bar and the face strip, bottom left (dev UI off).
 //
-//   [Huisje] [Boompje] [Beestje (3)]      click a tab to open its row above it
+//   [Huisje] [Boompje] [Beestje (2)]  [:)] [:|] [:)]    click a tab to open its row above it
+//                                     ‾‾‾  ‾‾‾  ‾‾‾     a face per person: click = select + follow
+//
+// The face strip (up to HUD_MAX_FACES people): each face with a line in the colour of why it
+// does what it does now (plan.h: own need / you asked / work / own idea), a dot when a need
+// isn't fine, a yellow frame when selected, red when drafted; hover: name, now, needs. With
+// the strip on, Beestje lists only the animals (and is hidden without any); a bigger group
+// gets the old name list in Beestje instead of faces.
 //
 // Huisje (build) and Boompje (nature) show the active game's tools for that tab
 // (GameDef.tools in src/core/games.c, each tool names its HudTab). Beestje shows
@@ -20,6 +27,10 @@
 #include "../entities/namegen.h"
 #include "../entities/animals.h"
 #include "../entities/belts.h"
+#include "../entities/plan.h"
+
+Color DescToneColor(DescTone tone);   // tooltips.c
+void DrawMoverFaceIcon(int i, Rectangle dest);   // rendering.c
 
 #define HUD_MARGIN   10
 #define HUD_BUTTON_H 28
@@ -29,6 +40,9 @@
 #define HUD_RIGHT_KEEP 380   // keep the bottom right free for the inspector panel
 #define HUD_MAX_ROSTER 40
 #define HUD_MAX_ANIMALS 12   // wild herds can be big: show the first few
+#define HUD_MAX_FACES   16   // more people than this: names in Beestje instead of faces
+#define HUD_FACE        36   // a face tile
+#define HUD_FACE_GAP    4
 
 static int openTab = -1;   // HudTab, or -1 when all tabs are closed
 
@@ -68,6 +82,56 @@ static void FocusAnimal(int idx) {
     currentViewZ = (int)animals[idx].z;
     offset.x = GetScreenWidth() / 2.0f - animals[idx].x * zoom;
     offset.y = GetScreenHeight() / 2.0f - animals[idx].y * zoom;
+}
+
+// How bad a need tone is (0 = fine): the face's dot shows the worst
+static int NeedSeverity(DescTone t) {
+    switch (t) {
+        case DESC_BAD: case DESC_COLD: return 3;
+        case DESC_WARN: case DESC_SOFT_BAD: return 2;
+        case DESC_MILD: return 1;
+        default: return 0;
+    }
+}
+
+static void FocusMover(int idx);
+
+// One face tile at r: face, plan colour line, need dot, frame; hover tooltip, click focuses
+static void FaceTile(int i, Rectangle r, bool draw) {
+    if (!draw) return;
+    bool hover = CheckCollisionPointRec(GetMousePosition(), r);
+    bool selected = selection.kind == SEL_MOVER && selection.idx == i;
+    DrawRectangleRec(r, hover ? (Color){60, 62, 80, 235} : (Color){30, 31, 42, 225});
+    DrawMoverFaceIcon(i, (Rectangle){r.x + 5, r.y + 3, r.width - 10, r.height - 10});
+
+    static DescMoverCard c;
+    DescribeMoverCard(i, &c);
+    MoverPlan plan;
+    Color line = GRAY;
+    if (BuildMoverPlan(i, &plan) > 0) line = DescToneColor(PlanSourceTone(plan.steps[0].source));
+    DrawRectangle((int)r.x + 4, (int)(r.y + r.height - 5), (int)r.width - 8, 3, line);
+
+    int worst = 0;
+    DescTone worstTone = DESC_GOOD;
+    for (int b = 0; b < c.barCount; b++)
+        if (NeedSeverity(c.bars[b].tone) > worst) { worst = NeedSeverity(c.bars[b].tone); worstTone = c.bars[b].tone; }
+    if (worst > 0) {
+        DrawCircle((int)(r.x + r.width - 6), (int)r.y + 6, 4, DescToneColor(worstTone));
+        DrawCircleLines((int)(r.x + r.width - 6), (int)r.y + 6, 4, BLACK);
+    }
+
+    Color frame = movers[i].isDrafted ? (Color){255, 70, 70, 255} : selected ? YELLOW : hover ? WHITE : (Color){80, 82, 110, 255};
+    DrawRectangleLinesEx(r, selected || movers[i].isDrafted ? 2 : 1, frame);
+    if (!hover) return;
+    ui_set_hovered();
+    char tip[400];
+    size_t len = (size_t)snprintf(tip, sizeof(tip), "%s", c.title.text);
+    if (c.plan.count > 0) len += (size_t)snprintf(tip + len, sizeof(tip) - len, "\n%s", c.plan.lines[0].text);
+    for (int b = 0; b < c.barCount && len < sizeof(tip); b++)
+        if (NeedSeverity(c.bars[b].tone) > 0)
+            len += (size_t)snprintf(tip + len, sizeof(tip) - len, "\n%s: %s", c.bars[b].label, c.bars[b].word);
+    ui_set_tooltip(tip);
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { ui_consume_click(); FocusMover(i); }
 }
 
 static void FocusMover(int idx) {
@@ -120,28 +184,46 @@ static Rectangle Layout(bool draw) {
 
     // Tab strip
     int moverTotal = CountActiveMovers();
+    int animalTotal = CountActiveAnimals();
+    bool faces = moverTotal > 0 && moverTotal <= HUD_MAX_FACES;
+    if (faces && animalTotal == 0 && openTab == HUD_TAB_CREATURES) openTab = -1;
     float x = HUD_MARGIN;
     for (int t = 0; t < HUD_TAB_COUNT; t++) {
-        const char* label = (t == HUD_TAB_CREATURES && moverTotal > 0)
-            ? TextFormat("%s (%d)", tabNames[t], moverTotal) : tabNames[t];
+        if (t == HUD_TAB_CREATURES && faces && animalTotal == 0) continue;   // the faces show the people
+        int count = (t != HUD_TAB_CREATURES) ? 0 : faces ? animalTotal : moverTotal + animalTotal;
+        const char* label = count > 0 ? TextFormat("%s (%d)", tabNames[t], count) : tabNames[t];
         float w = ButtonWidth(label);
         if (HudButton((Rectangle){x, tabsY, w, HUD_BUTTON_H}, label, openTab == t, tabTips[t], draw))
             openTab = (openTab == t) ? -1 : t;
         x += w + HUD_GAP;
     }
+    // Faces, right of the tabs, bottoms lined up
+    float rowsBase = tabsY;   // the tab rows open above this
+    if (faces) {
+        float fy = screenH - HUD_MARGIN - HUD_FACE;
+        x += 8;
+        int shown = 0;
+        for (int i = 0; i < moverCount && shown < HUD_MAX_FACES; i++) {
+            if (!movers[i].active) continue;
+            FaceTile(i, (Rectangle){x, fy, HUD_FACE, HUD_FACE}, draw);
+            x += HUD_FACE + HUD_FACE_GAP;
+            shown++;
+        }
+        if (fy < rowsBase) rowsBase = fy;
+    }
     float stripRight = x;
-    Rectangle area = {HUD_MARGIN, tabsY, stripRight - HUD_MARGIN, HUD_BUTTON_H};
+    Rectangle area = {HUD_MARGIN, rowsBase, stripRight - HUD_MARGIN, screenH - HUD_MARGIN - rowsBase};
     if (openTab < 0) return area;
 
     // Row(s) above the tabs. Items are laid out bottom row first, wrapping upwards.
     float xMax = screenW - HUD_RIGHT_KEEP;
     if (xMax < stripRight) xMax = stripRight;
-    RowLayout L = {HUD_MARGIN, xMax, HUD_MARGIN, tabsY - HUD_BUTTON_H - HUD_GAP, tabsY, 1};
+    RowLayout L = {HUD_MARGIN, xMax, HUD_MARGIN, rowsBase - HUD_BUTTON_H - HUD_GAP, rowsBase, 1};
     float rightmost = stripRight;
 
     if (openTab == HUD_TAB_CREATURES) {
         int shown = 0;
-        for (int i = 0; i < moverCount && shown < HUD_MAX_ROSTER; i++) {
+        for (int i = 0; !faces && i < moverCount && shown < HUD_MAX_ROSTER; i++) {
             if (!movers[i].active) continue;
             const char* name = MoverDisplayName(i);
             const char* label = movers[i].isDrafted ? TextFormat("[D] %s", name) : name;
@@ -151,7 +233,7 @@ static Rectangle Layout(bool draw) {
             if (r.x + r.width > rightmost) rightmost = r.x + r.width;
             shown++;
         }
-        if (shown == 0) {
+        if (shown == 0 && !faces) {
             const char* none = "Nobody here yet";
             Rectangle r = Place(&L, ButtonWidth(none));
             if (draw) DrawTextShadow(none, (int)(r.x + HUD_PAD), (int)(r.y + 6), HUD_FONT, GRAY);
@@ -159,10 +241,8 @@ static Rectangle Layout(bool draw) {
         }
 
         // Animals on their own row(s) above the people
-        int animalTotal = 0;
-        for (int i = 0; i < animalCount; i++) if (animals[i].active) animalTotal++;
         if (animalTotal > 0) {
-            NewRow(&L);
+            if (shown > 0) NewRow(&L);
             int shownAnimals = 0;
             for (int i = 0; i < animalCount && shownAnimals < HUD_MAX_ANIMALS; i++) {
                 if (!animals[i].active) continue;
@@ -220,7 +300,7 @@ static Rectangle Layout(bool draw) {
 
     area.y = L.top;
     area.width = rightmost - HUD_MARGIN;
-    area.height = tabsY + HUD_BUTTON_H - L.top;
+    area.height = screenH - HUD_MARGIN - L.top;
     return area;
 }
 

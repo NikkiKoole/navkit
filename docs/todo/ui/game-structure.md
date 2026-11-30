@@ -126,9 +126,7 @@ behind small tabs (Mood / People / Gear) so its height stays put.
    colours read.
 2. Labels: some job names read badly ("Deliver To Ws Carcass"); a `JobPlanLabel` per job type.
    A job has one step today; a haul could show "pick up Log" then "to the stockpile".
-3. The face strip: the play HUD's top edge shows the group as faces (up to ~14-16), each with a
-   coloured underline = the source of its current step (`nk-dials` people = 14). Click = select.
-   Replaces the Beestje roster tab for small groups.
+3. ~~The face strip~~: built 2026-11-30 (bottom, beside the tabs; see above).
 4. Object verbs as a menu on the thing clicked (cook at THIS stove), Shift appends to the selected
    person's plan; area verbs stay toolbar drags that become orders. The action queue already takes
    "what fits this cell" (E); this gives it a visible menu.
