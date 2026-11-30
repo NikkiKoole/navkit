@@ -389,18 +389,40 @@ static void DescribeMoverGear(const Mover* m, const Job* job, bool compact, Desc
 }
 
 // Who this mover knows: the 3 that matter most (player), all with numbers (debug)
-static void DescribeMoverRelations(int idx, DescDetail detail, DescLines* d) {
+// Its relations, most important first (familiarity + strength of feeling): indexes into r[]
+static int MoverRelationOrder(int idx, int* order) {
     const MoverRelations* mr = &moverRelations[idx];
-    int order[MAX_RELATIONS], n = 0;
+    int n = 0;
     for (int k = 0; k < mr->count; k++)
         if (RelationGet(idx, mr->r[k].other)) order[n++] = k;
-    if (n == 0) return;
-    for (int a = 1; a < n; a++)   // most important first: familiarity + strength of feeling
+    for (int a = 1; a < n; a++)
         for (int b = a; b > 0; b--) {
             const Relation* x = &mr->r[order[b]]; const Relation* y = &mr->r[order[b - 1]];
             if (x->familiarity + fabsf(x->like) * 2.0f <= y->familiarity + fabsf(y->like) * 2.0f) break;
             int t = order[b]; order[b] = order[b - 1]; order[b - 1] = t;
         }
+    return n;
+}
+
+// Who it knows, one per line ("Lobal: friend"), most important first, at most `max`
+static void DescribeMoverKnownList(int idx, int max, DescLines* d) {
+    const MoverRelations* mr = &moverRelations[idx];
+    int order[MAX_RELATIONS];
+    int n = MoverRelationOrder(idx, order);
+    for (int s = 0; s < n && s < max; s++) {
+        const Relation* r = &mr->r[order[s]];
+        const char* name = movers[r->other].name[0] ? movers[r->other].name : "someone";
+        DescTone tone = r->like > 20.0f ? DESC_GOOD : r->like < -20.0f ? DESC_WARN : DESC_INFO;
+        DescAdd(d, tone, "%s: %s", name, RelationLabel(r->like, r->familiarity));
+    }
+    if (n > max) DescAdd(d, DESC_MUTED, "and %d more", n - max);
+}
+
+static void DescribeMoverRelations(int idx, DescDetail detail, DescLines* d) {
+    const MoverRelations* mr = &moverRelations[idx];
+    int order[MAX_RELATIONS];
+    int n = MoverRelationOrder(idx, order);
+    if (n == 0) return;
     int show = detail == DESC_DEBUG ? n : (n < 3 ? n : 3);
     char buf[256] = "";
     size_t len = 0;
@@ -536,14 +558,19 @@ static void DescribeMoverTown(int idx, DescLines* out) {
 }
 
 // Money, home and guest grant, who it knows, a talk / gathering / walk, free time, a train trip
-static void DescribeMoverSocialAndTrips(int idx, DescDetail detail, DescLines* out) {
+static void DescribeMoverMoney(int idx, DescLines* out) {
     if (MoverCoins(idx) > 0) { char mb[24]; DescAdd(out, DESC_INFO, "Money: %s", MoneyFormat(MoverCoins(idx), mb, sizeof mb)); }
-    {   // Ownership (places.h): where it lives, whose guest it is
-        int hh = MoverHousehold(idx);
-        if (hh > 0) { int home = HomeOfGroup(hh); DescAdd(out, DESC_INFO, "Lives in: %s", home > 0 ? PlaceName(home) : GroupName(hh)); }
-        if (MoverGrant(idx) > 0) DescAdd(out, DESC_INFO, "Guest in: %s", PlaceName(MoverGrant(idx)));
-    }
-    DescribeMoverRelations(idx, detail, out);
+}
+
+// Ownership (places.h): where it lives, whose guest it is
+static void DescribeMoverHome(int idx, DescLines* out) {
+    int hh = MoverHousehold(idx);
+    if (hh > 0) { int home = HomeOfGroup(hh); DescAdd(out, DESC_INFO, "Lives in: %s", home > 0 ? PlaceName(home) : GroupName(hh)); }
+    if (MoverGrant(idx) > 0) DescAdd(out, DESC_INFO, "Guest in: %s", PlaceName(MoverGrant(idx)));
+}
+
+// What it is in the middle of with others: a talk, gathering, walk, free time, a visit, a game, a train trip
+static void DescribeMoverActivity(int idx, DescDetail detail, DescLines* out) {
     if (MoverIsMingling(idx)) DescAdd(out, DESC_INFO, "Going over to another group");
     int partner = TalkPartner(idx);
     if (MoverIsPerforming(idx)) {
@@ -625,7 +652,10 @@ void DescribeMover(int idx, DescDetail detail, DescLines* out) {
         }
     }
     DescribeMoverGear(m, job, false, out);
-    DescribeMoverSocialAndTrips(idx, detail, out);
+    DescribeMoverMoney(idx, out);
+    DescribeMoverHome(idx, out);
+    DescribeMoverRelations(idx, detail, out);
+    DescribeMoverActivity(idx, detail, out);
 
     if (detail == DESC_DEBUG) {
         DescribeMoverDebug(m, job, out);
@@ -663,20 +693,37 @@ void DescribeMoverCard(int idx, DescMoverCard* out) {
     out->barCount = MoverNeedBars(m, out->bars, kinds);
     DescribeMoverPlan(idx, &out->plan);
 
-    // The rest: only what there is
-    DescLines* r = &out->rest;
-    DescribeMoverTown(idx, r);
-    DescribeMoverGear(m, job, true, r);
-    DescribeMoverTrash(m, r);
-    DescribeMoverCompany(m, r);
-    if (moodEnabled) {
+    // With whom / where, right now (under the plan)
+    DescribeMoverActivity(idx, DESC_PLAYER, &out->now);
+
+    // Mood: what makes it feel the way it does
+    DescLines* t = &out->tabs[DESC_CARD_MOOD];
+    if (!moodEnabled) {
+        DescAdd(t, DESC_MUTED, "No moods in this game");
+    } else {
         for (int mi = 0; mi < m->moodletCount; mi++) {
             if (m->moodlets[mi].remainingTime <= 0.0f) continue;
-            DescAdd(r, m->moodlets[mi].value >= 0 ? DESC_GOOD : DESC_WARN, "%s %+.0f",
-                    moodletDefs[m->moodlets[mi].type].name, m->moodlets[mi].value);
+            float hoursLeft = m->moodlets[mi].remainingTime / GameHoursToGameSeconds(1.0f);
+            DescAdd(t, m->moodlets[mi].value >= 0 ? DESC_GOOD : DESC_WARN, "%s %+.0f (%.1fh)",
+                    moodletDefs[m->moodlets[mi].type].name, m->moodlets[mi].value, hoursLeft);
         }
+        if (t->count == 0) DescAdd(t, DESC_MUTED, "Nothing on its mind");
     }
-    DescribeMoverSocialAndTrips(idx, DESC_PLAYER, r);
+
+    // People: home and work, company, who it knows
+    t = &out->tabs[DESC_CARD_PEOPLE];
+    DescribeMoverTown(idx, t);
+    DescribeMoverHome(idx, t);
+    DescribeMoverCompany(m, t);
+    DescribeMoverKnownList(idx, 6, t);
+    if (t->count == 0) DescAdd(t, DESC_MUTED, "Knows nobody yet");
+
+    // Gear: hands, tool, clothing, back, load, money
+    t = &out->tabs[DESC_CARD_GEAR];
+    DescribeMoverGear(m, job, true, t);
+    DescribeMoverTrash(m, t);
+    DescribeMoverMoney(idx, t);
+    if (t->count == 0) DescAdd(t, DESC_MUTED, "Empty-handed");
 }
 
 // ---------------------------------------------------------------------------

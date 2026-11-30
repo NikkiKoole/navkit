@@ -139,14 +139,18 @@ describe(describe_mover) {
             expect(strncmp(drink->detail, "Thirst: 20% (Thirsty)", 21) == 0);   // the tooltip = the text view's line
         }
         expect(FindLine(&c.plan, "Now: Idle") != NULL);
-        // the rest: no empty "none" lines, nothing the bars or the plan already say
-        for (int i = 0; i < c.rest.count; i++) {
-            if (test_verbose) printf("    rest: %s\n", c.rest.lines[i].text);
-            expect(strstr(c.rest.lines[i].text, "none") == NULL);
-            expect(strstr(c.rest.lines[i].text, "free") == NULL);
-            expect(strncmp(c.rest.lines[i].text, "Thirst", 6) != 0);
-            expect(strncmp(c.rest.lines[i].text, "Now:", 4) != 0);
+        // the tabs: each says something, no empty "none" lines, nothing the bars or the plan say
+        for (int t = 0; t < DESC_CARD_TAB_COUNT; t++) {
+            expect(c.tabs[t].count > 0);
+            for (int i = 0; i < c.tabs[t].count; i++) {
+                if (test_verbose) printf("    tab %d: %s\n", t, c.tabs[t].lines[i].text);
+                expect(strstr(c.tabs[t].lines[i].text, "none") == NULL);
+                expect(strstr(c.tabs[t].lines[i].text, "free") == NULL);
+                expect(strncmp(c.tabs[t].lines[i].text, "Thirst", 6) != 0);
+                expect(strncmp(c.tabs[t].lines[i].text, "Now:", 4) != 0);
+            }
         }
+        expect(strcmp(c.tabs[DESC_CARD_GEAR].lines[0].text, "Empty-handed") == 0);
         DescribeMoverCard(-1, &c);
         expect(c.title.text[0] == 0 && c.barCount == 0);
     }

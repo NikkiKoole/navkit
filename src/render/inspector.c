@@ -230,12 +230,46 @@ static void StockpileContent(bool draw, float x, float* y) {
 //          Drafted, Traits
 //   ● Now: ...  ○ Then: ...                 the plan, coloured by why
 //   Food ▮▮▮▮▯   Drink ▮▮▮▯▯   ...          needs as bars (hover: the numbers)
-//   the rest, only what there is            gear, money, home, moodlets, who it knows
+//   [Mood] People Gear                      tabs, a fixed height
 void DrawMoverFaceIcon(int i, Rectangle dest);   // rendering.c
 
 #define CARD_FACE      32
 #define CARD_BAR_ROW   18
 #define CARD_BLOCK_GAP 6
+#define CARD_TAB_LINES 5   // the tab area is always this tall: the panel doesn't jump
+
+static int cardTab = DESC_CARD_MOOD;   // stays when you select someone else
+static const char* const cardTabNames[DESC_CARD_TAB_COUNT] = {"Mood", "People", "Gear"};
+
+// The tab row: names, the open one bright and underlined; a click opens one
+static void CardTabs(bool draw, float x, float* y) {
+    float tx = x;
+    for (int t = 0; t < DESC_CARD_TAB_COUNT; t++) {
+        int w = MeasureTextUI(cardTabNames[t], 14);
+        Rectangle hit = {tx - 4, *y, (float)w + 8, INSPECTOR_LINE_H + 4};
+        if (draw) {
+            bool open = cardTab == t;
+            bool hover = CheckCollisionPointRec(GetMousePosition(), hit);
+            DrawTextShadow(cardTabNames[t], (int)tx, (int)*y, 14, open ? WHITE : hover ? LIGHTGRAY : GRAY);
+            if (open) DrawRectangle((int)tx, (int)*y + INSPECTOR_LINE_H + 1, w, 2, (Color){150, 150, 200, 255});
+            if (hover) {
+                ui_set_hovered();
+                if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { ui_consume_click(); cardTab = t; }
+            }
+        }
+        tx += w + 18;
+    }
+    *y += INSPECTOR_LINE_H + 6;
+}
+
+// A tab's lines in the fixed area; too many: the first few and "+N more"
+static void CardTabLines(const DescLines* d, bool draw, float x, float* y) {
+    float end = *y + CARD_TAB_LINES * INSPECTOR_LINE_H;
+    int fit = d->count <= CARD_TAB_LINES ? d->count : CARD_TAB_LINES - 1;
+    for (int i = 0; i < fit; i++) Text(d->lines[i].text, DescToneColor(d->lines[i].tone), draw, x, y);
+    if (fit < d->count) Text(TextFormat("+%d more", d->count - fit), GRAY, draw, x, y);
+    *y = end;
+}
 
 static void CardSeparator(bool draw, float x, float right, float* y) {
     *y += CARD_BLOCK_GAP / 2;
@@ -296,6 +330,10 @@ static float MoverCardContent(bool draw, float x, float top, float right) {
         }
         y += INSPECTOR_LINE_H;
     }
+    for (int i = 0; i < c.now.count; i++) {   // with whom / where, right now
+        if (draw) DrawTextShadow(c.now.lines[i].text, (int)x + 14, (int)y, 14, DescToneColor(c.now.lines[i].tone));
+        y += INSPECTOR_LINE_H;
+    }
     CardSeparator(draw, x, right, &y);
 
     // Needs: two bars per row
@@ -309,11 +347,10 @@ static float MoverCardContent(bool draw, float x, float top, float right) {
         if (i % 2 == 1 || i == c.barCount - 1) y += CARD_BAR_ROW;
     }
 
-    // The rest
-    if (c.rest.count > 0) {
-        CardSeparator(draw, x, right, &y);
-        Lines(&c.rest, 0, draw, x, &y);
-    }
+    // Mood / People / Gear
+    CardSeparator(draw, x, right, &y);
+    CardTabs(draw, x, &y);
+    CardTabLines(&c.tabs[cardTab], draw, x, &y);
     y += 2;
     MoverButtons(draw, x, &y);
     return y - top;

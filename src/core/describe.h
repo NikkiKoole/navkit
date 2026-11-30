@@ -88,8 +88,10 @@ typedef struct {
 #define DESC_MAX_BARS 8
 
 // A person as a panel shows them (the inspector's player view), in blocks:
-// who (name, mood word, drafted + traits), the needs as bars, the plan, and the rest: only
-// what there is (no "none" lines) and nothing the bars or the plan already say.
+// who (name, mood word, drafted + traits), the plan and what it is in the middle of with others,
+// the needs as bars, and three tabs (each says something when empty). No "none" lines and
+// nothing the bars or the plan already say.
+typedef enum { DESC_CARD_MOOD, DESC_CARD_PEOPLE, DESC_CARD_GEAR, DESC_CARD_TAB_COUNT } DescCardTab;
 typedef struct {
     DescLine title;       // name
     DescLine mood;        // "Neutral" in the mood's tone (empty when mood is off)
@@ -97,7 +99,9 @@ typedef struct {
     DescBar bars[DESC_MAX_BARS];
     int barCount;
     DescLines plan;       // DescribeMoverPlan
-    DescLines rest;       // home / work, holding, money, moodlets, company, who it knows, talk, trip
+    DescLines now;        // talking with, gathered round, visiting, playing, by train (may be empty)
+    DescLines tabs[DESC_CARD_TAB_COUNT];   // Mood: moodlets; People: home, work, company, who it
+                                           // knows; Gear: hands, tool, clothing, back, load, money
 } DescMoverCard;
 void DescribeMoverCard(int idx, DescMoverCard* out);
 DescTone PlanSourceTone(int source);              // a PlanSource's tone: need, you asked, work, own idea
