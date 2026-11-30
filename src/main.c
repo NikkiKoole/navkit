@@ -2595,17 +2595,17 @@ int main(int argc, char** argv) {
         {
             const char* label = frontViewMode ? "[V] Top Down" : "[V] Front View";
             int fontSize = 16;
-            int textW = MeasureText(label, fontSize);
-            int btnX = GetScreenWidth() - textW - 20;
-            int btnY = GetScreenHeight() - fontSize - 50;
+            int textW = MeasureTextUI(label, fontSize);   // the font DrawTextShadow draws with
+            int btnX = GetScreenWidth() - textW - 26;
+            int btnY = GetScreenHeight() - fontSize - 54;
             int btnW = textW + 16;
-            int btnH = fontSize + 8;
+            int btnH = fontSize + 12;
             Vector2 mouse = GetMousePosition();
             bool hovered = mouse.x >= btnX && mouse.x < btnX + btnW && mouse.y >= btnY && mouse.y < btnY + btnH;
             Color bgColor = hovered ? (Color){80, 80, 80, 200} : (Color){40, 40, 40, 180};
             DrawRectangle(btnX, btnY, btnW, btnH, bgColor);
             DrawRectangleLines(btnX, btnY, btnW, btnH, hovered ? WHITE : GRAY);
-            DrawTextShadow(label, btnX + 8, btnY + 4, fontSize, hovered ? WHITE : LIGHTGRAY);
+            DrawTextShadow(label, btnX + 8, btnY + 5, fontSize, hovered ? WHITE : LIGHTGRAY);
             if (hovered && IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
                 frontViewMode = !frontViewMode;
                 if (frontViewMode) {

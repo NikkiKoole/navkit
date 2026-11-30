@@ -30,7 +30,7 @@ Color DescToneColor(DescTone tone);   // tooltips.c
 #define INSPECTOR_TITLE_H    22
 #define INSPECTOR_BUTTON_H   24
 #define INSPECTOR_MARGIN     10
-#define INSPECTOR_BAR_H      40   // keep clear of the bottom tool bar
+#define INSPECTOR_BAR_H      68   // keep clear of the bottom bar and the [V] Front View button (main.c, 70 px up)
 
 static float PanelWidth(void) {
     return (selection.kind == SEL_WORKSHOP || selection.kind == SEL_STOCKPILE) ? INSPECTOR_W_WORKSHOP : INSPECTOR_W;
