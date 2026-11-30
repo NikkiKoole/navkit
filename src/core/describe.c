@@ -1311,6 +1311,54 @@ void DescribeStockpile(int spIdx, DescLines* out) {
     DescAdd(out, DESC_NORMAL, "Fill: %s", meter);
 }
 
+void DescribeStockpileCard(int spIdx, DescStockpileCard* out) {
+    memset(out, 0, sizeof(*out));
+    if (spIdx < 0 || spIdx >= MAX_STOCKPILES || !stockpiles[spIdx].active) return;
+    const Stockpile* sp = &stockpiles[spIdx];
+
+    // Count per item type over the slots
+    static int perType[ITEM_TYPE_COUNT];
+    memset(perType, 0, sizeof(perType));
+    for (int i = 0; i < sp->width * sp->height; i++) {
+        if (!sp->cells[i]) continue;
+        out->cells++;
+        out->used += sp->slotCounts[i];
+        int t = sp->slotTypes[i];
+        if (t >= 0 && t < ITEM_TYPE_COUNT && sp->slotCounts[i] > 0) perType[t] += sp->slotCounts[i];
+    }
+    out->capacity = out->cells * sp->maxStackSize;
+    out->fill = GetStockpileFillRatio(spIdx);
+    out->fillTone = IsStockpileOverfull(spIdx) ? DESC_BAD : DESC_GOOD;
+
+    out->title.tone = DESC_TITLE;
+    snprintf(out->title.text, DESC_LINE_LEN, "Stockpile #%d", spIdx);
+    if (stockpileForSale[spIdx]) {   // a shop (money.h)
+        char mb[24];
+        out->shop.tone = DESC_GOOD;
+        snprintf(out->shop.text, DESC_LINE_LEN, "For sale, till: %s", MoneyFormat(stockpileTill[spIdx], mb, sizeof mb));
+    }
+
+    // Holds: the biggest few, then how many other kinds
+    int kinds = 0;
+    for (int t = 0; t < ITEM_TYPE_COUNT; t++) if (perType[t] > 0) kinds++;
+    out->holds.tone = kinds ? DESC_INFO : DESC_MUTED;
+    if (kinds == 0) { snprintf(out->holds.text, DESC_LINE_LEN, "Empty"); return; }
+    char* h = out->holds.text;
+    size_t len = (size_t)snprintf(h, DESC_LINE_LEN, "Holds: ");
+    int shown = 0;
+    while (shown < 3) {
+        int best = -1;
+        for (int t = 0; t < ITEM_TYPE_COUNT; t++) if (perType[t] > 0 && (best < 0 || perType[t] > perType[best])) best = t;
+        if (best < 0) break;
+        len += (size_t)snprintf(h + len, DESC_LINE_LEN - len, "%s%s %d", shown ? ", " : "", ItemName(best), perType[best]);
+        perType[best] = 0;
+        shown++;
+        if (len >= DESC_LINE_LEN) break;
+    }
+    if (kinds > shown && len < DESC_LINE_LEN)
+        snprintf(h + len, DESC_LINE_LEN - len, ", %d more kind%s", kinds - shown, kinds - shown > 1 ? "s" : "");
+}
+
 // ---------------------------------------------------------------------------
 // Town lot
 // ---------------------------------------------------------------------------

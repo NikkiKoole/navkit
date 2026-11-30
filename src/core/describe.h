@@ -138,6 +138,17 @@ void WorkshopRecipeSummary(int wsIdx, int recipeIdx, char* buf, size_t size);
 // Stockpile: title, priority, stack size, containers, storage (bad when overfull),
 // fill meter. Filters are shown by the screens that edit them.
 void DescribeStockpile(int spIdx, DescLines* out);
+// A stockpile as a panel shows it (inspector): title, a shop line, how full (numbers for a
+// bar), and what it holds ("Holds: Log 6, Rock 4, Berries 2, 3 more kinds"; "Empty").
+typedef struct {
+    DescLine title;
+    DescLine shop;        // "For sale, till: 3 coins" (empty when not a shop)
+    int used, capacity, cells;
+    float fill;           // 0..1
+    DescTone fillTone;    // bad when overfull
+    DescLine holds;
+} DescStockpileCard;
+void DescribeStockpileCard(int spIdx, DescStockpileCard* out);
 // A town lot (town.c): a home's people and pantry, a workplace's hours, staff and stores, a
 // farm's field, a granary's stock. Used by the inspector and --describe-lot.
 void DescribeLot(int lot, DescLines* out);

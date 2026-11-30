@@ -33,7 +33,7 @@ Color DescToneColor(DescTone tone);   // tooltips.c
 #define INSPECTOR_BAR_H      40   // keep clear of the bottom tool bar
 
 static float PanelWidth(void) {
-    return selection.kind == SEL_WORKSHOP ? INSPECTOR_W_WORKSHOP : INSPECTOR_W;
+    return (selection.kind == SEL_WORKSHOP || selection.kind == SEL_STOCKPILE) ? INSPECTOR_W_WORKSHOP : INSPECTOR_W;
 }
 
 // ---------------------------------------------------------------------------
@@ -151,78 +151,201 @@ static void WorkshopContent(bool draw, float x, float* y) {
     VerbButtons(SEL_WORKSHOP, wsIdx, draw, x, y);   // link, deconstruct (selection.c verbs)
 }
 
-// Stockpile: priority / stack / containers steppers, filters as toggle buttons.
-// One filter category can be opened to toggle its items one by one.
+// Stockpile (describe.c DescribeStockpileCard for the text):
+//   Stockpile #0                                  [X]
+//   12 / 480  [██░░░░░░░░]  48 cells                    how full
+//   Holds: Log 6, Rock 4, Berries 2                     what's in it
+//   Priority [-] 5 [+]   Stack [-] 10 [+]               settings, once
+//   Containers [-] 0 [+]   [Sell]
+//   Accepts  [Everything] [Food] [Building] [Nothing]   presets
+//   [Stone] [Wood] [Plant] ...                          kinds: bright all, dim some, dark none
+//   Wood: [Log] [Planks] ...  Log wood: [Oak] ...       the open kind's items (its arrow, or right-click)
 static int openFilterCategory = -1;
 static int openFilterStockpile = -1;
+static void CardSeparator(bool draw, float x, float right, float* y);   // below
 
-static void Stepper(const char* label, int value, bool draw, float x, float y, float* bx,
-                    int spIdx, void (*adjust)(int, int)) {
-    if (draw) DrawTextShadow(TextFormat("%s %d", label, value), (int)*bx, (int)y + 3, 14, WHITE);
-    *bx += 92;
-    if (Button("-", draw, bx, y)) adjust(spIdx, -1);
-    if (Button("+", draw, bx, y)) adjust(spIdx, 1);
-    *bx += 10;
-    (void)x;
+#define CHIP_H   24
+#define CHIP_PAD 6
+#define CHIP_GAP 4
+
+typedef enum { CHIP_OFF, CHIP_SOME, CHIP_ON } ChipState;
+
+#define CHIP_ARROW_W 16
+
+// A chip at (*cx, *cy) that wraps to a new row past maxX. Returns 1 on a left click, 2 on a
+// right click or a click on its arrow (only when drawing). `arrow`: 0 none, 1 an arrow that
+// opens it, 2 open (arrow down, underlined).
+static int Chip(const char* label, ChipState state, int arrow, bool draw, float x0, float maxX,
+                float* cx, float* cy, const char* tip) {
+    bool marked = arrow == 2;
+    float w = (float)MeasureTextUI(label, 14) + CHIP_PAD * 2 + (arrow ? CHIP_ARROW_W : 0);
+    if (*cx > x0 && *cx + w > maxX) { *cx = x0; *cy += CHIP_H + CHIP_GAP; }
+    Rectangle r = {*cx, *cy, w, CHIP_H};
+    *cx += w + CHIP_GAP;
+    if (!draw) return 0;
+    bool hover = CheckCollisionPointRec(GetMousePosition(), r);
+    Color bg = state == CHIP_ON ? (Color){52, 82, 60, 255} : state == CHIP_SOME ? (Color){62, 62, 40, 255} : (Color){30, 31, 40, 255};
+    Color fg = state == CHIP_ON ? (Color){200, 240, 200, 255} : state == CHIP_SOME ? (Color){235, 225, 150, 255} : GRAY;
+    if (hover) bg = (Color){(unsigned char)(bg.r + 25), (unsigned char)(bg.g + 25), (unsigned char)(bg.b + 25), 255};
+    DrawRectangleRec(r, bg);
+    DrawRectangleLinesEx(r, 1, hover ? WHITE : (Color){80, 82, 110, 255});
+    DrawTextShadow(label, (int)(r.x + CHIP_PAD), (int)(r.y + 4), 14, fg);
+    if (marked) DrawRectangle((int)r.x + 2, (int)(r.y + r.height - 3), (int)r.width - 4, 2, (Color){150, 150, 200, 255});
+    Rectangle arrowHit = {r.x + r.width - CHIP_ARROW_W - 2, r.y, CHIP_ARROW_W + 2, r.height};
+    bool onArrow = arrow && CheckCollisionPointRec(GetMousePosition(), arrowHit);
+    if (arrow) {   // a small triangle: right = closed, down = open
+        float ax = r.x + r.width - CHIP_ARROW_W + 3, ay = r.y + r.height / 2;
+        Color ac = onArrow ? WHITE : fg;
+        DrawLine((int)(ax - 3), (int)r.y + 4, (int)(ax - 3), (int)(r.y + r.height - 4), (Color){80, 82, 110, 255});
+        if (arrow == 1) DrawTriangle((Vector2){ax + 1, ay - 5}, (Vector2){ax + 1, ay + 5}, (Vector2){ax + 8, ay}, ac);
+        else DrawTriangle((Vector2){ax, ay - 3}, (Vector2){ax + 4.5f, ay + 4}, (Vector2){ax + 9, ay - 3}, ac);
+    }
+    if (!hover) return 0;
+    ui_set_hovered();
+    if (tip) ui_set_tooltip(tip);
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { ui_consume_click(); return onArrow ? 2 : 1; }
+    if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) { ui_consume_click(); return 2; }
+    return 0;
 }
 
-static void StockpileContent(bool draw, float x, float* y) {
+// "Priority [-] 5 [+]" at (*bx, y)
+static void Stepper(const char* label, int value, bool draw, float* bx, float y,
+                    int spIdx, void (*adjust)(int, int)) {
+    if (draw) DrawTextShadow(label, (int)*bx, (int)y + 3, 14, LIGHTGRAY);
+    *bx += MeasureTextUI(label, 14) + 6;
+    if (Button("-", draw, bx, y)) adjust(spIdx, -1);
+    else if (!draw) *bx += 24;
+    const char* v = TextFormat("%d", value);
+    if (draw) DrawTextShadow(v, (int)*bx + 4, (int)y + 3, 14, WHITE);
+    *bx += MeasureTextUI(v, 14) + 10;
+    if (Button("+", draw, bx, y)) adjust(spIdx, 1);
+    else if (!draw) *bx += 24;
+    *bx += 16;
+}
+
+// Text broken at spaces to fit maxW, one line per row
+static void WrapText(const char* text, Color color, bool draw, float x, float maxW, float* y) {
+    char line[DESC_LINE_LEN * 2] = "";
+    const char* p = text;
+    while (*p) {
+        const char* sp = strchr(p, ' ');
+        size_t wl = sp ? (size_t)(sp - p) : strlen(p);
+        char tryLine[DESC_LINE_LEN * 2];
+        snprintf(tryLine, sizeof(tryLine), "%s%s%.*s", line, line[0] ? " " : "", (int)wl, p);
+        if (line[0] && MeasureTextUI(tryLine, 14) > maxW) {
+            Text(line, color, draw, x, y);
+            snprintf(line, sizeof(line), "%.*s", (int)wl, p);
+        } else {
+            snprintf(line, sizeof(line), "%s", tryLine);
+        }
+        p += wl;
+        while (*p == ' ') p++;
+    }
+    if (line[0]) Text(line, color, draw, x, y);
+}
+
+static float StockpileCardContent(bool draw, float x, float top, float right) {
     int spIdx = selection.idx;
     const Stockpile* sp = &stockpiles[spIdx];
+    DescStockpileCard c;
+    DescribeStockpileCard(spIdx, &c);
+    if (c.title.text[0] == 0) return 0;
     if (openFilterStockpile != spIdx) { openFilterStockpile = spIdx; openFilterCategory = -1; }
+    float y = top;
 
+    // Title
+    if (draw) {
+        DrawTextShadow(c.title.text, (int)x, (int)y, 16, DescToneColor(c.title.tone));
+        bool clicked = false;
+        PushButtonInline(right - 24, y, "X", &clicked);
+        if (clicked) { ClearSelection(); return 0; }
+    }
+    y += INSPECTOR_TITLE_H;
+
+    // How full: "12 / 480  [bar]  48 cells"
+    if (draw) {
+        const char* n = TextFormat("%d / %d", c.used, c.capacity);
+        int nw = MeasureTextUI(n, 14);
+        DrawTextShadow(n, (int)x, (int)y, 14, WHITE);
+        const char* cells = TextFormat("%d cells", c.cells);
+        int cw = MeasureTextUI(cells, 14);
+        DrawTextShadow(cells, (int)(right - cw), (int)y, 14, GRAY);
+        float bx = x + nw + 10, bw = right - cw - 10 - bx;
+        float f = c.fill < 0 ? 0 : c.fill > 1 ? 1 : c.fill;
+        Rectangle back = {bx, y + 4, bw, 9};
+        DrawRectangleRec(back, (Color){40, 42, 56, 255});
+        DrawRectangleRec((Rectangle){bx, y + 4, bw * f, 9}, DescToneColor(c.fillTone));
+        DrawRectangleLinesEx(back, 1, (Color){80, 82, 110, 255});
+    }
+    y += INSPECTOR_LINE_H + 2;
+    if (c.shop.text[0]) Text(c.shop.text, DescToneColor(c.shop.tone), draw, x, &y);
+    WrapText(c.holds.text, DescToneColor(c.holds.tone), draw, x, right - x, &y);
+    CardSeparator(draw, x, right, &y);
+
+    // Settings
     float bx = x;
-    Stepper("Priority", sp->priority, draw, x, *y, &bx, spIdx, StockpileAdjustPriority);
-    Stepper("Stack", sp->maxStackSize, draw, x, *y, &bx, spIdx, StockpileAdjustStackSize);
-    *y += INSPECTOR_BUTTON_H;
+    Stepper("Priority", sp->priority, draw, &bx, y, spIdx, StockpileAdjustPriority);
+    Stepper("Stack", sp->maxStackSize, draw, &bx, y, spIdx, StockpileAdjustStackSize);
+    y += INSPECTOR_BUTTON_H + 2;
     bx = x;
-    Stepper("Containers", sp->maxContainers, draw, x, *y, &bx, spIdx, StockpileAdjustContainers);
-    if (Button(stockpileForSale[spIdx] ? "Stop selling" : "Sell", draw, &bx, *y)) StockpileToggleForSale(spIdx);   // money.h
-    *y += INSPECTOR_BUTTON_H + 4;
+    Stepper("Containers", sp->maxContainers, draw, &bx, y, spIdx, StockpileAdjustContainers);
+    if (Button(stockpileForSale[spIdx] ? "Selling" : "Sell", draw, &bx, y)) StockpileToggleForSale(spIdx);   // money.h
+    y += INSPECTOR_BUTTON_H;
+    CardSeparator(draw, x, right, &y);
 
-    // Filters: one row per category (toggle all / open), the open one lists its items
-    bx = x;
-    if (draw) DrawTextShadow("Filters:", (int)x, (int)*y + 3, 14, WHITE);
-    bx += 60;
-    if (Button("All on/off", draw, &bx, *y)) StockpileToggleAll(spIdx);
-    *y += INSPECTOR_BUTTON_H;
+    // Accepts: presets
+    float cx = x, cy = y;
+    if (draw) DrawTextShadow("Accepts", (int)x, (int)y + 3, 14, LIGHTGRAY);
+    cx += MeasureTextUI("Accepts", 14) + 10;
+    for (int p = 0; p < SP_PRESET_COUNT; p++) {
+        bool on = StockpileMatchesPreset(spIdx, p);
+        if (Chip(STOCKPILE_PRESET_NAMES[p], on ? CHIP_ON : CHIP_OFF, 0, draw, x, right, &cx, &cy, NULL) == 1)
+            StockpileApplyPreset(spIdx, p);
+    }
+    y = cy + CHIP_H + CHIP_GAP + 4;
+
+    // Kinds: click = all on / off, right-click = pick its items
+    cx = x; cy = y;
     for (int cat = 0; cat < FILTER_CAT_COUNT; cat++) {
+        if (cat == FILTER_CAT_DEBUG && !devUI) continue;
         int enabled, total;
         StockpileCategoryCounts(spIdx, cat, &enabled, &total);
         if (total == 0) continue;
-        bool open = openFilterCategory == cat;
-        bx = x;
-        if (Button(open ? "v" : ">", draw, &bx, *y)) openFilterCategory = open ? -1 : cat;
-        Color c = enabled == total ? GREEN : enabled > 0 ? YELLOW : DARKGRAY;
-        if (Button(TextFormat("%s %s %d/%d", enabled == total ? "[x]" : enabled > 0 ? "[-]" : "[ ]",
-                              FILTER_CATEGORY_NAMES[cat], enabled, total), draw, &bx, *y))
-            StockpileToggleCategory(spIdx, cat);
-        if (draw && enabled > 0) DrawRectangle((int)x - 4, (int)*y + 4, 2, 12, c);
-        *y += INSPECTOR_BUTTON_H;
-        if (!open) continue;
-        for (int i = 0; i < STOCKPILE_FILTER_COUNT; i++) {
-            if ((int)STOCKPILE_FILTERS[i].category != cat) continue;
-            bool on = sp->allowedTypes[STOCKPILE_FILTERS[i].itemType];
-            bx = x + 24;
-            if (Button(TextFormat("%s %s", on ? "[x]" : "[ ]", STOCKPILE_FILTERS[i].displayName), draw, &bx, *y))
-                StockpileToggleItem(spIdx, i);
-            *y += INSPECTOR_BUTTON_H;
-        }
+        ChipState st = enabled == total ? CHIP_ON : enabled > 0 ? CHIP_SOME : CHIP_OFF;
+        const char* tip = TextFormat("%s: %d of %d. Click: all on/off. Arrow: pick items",
+                                     FILTER_CATEGORY_NAMES[cat], enabled, total);
+        int click = Chip(FILTER_CATEGORY_NAMES[cat], st, openFilterCategory == cat ? 2 : 1, draw, x, right, &cx, &cy, tip);
+        if (click == 1) StockpileToggleCategory(spIdx, cat);
+        else if (click == 2) openFilterCategory = openFilterCategory == cat ? -1 : cat;
     }
+    y = cy + CHIP_H + CHIP_GAP;
 
-    // Wood types (material sub-filters)
-    if (STOCKPILE_MATERIAL_FILTER_COUNT > 0) {
-        *y += 4;
-        Text("Wood:", WHITE, draw, x, y);
-        bx = x;
-        for (int i = 0; i < STOCKPILE_MATERIAL_FILTER_COUNT; i++) {
-            const StockpileMaterialFilterDef* mf = &STOCKPILE_MATERIAL_FILTERS[i];
-            bool on = sp->allowedMaterials[mf->material];
-            if (Button(TextFormat("%s %s", on ? "[x]" : "[ ]", mf->displayName), draw, &bx, *y))
-                StockpileToggleMaterial(spIdx, i);
+    // The open kind: its items, and wood types under Wood
+    if (openFilterCategory >= 0) {
+        y += 4;
+        Text(TextFormat("%s:", FILTER_CATEGORY_NAMES[openFilterCategory]), LIGHTGRAY, draw, x, &y);
+        cx = x; cy = y;
+        for (int i = 0; i < STOCKPILE_FILTER_COUNT; i++) {
+            if ((int)STOCKPILE_FILTERS[i].category != openFilterCategory) continue;
+            bool on = sp->allowedTypes[STOCKPILE_FILTERS[i].itemType];
+            if (Chip(STOCKPILE_FILTERS[i].displayName, on ? CHIP_ON : CHIP_OFF, 0, draw, x, right, &cx, &cy, NULL) == 1)
+                StockpileToggleItem(spIdx, i);
         }
-        *y += INSPECTOR_BUTTON_H;
+        y = cy + CHIP_H + CHIP_GAP;
+        if (openFilterCategory == FILTER_CAT_WOOD && STOCKPILE_MATERIAL_FILTER_COUNT > 0) {
+            y += 2;
+            Text("Log wood:", LIGHTGRAY, draw, x, &y);
+            cx = x; cy = y;
+            for (int i = 0; i < STOCKPILE_MATERIAL_FILTER_COUNT; i++) {
+                const StockpileMaterialFilterDef* mf = &STOCKPILE_MATERIAL_FILTERS[i];
+                bool on = sp->allowedMaterials[mf->material];
+                if (Chip(mf->displayName, on ? CHIP_ON : CHIP_OFF, 0, draw, x, right, &cx, &cy, NULL) == 1)
+                    StockpileToggleMaterial(spIdx, i);
+            }
+            y = cy + CHIP_H + CHIP_GAP;
+        }
     }
+    return y - top;
 }
 
 // A person (player view): blocks instead of one long list (describe.c DescribeMoverCard).
@@ -360,6 +483,7 @@ static float MoverCardContent(bool draw, float x, float top, float right) {
 static float PanelContent(bool draw, float x, float top, float right) {
     if (!SelectionValid()) return 0;
     if (selection.kind == SEL_MOVER && selection.idx != debugMoverIdx) return MoverCardContent(draw, x, top, right);
+    if (selection.kind == SEL_STOCKPILE) return StockpileCardContent(draw, x, top, right);
     DescLines d;
     switch (selection.kind) {
         case SEL_MOVER:     DescribeMover(selection.idx, selection.idx == debugMoverIdx ? DESC_DEBUG : DESC_PLAYER, &d); break;
@@ -385,7 +509,6 @@ static float PanelContent(bool draw, float x, float top, float right) {
 
     if (selection.kind == SEL_MOVER) MoverButtons(draw, x, &y);
     else if (selection.kind == SEL_WORKSHOP) WorkshopContent(draw, x, &y);
-    else if (selection.kind == SEL_STOCKPILE) StockpileContent(draw, x, &y);
     else if (selection.kind == SEL_MECHANISM) MechanismContent(draw, x, &y);
     return y - top;
 }

@@ -608,11 +608,14 @@ static void RunOverlay(const CmdValue* v) {
     devUI = !devUI;
     if (!devUI) InputMode_ExitToNormal();   // the dev overlay sits on top of any game (games.h)
 }
-// select mover N: select it (its inspector panel opens), as a click on it does
-static void RunSelectMover(const CmdValue* v) {
-    int i = v[0].i;
-    if (i < 0 || i >= moverCount || !movers[i].active) { Say(RED, "No active mover %d", i); return; }
-    Select(SEL_MOVER, i);
+// select <kind> N: select it (its inspector panel opens), as a click on it does
+static const char* const selectChoices[] = { "mover", "animal", "blueprint", "workshop", "stockpile", "lot", "mechanism" };
+static const SelectionKind selectKinds[] = { SEL_MOVER, SEL_ANIMAL, SEL_BLUEPRINT, SEL_WORKSHOP, SEL_STOCKPILE, SEL_LOT, SEL_MECHANISM };
+static void RunSelect(const CmdValue* v) {
+    int k = v[0].choice, i = v[1].i;
+    if (k < 0) { Say(RED, "select what? mover, animal, blueprint, workshop, stockpile, lot, mechanism"); return; }
+    Select(selectKinds[k], i);
+    if (!SelectionValid()) Say(RED, "No %s %d", selectChoices[k], i);
 }
 static void RunFollow(const CmdValue* v) {
     (void)v;
@@ -994,8 +997,9 @@ static const CommandDef commandTable[] = {
       1, { { .name = "z", .type = CARG_CHOICE, .choices = levelChoices, .choiceCount = 2, .lo = 0, .hi = 255 } },
       RunLevel, NULL },
     { "overlay", "View", "Dev overlay on / off (tools, settings; the game's rules stay)", 0, { { 0 } }, RunOverlay, NULL },
-    { "select", "View", "Select mover N (its panel opens), as clicking on it does",
-      1, { { .name = "mover", .type = CARG_INT, .lo = 0, .hi = MAX_MOVERS - 1 } }, RunSelectMover, NULL },
+    { "select", "View", "Select a mover, animal, workshop, stockpile, ... by number (its panel opens), as a click does",
+      2, { { .name = "kind", .type = CARG_CHOICE, .choices = selectChoices, .choiceCount = 7 },
+           { .name = "n", .type = CARG_INT, .lo = 0, .hi = 1000000 } }, RunSelect, NULL },
     { "follow", "View", "Camera follows the hovered (or selected) mover; again: off", 0, { { 0 } }, RunFollow, NULL },
     { "graph", "Pathfinding", "Build the HPA* graph", 0, { { 0 } }, RunGraph, NULL },
     { "findpath", "Pathfinding", "Find a path start -> goal with the current algorithm", 0, { { 0 } }, RunFindPath, NULL },

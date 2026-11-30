@@ -255,6 +255,43 @@ describe(describe_items_and_animals) {
     }
 }
 
+describe(stockpile_card) {
+    it("says how full a stockpile is and that it is empty") {
+        SetupFlat();
+        ClearStockpiles();
+        int sp = CreateStockpile(2, 2, 1, 3, 2);
+        DescStockpileCard c;
+        DescribeStockpileCard(sp, &c);
+        expect(c.cells == 6);
+        expect(c.used == 0);
+        expect(c.capacity == 6 * stockpiles[sp].maxStackSize);
+        expect(strcmp(c.holds.text, "Empty") == 0);
+        DescribeStockpileCard(-1, &c);
+        expect(c.title.text[0] == 0);
+    }
+
+    it("sets filters from a preset and knows which preset they match") {
+        SetupFlat();
+        ClearStockpiles();
+        int sp = CreateStockpile(2, 2, 1, 3, 2);
+        StockpileApplyPreset(sp, SP_PRESET_FOOD);
+        expect(stockpiles[sp].allowedTypes[ITEM_BERRIES]);   // edible, though its kind is Plant
+        expect(stockpiles[sp].allowedTypes[ITEM_BREAD]);     // edible, kind Farm
+        expect(!stockpiles[sp].allowedTypes[ITEM_ROCK]);
+        expect(StockpileMatchesPreset(sp, SP_PRESET_FOOD));
+        expect(!StockpileMatchesPreset(sp, SP_PRESET_EVERYTHING));
+        StockpileApplyPreset(sp, SP_PRESET_BUILDING);
+        expect(stockpiles[sp].allowedTypes[ITEM_BLOCKS]);
+        expect(!stockpiles[sp].allowedTypes[ITEM_BREAD]);
+        StockpileApplyPreset(sp, SP_PRESET_NOTHING);
+        expect(StockpileMatchesPreset(sp, SP_PRESET_NOTHING));
+        expect(!stockpiles[sp].allowedTypes[ITEM_RED]);      // debug items never come from a preset
+        StockpileApplyPreset(sp, SP_PRESET_EVERYTHING);
+        expect(StockpileMatchesPreset(sp, SP_PRESET_EVERYTHING));
+        expect(!stockpiles[sp].allowedTypes[ITEM_RED]);
+    }
+}
+
 describe(describe_world_things) {
     it("names every designation kind") {
         for (int t = DESIGNATION_NONE + 1; t < DESIGNATION_TYPE_COUNT; t++) {
@@ -470,6 +507,7 @@ int main(int argc, char* argv[]) {
     if (!test_verbose) SetTraceLogLevel(LOG_NONE);
     test(need_labels);
     test(describe_mover);
+    test(stockpile_card);
     test(describe_cell);
     test(describe_items_and_animals);
     test(describe_world_things);

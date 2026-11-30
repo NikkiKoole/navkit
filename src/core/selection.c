@@ -315,6 +315,44 @@ void StockpileToggleMaterial(int spIdx, int materialFilterIdx) {
     AddMessage(TextFormat("%s: %s", mf->displayName, on ? "ON" : "OFF"), mf->color);
 }
 
+// Presets. Built from the filter rows (debug items never) and the item flags, so a new item
+// lands in the right preset by its flags: food = edible or drinkable, building = building material.
+const char* const STOCKPILE_PRESET_NAMES[SP_PRESET_COUNT] = {"Everything", "Food", "Building", "Nothing"};
+
+static bool PresetWants(int preset, ItemType t) {
+    switch (preset) {
+        case SP_PRESET_EVERYTHING: return true;
+        case SP_PRESET_FOOD:       return (ItemFlags(t) & (IF_EDIBLE | IF_DRINKABLE)) != 0;
+        case SP_PRESET_BUILDING:   return (ItemFlags(t) & IF_BUILDING_MAT) != 0;
+        default:                   return false;
+    }
+}
+
+void StockpileApplyPreset(int spIdx, int preset) {
+    Stockpile* sp = ActiveStockpile(spIdx);
+    if (!sp || preset < 0 || preset >= SP_PRESET_COUNT) return;
+    for (int i = 0; i < ITEM_TYPE_COUNT; i++) sp->allowedTypes[i] = false;
+    for (int i = 0; i < STOCKPILE_FILTER_COUNT; i++) {
+        const StockpileFilterDef* f = &STOCKPILE_FILTERS[i];
+        if (f->category != FILTER_CAT_DEBUG) sp->allowedTypes[f->itemType] = PresetWants(preset, f->itemType);
+    }
+    for (int i = 0; i < STOCKPILE_MATERIAL_FILTER_COUNT; i++)
+        sp->allowedMaterials[STOCKPILE_MATERIAL_FILTERS[i].material] = true;
+    InvalidateStockpileSlotCacheAll();
+    AddMessage(TextFormat("Stockpile takes: %s", STOCKPILE_PRESET_NAMES[preset]), WHITE);
+}
+
+bool StockpileMatchesPreset(int spIdx, int preset) {
+    const Stockpile* sp = ActiveStockpile(spIdx);
+    if (!sp || preset < 0 || preset >= SP_PRESET_COUNT) return false;
+    for (int i = 0; i < STOCKPILE_FILTER_COUNT; i++) {
+        const StockpileFilterDef* f = &STOCKPILE_FILTERS[i];
+        if (f->category == FILTER_CAT_DEBUG) continue;
+        if (sp->allowedTypes[f->itemType] != PresetWants(preset, f->itemType)) return false;
+    }
+    return true;
+}
+
 void ToggleMoverDraft(int moverIdx) {
     if (moverIdx < 0 || moverIdx >= moverCount) return;
     Mover* m = &movers[moverIdx];
