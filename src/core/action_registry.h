@@ -5,16 +5,18 @@
 #include "../game_state.h"  // For raylib KEY_A
 
 // Where a tool sits in the one bottom bar (docs/todo/ui-redesign.md "Plan 2026-11-30"):
-// a tab, a group in it, and whether it is a dev tool (shown with the dev UI on, or when a
+// a tab says what a tool is (make a structure, place an object, give an order); the game
+// decides how it happens (now, by order, bought). A tab, a group in it, and whether it is a dev tool (shown with the dev UI on, or when a
 // game lists it). ActionPlace() works it out: most tools follow from their mode / submode,
 // a Draw tool with a Work twin sits where its twin does, a kind (parentAction) where its
 // category does; only the exceptions set .tab / .group / .devOnly in the registry.
 typedef enum {
     TOOLTAB_NONE,
-    TOOLTAB_HUISJE,    // everything constructed: build, workshops, dig, zones, transport, town
-    TOOLTAB_BOOMPJE,   // nature: harvest, farm, explore, soil
-    TOOLTAB_BEESTJE,   // people and animals: the roster, hunt
-    TOOLTAB_DEV,       // the sandbox tools: water, fire, sculpt, ... (dev UI only)
+    TOOLTAB_HUISJE,      // structure: walls, floors, doors, ladders, belts, pipes; zones; transport, town
+    TOOLTAB_SPULLETJES,  // objects: furniture and workshops (bought in dollhouse, built in survival)
+    TOOLTAB_KLUSJE,      // orders: dig, chop, gather, harvest, clean, doors, explore, hunt
+    TOOLTAB_BEESTJE,     // who: people and animals (the faces, the roster)
+    TOOLTAB_DEV,         // the sandbox tools and soil: water, fire, sculpt, ... (dev UI only)
     TOOLTAB_COUNT
 } ToolTab;
 
@@ -85,7 +87,7 @@ extern const int ACTION_REGISTRY_COUNT;
 const ActionDef* GetActionDef(InputAction action);
 
 ToolPlace ActionPlace(InputAction action);
-const char* ToolTabName(ToolTab tab);   // "Huisje", "Boompje", "Beestje", "Dev"
+const char* ToolTabName(ToolTab tab);   // "Huisje", "Spulletjes", "Klusje", "Beestje", "Dev"
 
 // Convert barKey char to raylib KEY_* constant
 static inline int KeyFromChar(char c) {

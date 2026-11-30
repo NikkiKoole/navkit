@@ -157,11 +157,15 @@ describe(tool_places) {
         expect(wrong == 0);
     }
 
-    it("places the user's picks: soil in Boompje as dev, farm in Boompje, hunt in Beestje") {
+    it("places the user's picks: make / objects / orders, soil as dev, farm a zone") {
         ToolPlace soil = ActionPlace(ACTION_DRAW_SOIL_DIRT);
-        expect(soil.tab == TOOLTAB_BOOMPJE && soil.devOnly && soil.category == ACTION_DRAW_SOIL);
-        expect(ActionPlace(ACTION_WORK_FARM).tab == TOOLTAB_BOOMPJE);
-        expect(ActionPlace(ACTION_WORK_HUNT).tab == TOOLTAB_BEESTJE);
+        expect(soil.tab == TOOLTAB_DEV && soil.devOnly && soil.category == ACTION_DRAW_SOIL);
+        expect(ActionPlace(ACTION_WORK_FARM).tab == TOOLTAB_HUISJE);
+        expect(ActionPlace(ACTION_WORK_FURNITURE).tab == TOOLTAB_SPULLETJES);
+        expect(ActionPlace(ACTION_WORK_WORKSHOP_STOVE).tab == TOOLTAB_SPULLETJES);
+        expect(ActionPlace(ACTION_WORK_MINE).tab == TOOLTAB_KLUSJE);
+        expect(ActionPlace(ACTION_WORK_CHOP).tab == TOOLTAB_KLUSJE);
+        expect(ActionPlace(ACTION_WORK_HUNT).tab == TOOLTAB_KLUSJE);
         ToolPlace wallNow = ActionPlace(ACTION_DRAW_WALL);
         expect(wallNow.tab == TOOLTAB_HUISJE && !wallNow.devOnly);
     }

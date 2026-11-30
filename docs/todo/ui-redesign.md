@@ -18,10 +18,19 @@ readouts (Idle, Z) sit under the Huisje tab.
 
 **Decisions (user, 2026-11-30):**
 
-- One tree for both: Huisje / Boompje / Beestje, plus a **Dev** tab only with the dev UI
-  (TAB) on. The Work categories go under the tabs (Build, Dig -> Huisje; Harvest -> Boompje).
-- Draw-only terrain tools (soil, ...) live in **Boompje with a "dev" badge**, shown only
-  with TAB on. Dev = the rest of Draw / Sandbox (water, fire, sculpt, ...).
+- One tree for both, plus a **Dev** tab only with the dev UI (TAB) on.
+- **Four tabs (changed later the same day):** a tab says *what* a tool is, the game says *how*
+  it happens (now in the dev UI, by order in survival, bought in dollhouse, which is to become
+  Sims-like with furniture to buy):
+  - **Huisje**: structure (wall, floor, door, ladder, ramp, belt, pipes, elevator), zones
+    (stockpile, refuse, gather, farm), transport and town (dev).
+  - **Spulletjes**: objects: furniture and workshops / stations.
+  - **Klusje**: orders: dig, nature (chop, gather, harvest, knap, plant), clean, doors,
+    explore, hunt.
+  - **Beestje**: who: the faces, the roster, animals.
+  - **Dev**: the sandbox tools and soil.
+  (First pick that morning: Huisje / Boompje / Beestje with soil in Boompje as dev, farm in
+  Boompje, hunt in Beestje; replaced by the above.)
 - Games keep choosing: some games don't offer some tools (the `availableIn` of
   `game-structure.md` step 3).
 - Icons on the choices (`ui/icon-list.md`), text as fallback.
@@ -44,7 +53,7 @@ readouts (Idle, Z) sit under the Huisje tab.
    set `.tab` / `.group` / `.devOnly`. `GameDef.allTools` (dollhouse, sandbox, field: every
    non-dev tool) and `GameOffersAction()`; survival, island and town keep their lists.
    Console `tooltree [all]` prints it. Tests: `tool_places` in tests/test_action_registry.c.
-   User picks: dollhouse / sandbox get the full tree; Farm in Boompje, Hunt in Beestje.
+   User picks: dollhouse / sandbox get the full tree; the four tabs above.
 3. One renderer: path / choices / hints rows, a fixed now/order switch; both bars draw from
    the tree; the old bar drawing goes. Open: a game list entry with a recipe (survival's
    "Build Railing" = Wall + railing) must limit the tool's option to that recipe; town puts its
