@@ -1007,6 +1007,51 @@ static void RunTool(const CmdValue* v) {
     FindSay(TextFormat("tool: no tool matches '%s'", v[0].s));
 }
 
+// tooltree: the one bottom bar's tree (docs/todo/ui-redesign.md "Plan 2026-11-30"), what the
+// active game offers with the dev UI off; "tooltree all" every tool, dev ones marked
+static const char* const tooltreeChoices[] = { "all" };
+static void RunToolTree(const CmdValue* v) {
+    bool all = v[0].choice == 0;
+    const GameDef* game = GameActive();
+    GameToolContext ctx = GameToolContextNow();
+    FindSay(TextFormat("Tools for %s%s:", game ? game->label : "(no game)", all ? " (all, * = dev)" : ", dev UI off"));
+    for (int tab = TOOLTAB_HUISJE; tab < TOOLTAB_COUNT; tab++) {
+        // groups in registry order; a line per group
+        const char* groups[32];
+        int groupCount = 0;
+        for (int i = 0; i < ACTION_REGISTRY_COUNT; i++) {
+            ToolPlace p = ActionPlace(ACTION_REGISTRY[i].action);
+            if ((int)p.tab != tab) continue;
+            bool seen = false;
+            for (int g = 0; g < groupCount; g++)
+                if ((groups[g] == NULL) == (p.group == NULL) && (!p.group || strcmp(groups[g], p.group) == 0)) seen = true;
+            if (!seen && groupCount < 32) groups[groupCount++] = p.group;
+        }
+        for (int g = 0; g < groupCount; g++) {
+            char line[1024];
+            int len = snprintf(line, sizeof(line), "  %s / %s:", ToolTabName((ToolTab)tab), groups[g] ? groups[g] : "-");
+            int shown = 0;
+            for (int i = 0; i < ACTION_REGISTRY_COUNT; i++) {
+                const ActionDef* d = &ACTION_REGISTRY[i];
+                if (d->requiredMode == MODE_DRAW && d->twin != ACTION_NONE) continue;   // same tool as its twin
+                if (!d->barDisplayText) continue;
+                ToolPlace p = ActionPlace(d->action);
+                if ((int)p.tab != tab || (p.group == NULL) != (groups[g] == NULL)) continue;
+                if (p.group && strcmp(p.group, groups[g]) != 0) continue;
+                bool isCategory = false;
+                for (int k = 0; k < ACTION_REGISTRY_COUNT; k++)
+                    if (ACTION_REGISTRY[k].parentAction == d->action) { isCategory = true; break; }
+                if (isCategory) continue;   // the group is the category
+                if (!all && !GameOffersAction(game, d->action, &ctx)) continue;
+                if (len < (int)sizeof(line) - 40)
+                    len += snprintf(line + len, sizeof(line) - len, " %s%s", d->barDisplayText, all && p.devOnly ? "*" : "");
+                shown++;
+            }
+            if (shown > 0) FindSay(line);
+        }
+    }
+}
+
 static void RunShake(const CmdValue* v) {
     static const float strength[] = { 2.0f, 4.0f, 8.0f }, duration[] = { 0.2f, 0.4f, 0.6f };
     TriggerScreenShake(strength[v[0].choice], duration[v[0].choice]);
@@ -1168,6 +1213,8 @@ static const CommandDef commandTable[] = {
       0, { { 0 } }, RunSupport, NULL },
     { "cutscene", "Rendering & Debug", "Play the test cutscene", 0, { { 0 } }, RunCutscene, NULL },
     { "shake", "Rendering & Debug", "Screen shake: small, medium, large", 1, { ARG_CHOICE("size", shakeChoices) }, RunShake, NULL },
+    { "tooltree", "Dev", "The bottom bar's tools by tab and group, as the active game offers them with the dev UI off (all: every tool, * = dev)",
+      1, { { .name = "all", .type = CARG_CHOICE, .optional = true, .choices = tooltreeChoices, .choiceCount = 1 } }, RunToolTree, NULL },
     { "tool", "Dev", "Pick a tool by name, as the find palette does: tool farm, tool wall",
       1, { { .name = "name", .type = CARG_TEXT } }, RunTool, NULL },
     { "find", "Dev", "Search every tool, command, setting, item ... (find /path browses)",

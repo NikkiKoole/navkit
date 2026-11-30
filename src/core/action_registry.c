@@ -83,6 +83,7 @@ const ActionDef ACTION_REGISTRY[] = {
     },
     {
         .action = ACTION_DRAW_STOCKPILE,
+        .tab = TOOLTAB_HUISJE, .group = "Zones",
         .hints = { "L-drag create", "R-drag erase" },
         .name = "STOCKPILE",
         .barDisplayText = "Stockpile",
@@ -96,6 +97,7 @@ const ActionDef ACTION_REGISTRY[] = {
     },
     {
         .action = ACTION_DRAW_REFUSE_PILE,
+        .tab = TOOLTAB_HUISJE, .group = "Zones",
         .hints = { "L-drag create", "R-drag erase" },
         .name = "REFUSE_PILE",
         .barDisplayText = "Refuse pile",
@@ -111,6 +113,7 @@ const ActionDef ACTION_REGISTRY[] = {
     // DRAW > SOIL (category)
     {
         .action = ACTION_DRAW_SOIL,
+        .tab = TOOLTAB_BOOMPJE, .group = "Soil", .devOnly = true,
         .name = "SOIL",
         .barDisplayText = "sOil",
         .barKey = 'o',
@@ -125,6 +128,7 @@ const ActionDef ACTION_REGISTRY[] = {
     // DRAW > TRANSPORT (category)
     {
         .action = ACTION_DRAW_TRANSPORT,
+        .tab = TOOLTAB_HUISJE, .group = "Transport", .devOnly = true,
         .name = "TRANSPORT",
         .barDisplayText = "traiN",
         .barKey = 'n',
@@ -802,6 +806,7 @@ const ActionDef ACTION_REGISTRY[] = {
     
     {
         .action = ACTION_WORK_WORKSHOP,
+        .tab = TOOLTAB_HUISJE, .group = "Workshops",
         .twin = ACTION_DRAW_WORKSHOP,
         .name = "WORKSHOP",
         .barDisplayText = "worksHop",
@@ -1156,6 +1161,7 @@ const ActionDef ACTION_REGISTRY[] = {
     
     {
         .action = ACTION_WORK_OPERATE_DOOR,
+        .tab = TOOLTAB_HUISJE, .group = "Build",
         .name = "DOORS",
         .barDisplayText = "dOors",
         .barKey = 'o',
@@ -1168,6 +1174,7 @@ const ActionDef ACTION_REGISTRY[] = {
     },
     {
         .action = ACTION_WORK_CLEAN,
+        .tab = TOOLTAB_HUISJE, .group = "Zones",
         .name = "CLEAN",
         .barDisplayText = "Clean",
         .barKey = 'c',
@@ -1180,6 +1187,7 @@ const ActionDef ACTION_REGISTRY[] = {
     },
     {
         .action = ACTION_WORK_GATHER,
+        .tab = TOOLTAB_HUISJE, .group = "Zones",
         .name = "GATHER",
         .barDisplayText = "Gather",
         .barKey = 'g',
@@ -1192,6 +1200,7 @@ const ActionDef ACTION_REGISTRY[] = {
     },
     {
         .action = ACTION_WORK_EXPLORE,
+        .tab = TOOLTAB_BOOMPJE,
         .name = "EXPLORE",
         .barDisplayText = "Explore",
         .barKey = 'e',
@@ -1204,6 +1213,7 @@ const ActionDef ACTION_REGISTRY[] = {
     },
     {
         .action = ACTION_WORK_HUNT,
+        .tab = TOOLTAB_BEESTJE,
         .name = "HUNT",
         .barDisplayText = "hUnt",
         .barKey = 'u',
@@ -1216,6 +1226,7 @@ const ActionDef ACTION_REGISTRY[] = {
     },
     {
         .action = ACTION_WORK_FARM,
+        .tab = TOOLTAB_BOOMPJE,
         .hints = { "L-drag designate", "R-drag cancel" },
         .name = "FARM",
         .barDisplayText = "Farm",
@@ -1385,6 +1396,7 @@ const ActionDef ACTION_REGISTRY[] = {
     // DRAW > CITY (category): town roads and lots (town.c, docs/vision/town.md)
     {
         .action = ACTION_DRAW_TOWN,
+        .tab = TOOLTAB_HUISJE, .group = "Town", .devOnly = true,
         .name = "CITY",
         .barDisplayText = "City",
         .barKey = 'c',
@@ -1543,4 +1555,45 @@ int GetActionsForContext(InputMode mode, WorkSubMode subMode, InputAction parent
         }
     }
     return count;
+}
+
+// ---- Place in the bottom bar (ToolPlace in action_registry.h) ----
+
+const char* ToolTabName(ToolTab tab) {
+    static const char* const names[TOOLTAB_COUNT] = {"", "Huisje", "Boompje", "Beestje", "Dev"};
+    return (tab >= 0 && tab < TOOLTAB_COUNT) ? names[tab] : "";
+}
+
+ToolPlace ActionPlace(InputAction action) {
+    ToolPlace p = {TOOLTAB_NONE, NULL, ACTION_NONE, false};
+    if (action == ACTION_NONE) return p;
+    const ActionDef* def = GetActionDef(action);
+    if (def->action != action) return p;
+    // the now tool sits where its order twin does
+    if (def->requiredMode == MODE_DRAW && def->twin != ACTION_NONE) return ActionPlace(def->twin);
+    // a kind sits in its category's place
+    if (def->parentAction != ACTION_NONE) {
+        p = ActionPlace(def->parentAction);
+        p.category = def->parentAction;
+        return p;
+    }
+    if (def->tab != TOOLTAB_NONE) {
+        p.tab = def->tab;
+        p.group = def->group;
+        p.devOnly = def->devOnly;
+        return p;
+    }
+    switch (def->requiredMode) {
+        case MODE_WORK:
+            switch (def->requiredSubMode) {
+                case SUBMODE_BUILD:   p.tab = TOOLTAB_HUISJE;  p.group = "Build";   break;
+                case SUBMODE_DIG:     p.tab = TOOLTAB_HUISJE;  p.group = "Dig";     break;
+                case SUBMODE_HARVEST: p.tab = TOOLTAB_BOOMPJE; p.group = "Harvest"; break;
+                default: break;
+            }
+            break;
+        case MODE_SANDBOX: p.tab = TOOLTAB_DEV; p.devOnly = true; break;
+        default: break;
+    }
+    return p;
 }

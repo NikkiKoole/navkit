@@ -102,6 +102,71 @@ describe(action_twins) {
 
 // Selection verbs (selection.c, find-palette.md step 4): every verb runs something, and within a
 // kind no two keys collide (same key with the same Shift state)
+// The one bottom bar (docs/todo/ui-redesign.md "Plan 2026-11-30"): every tool has a place
+describe(tool_places) {
+    it("puts every tool in a tab") {
+        int lost = 0;
+        for (int i = 1; i < ACTION_REGISTRY_COUNT; i++) {
+            const ActionDef* d = &ACTION_REGISTRY[i];
+            if (ActionPlace(d->action).tab == TOOLTAB_NONE) {
+                printf("  %s has no tab (set .tab in action_registry.c or extend ActionPlace)\n", d->name);
+                lost++;
+            }
+        }
+        expect(lost == 0);
+    }
+
+    it("puts a now tool where its order twin is") {
+        int apart = 0;
+        for (int i = 1; i < ACTION_REGISTRY_COUNT; i++) {
+            const ActionDef* d = &ACTION_REGISTRY[i];
+            if (d->requiredMode != MODE_DRAW || d->twin == ACTION_NONE) continue;
+            ToolPlace a = ActionPlace(d->action), b = ActionPlace(d->twin);
+            if (a.tab != b.tab || a.group != b.group || a.devOnly != b.devOnly) {
+                printf("  %s is not where its twin is\n", d->name);
+                apart++;
+            }
+        }
+        expect(apart == 0);
+    }
+
+    it("puts a kind in its category's place") {
+        int apart = 0;
+        for (int i = 1; i < ACTION_REGISTRY_COUNT; i++) {
+            const ActionDef* d = &ACTION_REGISTRY[i];
+            if (d->parentAction == ACTION_NONE || d->twin != ACTION_NONE) continue;
+            ToolPlace a = ActionPlace(d->action), c = ActionPlace(d->parentAction);
+            if (a.tab != c.tab || a.group != c.group || a.category != d->parentAction) {
+                printf("  %s is not in its category's place\n", d->name);
+                apart++;
+            }
+        }
+        expect(apart == 0);
+    }
+
+    it("keeps the Dev tab for dev tools and the sandbox tools there") {
+        int wrong = 0;
+        for (int i = 1; i < ACTION_REGISTRY_COUNT; i++) {
+            const ActionDef* d = &ACTION_REGISTRY[i];
+            ToolPlace p = ActionPlace(d->action);
+            if ((p.tab == TOOLTAB_DEV && !p.devOnly) || (d->requiredMode == MODE_SANDBOX && p.tab != TOOLTAB_DEV)) {
+                printf("  %s: tab %s, devOnly %d\n", d->name, ToolTabName(p.tab), p.devOnly);
+                wrong++;
+            }
+        }
+        expect(wrong == 0);
+    }
+
+    it("places the user's picks: soil in Boompje as dev, farm in Boompje, hunt in Beestje") {
+        ToolPlace soil = ActionPlace(ACTION_DRAW_SOIL_DIRT);
+        expect(soil.tab == TOOLTAB_BOOMPJE && soil.devOnly && soil.category == ACTION_DRAW_SOIL);
+        expect(ActionPlace(ACTION_WORK_FARM).tab == TOOLTAB_BOOMPJE);
+        expect(ActionPlace(ACTION_WORK_HUNT).tab == TOOLTAB_BEESTJE);
+        ToolPlace wallNow = ActionPlace(ACTION_DRAW_WALL);
+        expect(wallNow.tab == TOOLTAB_HUISJE && !wallNow.devOnly);
+    }
+}
+
 describe(selection_verbs) {
     it("every verb has a name and a run function") {
         expect(SelectionVerbCount() > 0);
@@ -195,6 +260,7 @@ int main(int argc, char* argv[]) {
     test(action_registry_keys);
     test(stockpile_filter_keys);
     test(action_twins);
+    test(tool_places);
     test(selection_verbs);
     test(mover_dev_verbs);
     test(global_keys);

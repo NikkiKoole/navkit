@@ -5,6 +5,7 @@
 #include "../entities/relations.h"
 #include "../entities/town.h"
 #include "games.h"
+#include "action_registry.h"
 #include "scenarios.h"
 #include "../game_state.h"
 #include "../world/cell_defs.h"
@@ -808,17 +809,17 @@ static const GameTool townTools[] = {
 
 static const GameDef games[] = {
     {"survival",  "Survival",  "One settler, 128x128 wilderness, fog of war: starve, dehydrate or freeze",
-                  StartSurvival,  false, false, TOOLS(survivalTools)},
+                  StartSurvival,  false, false, TOOLS(survivalTools), false},
     {"dollhouse", "Dollhouse", "Two people in a small apartment: needs and mood, nobody dies",
-                  StartDollhouse, true,  true,  TOOLS(dollhouseTools)},
+                  StartDollhouse, true,  true,  TOOLS(dollhouseTools), true},
     {"island",    "Island",    "Three settlers wash ashore on an island grown from the seed: rivers, forest, moor; survival rules",
-                  StartIsland,    false, false, TOOLS(survivalTools)},
+                  StartIsland,    false, false, TOOLS(survivalTools), false},
     {"sandbox",   "Sandbox",   "Flat empty map, no needs, every tool: draw, build and test freely",
-                  StartSandbox,   true,  true,  TOOLS(sandboxTools)},
+                  StartSandbox,   true,  true,  TOOLS(sandboxTools), true},
     {"field",     "Field",     "A field with soils, mixed grass, trees, ground moisture: 64, 128 or 256 square, flat or gentle, ponds or a stream (settings fieldSize, fieldRelief, fieldWater): sandbox rules",
-                  StartField,     true,  true,  TOOLS(sandboxTools)},
+                  StartField,     true,  true,  TOOLS(sandboxTools), true},
     {"town",      "Town",      "Draw roads, homes and bakeries: they appear at once, people move in and bake their bread",
-                  StartTown,      false, true,  TOOLS(townTools)},
+                  StartTown,      false, true,  TOOLS(townTools), false},
 };
 #undef TOOLS
 #define GAME_COUNT ((int)(sizeof(games) / sizeof(games[0])))
@@ -827,6 +828,17 @@ static const GameDef* currentGame = NULL;
 extern char runningGameName[SAVED_GAME_NAME_LEN];   // saveload.c (saved since v115)
 
 int GameCount(void) { return GAME_COUNT; }
+
+bool GameOffersAction(const GameDef* game, int action, const GameToolContext* ctx) {
+    if (!game || action == ACTION_NONE) return false;
+    if (game->allTools && !ActionPlace((InputAction)action).devOnly) return true;
+    for (int t = 0; t < game->toolCount; t++) {
+        const GameTool* tool = &game->tools[t];
+        if (tool->action != action) continue;
+        if (!tool->available || (ctx && tool->available(ctx))) return true;
+    }
+    return false;
+}
 
 const GameDef* GameAt(int index) {
     return (index >= 0 && index < GAME_COUNT) ? &games[index] : NULL;

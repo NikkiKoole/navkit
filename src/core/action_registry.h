@@ -4,6 +4,27 @@
 #include "input_mode.h"
 #include "../game_state.h"  // For raylib KEY_A
 
+// Where a tool sits in the one bottom bar (docs/todo/ui-redesign.md "Plan 2026-11-30"):
+// a tab, a group in it, and whether it is a dev tool (shown with the dev UI on, or when a
+// game lists it). ActionPlace() works it out: most tools follow from their mode / submode,
+// a Draw tool with a Work twin sits where its twin does, a kind (parentAction) where its
+// category does; only the exceptions set .tab / .group / .devOnly in the registry.
+typedef enum {
+    TOOLTAB_NONE,
+    TOOLTAB_HUISJE,    // everything constructed: build, workshops, dig, zones, transport, town
+    TOOLTAB_BOOMPJE,   // nature: harvest, farm, explore, soil
+    TOOLTAB_BEESTJE,   // people and animals: the roster, hunt
+    TOOLTAB_DEV,       // the sandbox tools: water, fire, sculpt, ... (dev UI only)
+    TOOLTAB_COUNT
+} ToolTab;
+
+typedef struct {
+    ToolTab tab;
+    const char* group;      // "Build", "Workshops", ...; NULL = straight in the tab
+    InputAction category;   // the category tool it is a kind of (Workshops > Fire pit), else ACTION_NONE
+    bool devOnly;
+} ToolPlace;
+
 // Metadata for each InputAction
 typedef struct {
     InputAction action;
@@ -23,6 +44,10 @@ typedef struct {
     // (now: the developer's instant cheat) and its Work tool (order: a designation or blueprint
     // the workers carry out) point at each other. I flips the current tool between them.
     InputAction twin;
+    // Place in the bottom bar, only where ActionPlace() can't work it out (see ToolPlace)
+    ToolTab tab;
+    const char* group;
+    bool devOnly;
 } ActionDef;
 
 // A tool's option (docs/todo/ui/find-palette.md "Data tidying" step 2): what the tool can be
@@ -58,6 +83,9 @@ extern const int ACTION_REGISTRY_COUNT;
 
 // Lookup helper
 const ActionDef* GetActionDef(InputAction action);
+
+ToolPlace ActionPlace(InputAction action);
+const char* ToolTabName(ToolTab tab);   // "Huisje", "Boompje", "Beestje", "Dev"
 
 // Convert barKey char to raylib KEY_* constant
 static inline int KeyFromChar(char c) {

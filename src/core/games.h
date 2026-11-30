@@ -50,6 +50,9 @@ typedef struct {
     bool buildNow;             // dev build tools default to now (instant) or order (input_mode.h)
     const GameTool* tools;     // play HUD tool buttons, in order
     int toolCount;
+    // With the dev UI off: true = every tool that isn't a dev tool (ToolPlace.devOnly,
+    // action_registry.h) plus the listed ones; false = only the listed tools
+    bool allTools;
 } GameDef;
 
 int GameCount(void);
@@ -61,6 +64,9 @@ const GameDef* GameCurrent(void);            // last game started, or NULL
 // save or at startup) the one matching gameMode.
 const GameDef* GameActive(void);
 GameToolContext GameToolContextNow(void);   // scans items once
+// Whether the game offers this tool with the dev UI off (allTools, or listed and available).
+// With the dev UI on every tool is offered: it is the cheat overlay.
+bool GameOffersAction(const GameDef* game, int action, const GameToolContext* ctx);
 
 // Start a game by name. Returns false (and prints the known names) if unknown.
 bool StartGame(const char* name);

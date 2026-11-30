@@ -37,10 +37,18 @@ readouts (Idle, Z) sit under the Huisje tab.
 
 **Steps:**
 
-1. Corners: Z / idle / Front View / messages get fixed places clear of the bar.
-2. One tree in data: each registry action gets a tab and a dev-only flag; both bars read it
-   (no visual change yet).
-3. One renderer: path / choices / hints rows, a fixed now/order switch; the old bar drawing goes.
+1. Corners - **done**: `DrawViewStrip` (play_hud.c) bottom right = Z, idle, Front View, help;
+   the dev bar from the left edge up to it; messages top centre (`DrawMessagesTop`).
+2. One tree in data - **done**: `ActionPlace()` (action_registry.c) gives each tool a tab,
+   group, category and dev flag, worked out from mode / submode / twin / parent; only 12 rows
+   set `.tab` / `.group` / `.devOnly`. `GameDef.allTools` (dollhouse, sandbox, field: every
+   non-dev tool) and `GameOffersAction()`; survival, island and town keep their lists.
+   Console `tooltree [all]` prints it. Tests: `tool_places` in tests/test_action_registry.c.
+   User picks: dollhouse / sandbox get the full tree; Farm in Boompje, Hunt in Beestje.
+3. One renderer: path / choices / hints rows, a fixed now/order switch; both bars draw from
+   the tree; the old bar drawing goes. Open: a game list entry with a recipe (survival's
+   "Build Railing" = Wall + railing) must limit the tool's option to that recipe; town puts its
+   Farm lot in Boompje (GameTool.tab) while the tree says Huisje / Town: which wins.
 4. Icons, starting with the ~40 that can come from existing sprites.
 
 ---
