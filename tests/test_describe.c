@@ -93,7 +93,7 @@ describe(describe_mover) {
         const DescLine* h = FindLine(&d, "Hunger: 20% (Hungry)");
         expect(h != NULL);
         if (h) expect(h->tone == DESC_WARN);
-        expect(FindLine(&d, "Job: IDLE") != NULL);
+        expect(FindLine(&d, "Now: Idle") != NULL);   // the plan (plan.h); "Job:" is debug-only now
     }
 
     it("keeps path and position out of the player view") {
@@ -119,6 +119,40 @@ describe(describe_mover) {
         DescribeMover(m, DESC_PLAYER, &d);
         expect(FindLine(&d, "Bladder:") != NULL);
         bladderEnabled = false;
+    }
+
+    it("lays a person out as a card: who, need bars, plan, and only what there is") {
+        SetupFlat();
+        int m = SpawnTestMover();
+        movers[m].thirst = 0.2f;
+        static DescMoverCard c;
+        DescribeMoverCard(m, &c);
+        expect(c.title.text[0] != 0);
+        expect(c.mood.text[0] != 0);                 // mood is on in SetupFlat
+        expect(c.barCount >= 4);                     // food, drink, energy, body (no bladder)
+        const DescBar* drink = NULL;
+        for (int i = 0; i < c.barCount; i++) if (strcmp(c.bars[i].label, "Drink") == 0) drink = &c.bars[i];
+        expect(drink != NULL);
+        if (drink) {
+            expect(drink->tone == DESC_WARN);
+            expect(strcmp(drink->word, "Thirsty") == 0);
+            expect(strncmp(drink->detail, "Thirst: 20% (Thirsty)", 21) == 0);   // the tooltip = the text view's line
+        }
+        expect(FindLine(&c.plan, "Now: Idle") != NULL);
+        // the tabs: each says something, no empty "none" lines, nothing the bars or the plan say
+        for (int t = 0; t < DESC_CARD_TAB_COUNT; t++) {
+            expect(c.tabs[t].count > 0);
+            for (int i = 0; i < c.tabs[t].count; i++) {
+                if (test_verbose) printf("    tab %d: %s\n", t, c.tabs[t].lines[i].text);
+                expect(strstr(c.tabs[t].lines[i].text, "none") == NULL);
+                expect(strstr(c.tabs[t].lines[i].text, "free") == NULL);
+                expect(strncmp(c.tabs[t].lines[i].text, "Thirst", 6) != 0);
+                expect(strncmp(c.tabs[t].lines[i].text, "Now:", 4) != 0);
+            }
+        }
+        expect(strcmp(c.tabs[DESC_CARD_GEAR].lines[0].text, "Empty-handed") == 0);
+        DescribeMoverCard(-1, &c);
+        expect(c.title.text[0] == 0 && c.barCount == 0);
     }
 
     it("returns no lines for an inactive or out-of-range mover") {
@@ -218,6 +252,75 @@ describe(describe_items_and_animals) {
         DescLines d;
         DescribeAnimal(0, &d);
         expect(d.count == 0);
+    }
+}
+
+describe(stockpile_card) {
+    it("says how full a stockpile is and that it is empty") {
+        SetupFlat();
+        ClearStockpiles();
+        int sp = CreateStockpile(2, 2, 1, 3, 2);
+        DescStockpileCard c;
+        DescribeStockpileCard(sp, &c);
+        expect(c.cells == 6);
+        expect(c.used == 0);
+        expect(c.capacity == 6 * stockpiles[sp].maxStackSize);
+        expect(strcmp(c.holds.text, "Empty") == 0);
+        DescribeStockpileCard(-1, &c);
+        expect(c.title.text[0] == 0);
+    }
+
+    it("sets filters from a preset and knows which preset they match") {
+        SetupFlat();
+        ClearStockpiles();
+        int sp = CreateStockpile(2, 2, 1, 3, 2);
+        StockpileApplyPreset(sp, SP_PRESET_FOOD);
+        expect(stockpiles[sp].allowedTypes[ITEM_BERRIES]);   // edible, though its kind is Plant
+        expect(stockpiles[sp].allowedTypes[ITEM_BREAD]);     // edible, kind Farm
+        expect(!stockpiles[sp].allowedTypes[ITEM_ROCK]);
+        expect(StockpileMatchesPreset(sp, SP_PRESET_FOOD));
+        expect(!StockpileMatchesPreset(sp, SP_PRESET_EVERYTHING));
+        StockpileApplyPreset(sp, SP_PRESET_BUILDING);
+        expect(stockpiles[sp].allowedTypes[ITEM_BLOCKS]);
+        expect(!stockpiles[sp].allowedTypes[ITEM_BREAD]);
+        StockpileApplyPreset(sp, SP_PRESET_NOTHING);
+        expect(StockpileMatchesPreset(sp, SP_PRESET_NOTHING));
+        expect(!stockpiles[sp].allowedTypes[ITEM_RED]);      // debug items never come from a preset
+        StockpileApplyPreset(sp, SP_PRESET_EVERYTHING);
+        expect(StockpileMatchesPreset(sp, SP_PRESET_EVERYTHING));
+        expect(!stockpiles[sp].allowedTypes[ITEM_RED]);        ClearStockpiles();
+    }
+}
+
+describe(workshop_card) {
+    it("says what a workshop is doing and counts a bill") {
+        SetupFlat();
+        ClearWorkshops();
+        int ws = CreateWorkshop(5, 5, 1, WORKSHOP_STONECUTTER);
+        expect(ws >= 0);
+        if (ws < 0) return;
+        static DescWorkshopCard c;
+        DescribeWorkshopCard(ws, &c);
+        expect(strcmp(c.title.text, "Workshop") != 0 && c.title.text[0] != 0);
+        expect(strncmp(c.status.text, "Idle", 4) == 0);   // no bills yet
+        expect(c.billCount == 0);
+        expect(c.progress < 0.0f);
+        expect(strcmp(c.links.text, "Takes from any stockpile") == 0);
+
+        WorkshopAddBill(ws, 0);
+        DescribeWorkshopCard(ws, &c);
+        expect(c.billCount == 1);
+        expect(c.bills[0].count.text[0] == 0);           // forever: no count
+        WorkshopSetBillMode(ws, 0, BILL_DO_X_TIMES);
+        expect(workshops[ws].bills[0].targetCount == 5);
+        DescribeWorkshopCard(ws, &c);
+        expect(strcmp(c.bills[0].count.text, "0/5") == 0);
+        WorkshopToggleBillPause(ws, 0);
+        DescribeWorkshopCard(ws, &c);
+        expect(strcmp(c.bills[0].paused.text, "Paused") == 0);
+        DescribeWorkshopCard(-1, &c);
+        expect(c.title.text[0] == 0);
+        ClearWorkshops();   // leave the map clear for the next tests
     }
 }
 
@@ -359,6 +462,17 @@ describe(click_selection) {
         expect(!workshops[ws].markedForDeconstruct);
     }
 
+    it("describes a waiting compost pile's bill (its input is a kind, not an item type)") {
+        int ws = CreateWorkshop(10, 10, 1, WORKSHOP_COMPOST_PILE);
+        expect(ws >= 0);
+        if (ws < 0) return;
+        WorkshopAddBill(ws, 0);
+        DescLines d = {0};
+        DescribeWorkshopBill(ws, 0, false, &d);   // crashed: strncat of a NULL item name
+        expect(d.count == 2 && strstr(d.lines[1].text, "Compostables") != NULL);
+        DeleteWorkshop(ws);
+    }
+
     it("picks a stockpile and edits it through the shared stockpile actions") {
         SetupFlat();
         ClearStockpiles();
@@ -425,6 +539,8 @@ int main(int argc, char* argv[]) {
     if (!test_verbose) SetTraceLogLevel(LOG_NONE);
     test(need_labels);
     test(describe_mover);
+    test(stockpile_card);
+    test(workshop_card);
     test(describe_cell);
     test(describe_items_and_animals);
     test(describe_world_things);

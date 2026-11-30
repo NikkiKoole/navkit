@@ -15,6 +15,7 @@
     #define ATLAS_DATA ATLAS8X8_PATH_DATA
     #define ATLAS_DATA_SIZE ATLAS8X8_PATH_DATA_SIZE
     #define AtlasLoadEmbedded SPRITE8X8LoadEmbedded
+    #define SPRITE_belt_ew4 SPRITE8X8_belt_ew4
     #define SPRITE_train_cart SPRITE8X8_train_cart
     #define SPRITE_rail_ew SPRITE8X8_rail_ew
     #define SPRITE_track_new SPRITE8X8_track_new
@@ -33,6 +34,7 @@
     #define SPRITE_light_vertical SPRITE8X8_light_vertical
     #define SPRITE_crate_blue SPRITE8X8_crate_blue
     #define SPRITE_finish_polished SPRITE8X8_finish_polished
+    #define SPRITE_belt_ew2 SPRITE8X8_belt_ew2
     #define SPRITE_clay SPRITE8X8_clay
     #define SPRITE_tree_sapling_willow SPRITE8X8_tree_sapling_willow
     #define SPRITE_air SPRITE8X8_air
@@ -48,7 +50,9 @@
     #define SPRITE_pipe_esw SPRITE8X8_pipe_esw
     #define SPRITE_tree_branch_pine SPRITE8X8_tree_branch_pine
     #define SPRITE_tree_planks_pine SPRITE8X8_tree_planks_pine
+    #define SPRITE_belt_ew3 SPRITE8X8_belt_ew3
     #define SPRITE_dirt SPRITE8X8_dirt
+    #define SPRITE_belt_ew1 SPRITE8X8_belt_ew1
     #define SPRITE_car_frame_1x1_front SPRITE8X8_car_frame_1x1_front
     #define SPRITE_pipe_ew SPRITE8X8_pipe_ew
     #define SPRITE_wtrack_sw SPRITE8X8_wtrack_sw
@@ -193,6 +197,7 @@
     #define ATLAS_DATA ATLAS16X16_PATH_DATA
     #define ATLAS_DATA_SIZE ATLAS16X16_PATH_DATA_SIZE
     #define AtlasLoadEmbedded SPRITE16X16LoadEmbedded
+    #define SPRITE_belt_ew4 SPRITE16X16_belt_ew4
     #define SPRITE_train_cart SPRITE16X16_train_cart
     #define SPRITE_rail_ew SPRITE16X16_rail_ew
     #define SPRITE_track_new SPRITE16X16_track_new
@@ -211,6 +216,7 @@
     #define SPRITE_light_vertical SPRITE16X16_light_vertical
     #define SPRITE_crate_blue SPRITE16X16_crate_blue
     #define SPRITE_finish_polished SPRITE16X16_finish_polished
+    #define SPRITE_belt_ew2 SPRITE16X16_belt_ew2
     #define SPRITE_clay SPRITE16X16_clay
     #define SPRITE_tree_sapling_willow SPRITE16X16_tree_sapling_willow
     #define SPRITE_air SPRITE16X16_air
@@ -226,7 +232,9 @@
     #define SPRITE_pipe_esw SPRITE16X16_pipe_esw
     #define SPRITE_tree_branch_pine SPRITE16X16_tree_branch_pine
     #define SPRITE_tree_planks_pine SPRITE16X16_tree_planks_pine
+    #define SPRITE_belt_ew3 SPRITE16X16_belt_ew3
     #define SPRITE_dirt SPRITE16X16_dirt
+    #define SPRITE_belt_ew1 SPRITE16X16_belt_ew1
     #define SPRITE_car_frame_1x1_front SPRITE16X16_car_frame_1x1_front
     #define SPRITE_pipe_ew SPRITE16X16_pipe_ew
     #define SPRITE_wtrack_sw SPRITE16X16_wtrack_sw

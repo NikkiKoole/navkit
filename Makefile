@@ -40,6 +40,9 @@ LDFLAGS := -L$(RAYLIB_BUILDDIR) -lraylib -framework OpenGL -framework Cocoa -fra
 $(RAYLIB_BUILDDIR)/raylib_%.o: $(RAYLIB_DIR)/%.c $(RAYLIB_DIR)/rlgl.h | $(RAYLIB_BUILDDIR)
 	@$(CC) $(RAYLIB_CFLAGS) -c -o $@ $<
 
+# rcore.c includes the platform layer (patched: platforms/rcore_desktop_glfw.c)
+$(RAYLIB_BUILDDIR)/raylib_rcore.o: $(RAYLIB_DIR)/platforms/rcore_desktop_glfw.c
+
 # rglfw includes Objective-C (.m) files on macOS
 $(RAYLIB_BUILDDIR)/raylib_rglfw.o: $(RAYLIB_DIR)/rglfw.c | $(RAYLIB_BUILDDIR)
 	@$(CC) $(RAYLIB_CFLAGS) -x objective-c -c -o $@ $<
@@ -139,7 +142,7 @@ test_town_SRC        := tests/test_town.c
 # Both unity.c and test_unity.c #include all .c/.h files, but make doesn't
 # know about those includes. Without this, changing a header (e.g. adding an
 # enum value) won't trigger a rebuild, causing stale-object bugs.
-GAME_SOURCES := $(wildcard src/*.h src/*.c src/**/*.h src/**/*.c nav/*.h nav/*.c tests/test_unity.c)
+GAME_SOURCES := $(wildcard src/*.h src/*.c src/**/*.h src/**/*.c nav/*.h nav/*.c tests/test_unity.c assets/*.h)
 
 # Precompile test_unity.o once (the expensive part)
 $(TEST_UNITY_OBJ): $(GAME_SOURCES) $(RAYLIB_LIB) | $(BINDIR)

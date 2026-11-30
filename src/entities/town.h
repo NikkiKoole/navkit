@@ -24,7 +24,10 @@
 typedef struct { int x1, y1, x2, y2, z; } TownRoad;   // z = the walking level on it
 
 // Saved as a number: append only. LOT_WORK is the bakery.
-typedef enum { LOT_HOME, LOT_WORK, LOT_MILL, LOT_FARM, LOT_GRANARY, LOT_BARRACKS, LOT_KIND_COUNT } LotKind;
+typedef enum { LOT_HOME, LOT_WORK, LOT_MILL, LOT_FARM, LOT_GRANARY, LOT_BARRACKS, LOT_TOILETS, LOT_MARKET, LOT_KIND_COUNT } LotKind;
+// LOT_TOILETS: a public toilet building (workplaces have none: their staff walk there).
+// LOT_MARKET: a supermarket: bread shelves; while a town has one, every loaf goes there (home
+// fridges stop storing bread) and people pick theirs up there (free for now)
 // Where people live: a home, or a barracks (a dormitory: many beds, a tap and a pantry, no toilet)
 #define TownIsResidence(k) ((k) == LOT_HOME || (k) == LOT_BARRACKS)
 #define TownIsWorkplace(k) ((k) == LOT_WORK || (k) == LOT_MILL || (k) == LOT_FARM)   // jobs, opening hours

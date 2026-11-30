@@ -63,6 +63,7 @@
 #include "entities/containers.c"
 #include "entities/inventory.c"
 #include "entities/action_queue.c"
+#include "entities/plan.c"
 #include "entities/money.c"
 #include "entities/places.c"
 #include "entities/visit.c"

@@ -625,6 +625,10 @@ static void setup_pathfinding_globals(void) {
                 int idx = z * insp_gridH * insp_gridW + y * insp_gridW + x;
                 GRID(x, y, z) = insp_gridCells[idx];
                 CELL_FLAGS(x, y, z) = insp_cellFlags[idx];
+                // Path costs read these too (paved ground, mud): natural, finish, material
+                WALL_NATURAL(x, y, z) = insp_wallNatural[idx];
+                WALL_FINISH(x, y, z) = insp_wallFinish[idx];
+                SetWallMaterial(x, y, z, insp_wallMaterials[idx]);
             }
         }
     }

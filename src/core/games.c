@@ -635,6 +635,10 @@ static void StartTown(void) {
         // without a harvest) and a granary to keep it in: barn row + 99 wheat cells, granary 15x6
         TownAddLot(LOT_FARM, 74, midY - 10, 85, midY - 2, 1, NULL);
         TownAddLot(LOT_GRANARY, 74, midY + 2, 88, midY + 7, 1, NULL);
+        // Public toilets (workplaces have none) and a supermarket between the bakery and the farm:
+        // every loaf goes to the supermarket, people pick theirs up there
+        TownAddLot(LOT_TOILETS, 66, midY - 7, 72, midY - 2, 1, NULL);
+        TownAddLot(LOT_MARKET, 66, midY + 2, 72, midY + 8, 1, NULL);
     }
     BuildEntrances();
     BuildGraph();
@@ -791,6 +795,8 @@ static const GameTool townTools[] = {
     {HUD_TAB_BUILD, "Mill",   ACTION_DRAW_LOT_MILL, -1, NULL},
     {HUD_TAB_BUILD, "Granary", ACTION_DRAW_LOT_GRANARY, -1, NULL},
     {HUD_TAB_BUILD, "Barracks", ACTION_DRAW_LOT_BARRACKS, -1, NULL},
+    {HUD_TAB_BUILD, "Toilets", ACTION_DRAW_LOT_TOILETS, -1, NULL},
+    {HUD_TAB_BUILD, "Supermarket", ACTION_DRAW_LOT_MARKET, -1, NULL},
     {HUD_TAB_NATURE, "Farm",  ACTION_DRAW_LOT_FARM, -1, NULL},
 };
 #undef BASIC_TOOLS

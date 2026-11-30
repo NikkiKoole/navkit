@@ -575,6 +575,8 @@ static const char* StepLabel(const MoverAction* a) {
     }
 }
 
+const char* QueueActionLabel(const MoverAction* a) { return StepLabel(a); }
+
 void QueueDescribe(int moverIdx, char* buf, int len) {
     buf[0] = '\0';
     if (!QueueBusy(moverIdx)) return;

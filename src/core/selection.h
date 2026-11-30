@@ -48,6 +48,7 @@ void ToggleMoverDraft(int moverIdx);
 void WorkshopAddBill(int wsIdx, int recipeIdx);          // "Do forever"
 void WorkshopRemoveBill(int wsIdx, int billIdx);
 void WorkshopCycleBillMode(int wsIdx, int billIdx);      // X times -> until X -> forever
+void WorkshopSetBillMode(int wsIdx, int billIdx, int mode);   // a BillMode; counted modes start at 5
 void WorkshopAdjustBillTarget(int wsIdx, int billIdx, int delta);   // min 1; X-times / until-X only
 void WorkshopToggleBillPause(int wsIdx, int billIdx);
 void WorkshopToggleDeconstruct(int wsIdx);
@@ -62,6 +63,11 @@ void StockpileToggleCategory(int spIdx, int category);  // all on unless all alr
 void StockpileToggleAll(int spIdx);                     // all off if any on, else all on
 void StockpileToggleForSale(int spIdx);                 // a shop or not (money.h)
 void StockpileToggleMaterial(int spIdx, int materialFilterIdx);   // STOCKPILE_MATERIAL_FILTERS
+// One click filters: what it accepts becomes exactly the preset (wood types all on)
+typedef enum { SP_PRESET_EVERYTHING, SP_PRESET_FOOD, SP_PRESET_BUILDING, SP_PRESET_NOTHING, SP_PRESET_COUNT } StockpilePreset;
+extern const char* const STOCKPILE_PRESET_NAMES[SP_PRESET_COUNT];
+void StockpileApplyPreset(int spIdx, int preset);
+bool StockpileMatchesPreset(int spIdx, int preset);   // its filters are exactly that preset
 // Items enabled / total in a filter category
 void StockpileCategoryCounts(int spIdx, int category, int* enabled, int* total);
 

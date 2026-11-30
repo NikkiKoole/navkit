@@ -210,17 +210,18 @@ static void RunTown(const CmdValue* v) {
         }
         return;
     }
-    if (n < 5) { Say(RED, "usage: town road|home|bakery|mill|farm|granary|barracks|remove x1 y1 x2 y2, or town list"); return; }
+    if (n < 5) { Say(RED, "usage: town road|home|bakery|mill|farm|granary|barracks|toilets|market|remove x1 y1 x2 y2, or town list"); return; }
     const char* why = NULL;
     if (strcasecmp(what, "road") == 0) {
         if (TownAddRoad(x1, y1, x2, y2, z, &why) < 0) Say(RED, "No road: %s", why);
         else Say(GREEN, "Road %d,%d-%d,%d", x1, y1, x2, y2);
     } else if (strcasecmp(what, "home") == 0 || strcasecmp(what, "work") == 0 || strcasecmp(what, "bakery") == 0
                || strcasecmp(what, "mill") == 0 || strcasecmp(what, "farm") == 0 || strcasecmp(what, "granary") == 0
-               || strcasecmp(what, "barracks") == 0) {
+               || strcasecmp(what, "barracks") == 0 || strcasecmp(what, "toilets") == 0 || strcasecmp(what, "market") == 0) {
         LotKind k = strcasecmp(what, "home") == 0 ? LOT_HOME : strcasecmp(what, "mill") == 0 ? LOT_MILL
                   : strcasecmp(what, "farm") == 0 ? LOT_FARM : strcasecmp(what, "granary") == 0 ? LOT_GRANARY
-                  : strcasecmp(what, "barracks") == 0 ? LOT_BARRACKS : LOT_WORK;
+                  : strcasecmp(what, "barracks") == 0 ? LOT_BARRACKS : strcasecmp(what, "toilets") == 0 ? LOT_TOILETS
+                  : strcasecmp(what, "market") == 0 ? LOT_MARKET : LOT_WORK;
         int lot = TownAddLot(k, x1, y1, x2, y2, z, &why);
         if (lot < 0) Say(RED, "No %s lot: %s", what, why);
         else Say(GREEN, "%s lot %d: %d %s", TownLotKindName(k), lot, townLots[lot].beds, TownIsResidence(k) ? "beds" : "jobs");
@@ -228,7 +229,7 @@ static void RunTown(const CmdValue* v) {
         int lots = TownRemoveLotsIn(x1, y1, x2, y2, z), roads = TownRemoveRoadsIn(x1, y1, x2, y2, z);
         Say(ORANGE, "Removed %d lots, %d roads", lots, roads);
     } else {
-        Say(RED, "town: road, home, bakery, mill, farm, granary, remove or list");
+        Say(RED, "town: road, home, bakery, mill, farm, granary, barracks, toilets, market, remove or list");
         return;
     }
     BuildEntrances();
@@ -696,6 +697,15 @@ static void RunOverlay(const CmdValue* v) {
     devUI = !devUI;
     if (!devUI) InputMode_ExitToNormal();   // the dev overlay sits on top of any game (games.h)
 }
+// select <kind> N: select it (its inspector panel opens), as a click on it does
+static const char* const selectChoices[] = { "mover", "animal", "blueprint", "workshop", "stockpile", "lot", "mechanism" };
+static const SelectionKind selectKinds[] = { SEL_MOVER, SEL_ANIMAL, SEL_BLUEPRINT, SEL_WORKSHOP, SEL_STOCKPILE, SEL_LOT, SEL_MECHANISM };
+static void RunSelect(const CmdValue* v) {
+    int k = v[0].choice, i = v[1].i;
+    if (k < 0) { Say(RED, "select what? mover, animal, blueprint, workshop, stockpile, lot, mechanism"); return; }
+    Select(selectKinds[k], i);
+    if (!SelectionValid()) Say(RED, "No %s %d", selectChoices[k], i);
+}
 static void RunFollow(const CmdValue* v) {
     (void)v;
     // The hovered mover, else the selected one; nothing there: follow off
@@ -1080,6 +1090,9 @@ static const CommandDef commandTable[] = {
       1, { { .name = "z", .type = CARG_CHOICE, .choices = levelChoices, .choiceCount = 2, .lo = 0, .hi = 255 } },
       RunLevel, NULL },
     { "overlay", "View", "Dev overlay on / off (tools, settings; the game's rules stay)", 0, { { 0 } }, RunOverlay, NULL },
+    { "select", "View", "Select a mover, animal, workshop, stockpile, ... by number (its panel opens), as a click does",
+      2, { { .name = "kind", .type = CARG_CHOICE, .choices = selectChoices, .choiceCount = 7 },
+           { .name = "n", .type = CARG_INT, .lo = 0, .hi = 1000000 } }, RunSelect, NULL },
     { "follow", "View", "Camera follows the hovered (or selected) mover; again: off", 0, { { 0 } }, RunFollow, NULL },
     { "graph", "Pathfinding", "Build the HPA* graph", 0, { { 0 } }, RunGraph, NULL },
     { "findpath", "Pathfinding", "Find a path start -> goal with the current algorithm", 0, { { 0 } }, RunFindPath, NULL },

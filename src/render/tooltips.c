@@ -286,10 +286,22 @@ static void DrawDescTooltipStyled(const DescLines* d, Vector2 mouse, DescBoxStyl
     }
 }
 
-// Mover tooltip: the full (debug-level) description from DescribeMover
+// Mover tooltip. Dev UI: the full (debug-level) description. In play: short, a glance
+// (name, what it does now, needs that aren't fine); click for the panel (inspector.c).
 static void DrawMoverTooltip(int moverIdx, Vector2 mouse) {
     DescLines d;
-    DescribeMover(moverIdx, DESC_DEBUG, &d);
+    if (devUI) {
+        DescribeMover(moverIdx, DESC_DEBUG, &d);
+    } else {
+        static DescMoverCard c;
+        DescribeMoverCard(moverIdx, &c);
+        d.count = 0;
+        if (c.title.text[0] == 0) return;
+        DescAdd(&d, c.title.tone, "%s", c.title.text);
+        if (c.plan.count > 0) DescAdd(&d, c.plan.lines[0].tone, "%s", c.plan.lines[0].text);
+        for (int i = 0; i < c.barCount; i++)
+            if (c.bars[i].tone != DESC_GOOD) DescAdd(&d, c.bars[i].tone, "%s: %s", c.bars[i].label, c.bars[i].word);
+    }
     DrawDescTooltip(&d, mouse);
 }
 

@@ -4992,7 +4992,7 @@ static void CropsPrintStats(void) {
 // cell with nothing put back), straw from earlier harvests lying on the field,
 // three farmhands without homes (anyone does any work). The straw goes on the compost pile, the heap
 // is turned and rots (8 game hours), the compost is spread. A 30 s day: the 3000 ticks of
-// scenarios-check are ~40 game hours. Check: two heaps made, six loads spread, fertility up by them.
+// scenarios-check are ~40 game hours. Check: two heaps made, four loads spread, fertility up by them.
 static int townCompostLot = -1, townCompostFertBefore = 0;
 
 static int TownCompostFieldFertility(void) {
@@ -5063,7 +5063,9 @@ static void TownCompostPrintStats(void) {
 static bool TownCompostCheck(char* why, int whyLen) {
     if (townCompostLot < 0) { snprintf(why, (size_t)whyLen, "the farm lot was refused"); return false; }
     if (TownCompostHeaps() < 2) { snprintf(why, (size_t)whyLen, "%d compost heaps made (want 2 from 18 straw)", TownCompostHeaps()); return false; }
-    if (townComposted < 6) { snprintf(why, (size_t)whyLen, "%d loads of compost spread (want 6)", townComposted); return false; }
+    // Four of the six loads: since roads are quicker to walk (2026-11-29) the farmhands sow the whole
+    // field before they spread, and the last two loads go out just after the 3000 ticks (~3600-4200)
+    if (townComposted < 4) { snprintf(why, (size_t)whyLen, "%d loads of compost spread (want 4)", townComposted); return false; }
     int gain = TownCompostFieldFertility() - townCompostFertBefore;
     if (gain != townComposted * FERTILIZE_AMOUNT) {
         snprintf(why, (size_t)whyLen, "field fertility rose by %d for %d loads (want %d each)", gain, townComposted, FERTILIZE_AMOUNT);

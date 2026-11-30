@@ -2,7 +2,7 @@
 
 > Read this first: what the project is today, in one minute. Keep it short and current
 > (rewrite it, don't append; the changelog is "Recently active" in `todo/INDEX.md`).
-> Last updated 2026-11-26.
+> Last updated 2026-11-29.
 
 ## What this is
 
@@ -50,7 +50,15 @@ shops to move onto it). Behaviours we hope to see emerge: `vision/hoped-for-beha
 
 ## Next: one UI for many ways of playing
 
-The next big piece is a UI that supports different ways of playing on the same engine:
+**The default to design around (the user, 2026-11-29): the colony + sims cross.** A small group
+where every person matters (faces, needs, what each is up to), steered with colony tools
+(designations, jobs, an area toolbar), plus direct orders to one person. Its keystone widget is
+the **plan**: per person, "what will she do next, and why", each step coloured by its source (own
+need / you asked / work / own idea). Built 2026-11-29 as data + describe lines + a dotted line
+in the world (`src/entities/plan.c`); next the face strip, object menus, sticky unlocks. Steps
+and order: `todo/ui/game-structure.md` step 7.
+
+The UI should support different ways of playing on the same engine:
 
 - **one designated player** (direct control, the action queue: survival, City 1999)
 - **a designated group** (colony style: orders, jobs, work)

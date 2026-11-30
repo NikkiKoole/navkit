@@ -73,6 +73,38 @@ DescTone MoodTone(float mood);
 
 // Mover `idx` from the live game state (movers[], jobs, items[], furniture[]).
 void DescribeMover(int idx, DescDetail detail, DescLines* out);
+void DescribeMoverPlan(int idx, DescLines* out);   // "Now: Going to a tap (Parched)", "Then: ..." (plan.h)
+
+// A need as a bar for a panel: short label, its word ("Parched"), fill 0..1 (< 0: no bar, just
+// the word, e.g. body temperature), tone, and the full line ("Thirst: 58% (Hydrated) —
+// dehydrating in 9.3h") for a tooltip. The text lines of DescribeMover use the same `detail`.
+typedef struct {
+    const char* label;
+    const char* word;
+    float fill;
+    DescTone tone;
+    char detail[DESC_LINE_LEN];
+} DescBar;
+#define DESC_MAX_BARS 8
+
+// A person as a panel shows them (the inspector's player view), in blocks:
+// who (name, mood word, drafted + traits), the plan and what it is in the middle of with others,
+// the needs as bars, and three tabs (each says something when empty). No "none" lines and
+// nothing the bars or the plan already say.
+typedef enum { DESC_CARD_MOOD, DESC_CARD_PEOPLE, DESC_CARD_GEAR, DESC_CARD_TAB_COUNT } DescCardTab;
+typedef struct {
+    DescLine title;       // name
+    DescLine mood;        // "Neutral" in the mood's tone (empty when mood is off)
+    DescLine subtitle;    // "Drafted, Swimmer" (may be empty)
+    DescBar bars[DESC_MAX_BARS];
+    int barCount;
+    DescLines plan;       // DescribeMoverPlan
+    DescLines now;        // talking with, gathered round, visiting, playing, by train (may be empty)
+    DescLines tabs[DESC_CARD_TAB_COUNT];   // Mood: moodlets; People: home, work, company, who it
+                                           // knows; Gear: hands, tool, clothing, back, load, money
+} DescMoverCard;
+void DescribeMoverCard(int idx, DescMoverCard* out);
+DescTone PlanSourceTone(int source);              // a PlanSource's tone: need, you asked, work, own idea
 
 // Animal `idx`: type, behavior, state, grazing/walking/hunting detail, hunt marks.
 void DescribeAnimal(int idx, DescLines* out);
@@ -103,9 +135,40 @@ void DescribeWorkshopBill(int wsIdx, int billIdx, bool marked, DescLines* out); 
 void DescribeWorkshopLinks(int wsIdx, DescLines* out);                            // appends
 void WorkshopRecipeSummary(int wsIdx, int recipeIdx, char* buf, size_t size);
 
+// A workshop as a panel shows it (inspector): its name, one status line (who works it and on
+// what, or why nothing happens) with the craft's progress, per bill its name, count and what
+// it is missing, and where it takes its inputs from.
+#define DESC_CARD_BILLS 10
+typedef struct {
+    DescLine name;        // recipe name; tone: paused / no storage / normal
+    DescLine count;       // "2/5", "have 12/20", "" for forever
+    DescLine needs;       // "needs Clay + fuel" (empty when it can run)
+    DescLine paused;      // "Paused" / "No storage" (empty when running)
+} DescBillCard;
+typedef struct {
+    DescLine title;       // "Stonecutter"
+    DescLine status;      // "Kira: Cut Stone Blocks", "Waiting for Clay x1", "Nobody to work it", ...
+    float progress;       // the craft (or burn) underway, 0..1; < 0: no bar
+    DescBillCard bills[DESC_CARD_BILLS];
+    int billCount;
+    DescLine links;       // "Takes from any stockpile" / "Takes from stockpile #2, #5"
+} DescWorkshopCard;
+void DescribeWorkshopCard(int wsIdx, DescWorkshopCard* out);
+
 // Stockpile: title, priority, stack size, containers, storage (bad when overfull),
 // fill meter. Filters are shown by the screens that edit them.
 void DescribeStockpile(int spIdx, DescLines* out);
+// A stockpile as a panel shows it (inspector): title, a shop line, how full (numbers for a
+// bar), and what it holds ("Holds: Log 6, Rock 4, Berries 2, 3 more kinds"; "Empty").
+typedef struct {
+    DescLine title;
+    DescLine shop;        // "For sale, till: 3 coins" (empty when not a shop)
+    int used, capacity, cells;
+    float fill;           // 0..1
+    DescTone fillTone;    // bad when overfull
+    DescLine holds;
+} DescStockpileCard;
+void DescribeStockpileCard(int spIdx, DescStockpileCard* out);
 // A town lot (town.c): a home's people and pantry, a workplace's hours, staff and stores, a
 // farm's field, a granary's stock. Used by the inspector and --describe-lot.
 void DescribeLot(int lot, DescLines* out);

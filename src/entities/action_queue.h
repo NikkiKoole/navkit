@@ -161,6 +161,7 @@ void QueueDescribe(int moverIdx, char* buf, int len);
 // Ride a 2-wide cart from stop to stop (widetrack.h): a player queue (a job or need it was busy
 // with is dropped). False with *said filled when it can't (no such stops, no platform).
 bool QueueRideWide(int moverIdx, int fromStop, int toStop, char* said, int saidLen);
+const char* QueueActionLabel(const MoverAction* a);   // "Walk to Chair", "Sit" (a TextFormat buffer)
 #define QUEUE_SIT_WHILE_GH 0.5f   // a commanded sit lasts this long (game hours)
 
 // Sit-then-eat (needs.c): at its food, a mover with a free hand and a free seat nearby takes

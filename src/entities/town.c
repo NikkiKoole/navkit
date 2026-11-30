@@ -57,6 +57,8 @@ const char* TownLotKindName(LotKind k) {
         case LOT_FARM: return "Farm";
         case LOT_GRANARY: return "Granary";
         case LOT_BARRACKS: return "Barracks";
+        case LOT_TOILETS: return "Toilets";
+        case LOT_MARKET: return "Supermarket";
         default: return "?";
     }
 }
@@ -399,14 +401,63 @@ static void TownLotWorkshop(TownLot* L, int u, int v, WorkshopType type) {
     }
 }
 
-// A tap and a toilet for the staff, right of the door one row in (behind the front row of
-// stores): a miller without one walked 35 game minutes to a tap in the middle of a shift
+// A tap for the staff, right of the door one row in (behind the front row of stores): a miller
+// without one walked 35 game minutes to a tap in the middle of a shift. No toilet: the staff use
+// the town's public toilets (a Toilets lot), or a bush.
 static void TownStaffAmenities(TownLot* L) {
     int w, d;
     TownInsideSize(L, &w, &d);
     int doorU = w / 2, v = d >= 3 ? 1 : 0;
     if (w - 1 > doorU) TownLotFurn(L, w - 1, v, FURNITURE_TAP, MAT_GRANITE);
-    if (w - 2 > doorU) TownLotFurn(L, w - 2, v, FURNITURE_TOILET, MAT_GRANITE);
+}
+
+static void TownLotStore(TownLot* L, int u1, int v1, int u2, int v2, ItemType type);
+
+// Public toilets: a row of toilets along the back wall and up the side walls (every cell but the
+// aisle from the door), a tap (washbasin) either side of the door
+static void TownFurnishToilets(TownLot* L) {
+    int w, d;
+    TownInsideSize(L, &w, &d);
+    int doorU = w / 2, n = 0;
+    if (doorU - 1 >= 0) TownLotFurn(L, doorU - 1, 0, FURNITURE_TAP, MAT_GRANITE);
+    if (doorU + 1 < w) TownLotFurn(L, doorU + 1, 0, FURNITURE_TAP, MAT_GRANITE);
+    for (int u = 0; u < w; u++) {
+        if (u == doorU) continue;
+        int before = L->furnCount;
+        TownLotFurn(L, u, d - 1, FURNITURE_TOILET, MAT_GRANITE);
+        n += L->furnCount > before;
+    }
+    for (int v = d - 3; v >= 1; v -= 2) {   // up the sides, a cell apart (walked round, not through)
+        int before = L->furnCount;
+        if (doorU != 0) TownLotFurn(L, 0, v, FURNITURE_TOILET, MAT_GRANITE);
+        if (doorU != w - 1) TownLotFurn(L, w - 1, v, FURNITURE_TOILET, MAT_GRANITE);
+        n += L->furnCount - before;
+    }
+    L->beds = 0;   // no jobs
+    (void)n;
+}
+
+// Supermarket: bread shelves either side of the aisle, the front row left free (the way in).
+// Priority 7, like the pantries: bread moves on from the bakery's shelf (3) to here. While a
+// town has a supermarket the pantries take no bread (TownTick), so every loaf ends up here and
+// people come to pick theirs up (free for now: no till).
+static void TownFurnishMarket(TownLot* L) {
+    int w, d;
+    TownInsideSize(L, &w, &d);
+    int doorU = w / 2, v1 = d >= 3 ? 1 : 0;
+    int sides[2][2] = { {0, doorU - 1}, {doorU + 1, w - 1} };
+    for (int k = 0; k < 2; k++) {
+        if (sides[k][0] > sides[k][1]) continue;
+        int before = L->storeCount;
+        TownLotStore(L, sides[k][0], v1, sides[k][1], d - 1, ITEM_BREAD);
+        if (L->storeCount > before) SetStockpilePriority(L->stores[L->storeCount - 1], 7);
+        // Chilled shelves (fridges, as the pantries): on open shelves a tenth of the bread rotted
+        // in a week. A huge market runs out of furniture slots: its last shelves stay unchilled.
+        for (int v = v1; v <= d - 1; v++)
+            for (int u = sides[k][0]; u <= sides[k][1]; u++) TownLotFurn(L, u, v, FURNITURE_FRIDGE, MAT_IRON);
+    }
+    L->fridge = -1;   // not a pantry
+    L->beds = 0;   // no jobs: the haulers stock it
 }
 
 // A store inside a lot: a stockpile over local cells (u1,v1)-(u2,v2) that takes only one item type
@@ -632,14 +683,12 @@ static void TownFurnishFarm(TownLot* L) {
     int bx1 = frontNS ? L->x1 + 1 : sx, bx2 = frontNS ? L->x2 : sx;
     int by1 = frontNS ? sy : L->y1 + 1, by2 = frontNS ? sy : L->y2;
     if (L->front == SIDE_E) { by1 = L->y1 + 1; by2 = L->y2; }
-    // The far end of the row: a tap and a toilet for the farmhands (they walked home to drink)
+    // The far end of the row: a tap for the farmhands (they walked home to drink). No toilet:
+    // the town's public toilets (a Toilets lot), or a bush.
     int tx = frontNS ? bx2 : bx1, ty = frontNS ? by1 : by2;
-    int tx2 = frontNS ? bx2 - 1 : bx1, ty2 = frontNS ? by1 : by2 - 1;
     int tap = SpawnFurniture(tx, ty, L->z, FURNITURE_TAP, MAT_GRANITE);
     if (tap >= 0 && L->furnCount < TOWN_MAX_LOT_FURN) { L->furn[L->furnCount++] = tap; townFurnOwner[tap] = TOWN_OWNER_PUBLIC; }
-    int wc = SpawnFurniture(tx2, ty2, L->z, FURNITURE_TOILET, MAT_GRANITE);
-    if (wc >= 0 && L->furnCount < TOWN_MAX_LOT_FURN) { L->furn[L->furnCount++] = wc; townFurnOwner[wc] = TOWN_OWNER_PUBLIC; }
-    if (frontNS) bx2 -= 2; else by2 -= 2;
+    if (frontNS) bx2 -= 1; else by2 -= 1;
     int barn = CreateStockpile(bx1, by1, L->z, bx2 - bx1 + 1, by2 - by1 + 1);
     if (barn >= 0) {
         for (int t = 0; t < ITEM_TYPE_COUNT; t++) SetStockpileFilter(barn, (ItemType)t, t == ITEM_WHEAT);
@@ -652,7 +701,7 @@ static void TownFurnishFarm(TownLot* L) {
     for (int y = L->y1; y <= L->y2; y++)
         for (int x = L->x1; x <= L->x2; x++) {
             if (x >= bx1 && x <= bx2 && y >= by1 && y <= by2) continue;   // barn
-            if ((x == tx && y == ty) || (x == tx2 && y == ty2)) continue;   // tap, toilet
+            if (x == tx && y == ty) continue;                               // tap
             if (x == sx && y == sy) continue;                               // seed store
             if ((y == cy && (x == cx || x == cx + 1)) || (x == cx + 1 && y == cy + 1)) continue;   // compost pile, store
             if (!DesignateFarm(x, y, L->z)) continue;
@@ -708,6 +757,8 @@ int TownAddLot(LotKind kind, int x1, int y1, int x2, int y2, int z, const char**
     else if (kind == LOT_WORK) TownFurnishBakery(L);
     else if (kind == LOT_MILL) TownFurnishMill(L);
     else if (kind == LOT_GRANARY) TownFurnishGranary(L);
+    else if (kind == LOT_TOILETS) TownFurnishToilets(L);
+    else if (kind == LOT_MARKET) TownFurnishMarket(L);
     else TownFurnishFarm(L);
     return slot;
 }
@@ -1167,6 +1218,14 @@ void TownTick(float dt) {
     // Bakeries' targets follow the number of homes; irrigated farms stay wet (a stand-in for a
     // well and watering: rain alone leaves the soil dry, wheat then grows at a third of its pace)
     int breadTarget = TownBreadTarget();
+    // A supermarket takes all the bread: the pantries stop storing it (what they hold moves on
+    // there), and people pick a loaf up at the shop. Without one, the haulers fill the pantries.
+    bool market = TownLotCount(LOT_MARKET) > 0;
+    for (int l = 0; l < townLotHighWater; l++) {
+        TownLot* L = &townLots[l];
+        if (!L->active || L->stockpile < 0 || !stockpiles[L->stockpile].active) continue;
+        if (stockpiles[L->stockpile].allowedTypes[ITEM_BREAD] == market) SetStockpileFilter(L->stockpile, ITEM_BREAD, !market);
+    }
     for (int l = 0; l < townLotHighWater; l++) {
         TownLot* L = &townLots[l];
         if (!L->active) continue;
@@ -1235,7 +1294,7 @@ static void TownRelinkLot(TownLot* L) {
     L->furnCount = TownLotFurnitureInCellOrder(L, L->furn, TOWN_MAX_LOT_FURN);
     L->fridge = -1;
     for (int i = 0; i < L->furnCount; i++)
-        if (furniture[L->furn[i]].type == FURNITURE_FRIDGE) L->fridge = L->furn[i];
+        if (furniture[L->furn[i]].type == FURNITURE_FRIDGE && TownIsResidence(L->kind)) L->fridge = L->furn[i];   // a pantry (a supermarket's are shelves)
     L->wsCount = 0;
     for (int w = 0; w < MAX_WORKSHOPS && L->wsCount < TOWN_MAX_LOT_WS; w++)
         if (workshops[w].active && workshops[w].z == L->z && workshops[w].x >= L->x1 && workshops[w].x <= L->x2

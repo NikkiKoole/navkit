@@ -169,6 +169,15 @@ void WorkshopRemoveBill(int wsIdx, int billIdx) {
     AddMessage(TextFormat("Removed bill (now %d)", workshops[wsIdx].billCount), ORANGE);
 }
 
+void WorkshopSetBillMode(int wsIdx, int billIdx, int mode) {
+    Bill* bill = WorkshopBill(wsIdx, billIdx);
+    if (!bill || mode < BILL_DO_X_TIMES || mode > BILL_DO_FOREVER || bill->mode == (BillMode)mode) return;
+    bill->mode = (BillMode)mode;
+    if ((bill->mode == BILL_DO_X_TIMES || bill->mode == BILL_DO_UNTIL_X) && bill->targetCount <= 0)
+        bill->targetCount = 5;
+    bill->completedCount = 0;
+}
+
 void WorkshopCycleBillMode(int wsIdx, int billIdx) {
     Bill* bill = WorkshopBill(wsIdx, billIdx);
     if (!bill) return;
@@ -313,6 +322,44 @@ void StockpileToggleMaterial(int spIdx, int materialFilterIdx) {
     if (on) sp->allowedTypes[mf->parentItem] = true;   // a wood type implies its item
     InvalidateStockpileSlotCacheAll();
     AddMessage(TextFormat("%s: %s", mf->displayName, on ? "ON" : "OFF"), mf->color);
+}
+
+// Presets. Built from the filter rows (debug items never) and the item flags, so a new item
+// lands in the right preset by its flags: food = edible or drinkable, building = building material.
+const char* const STOCKPILE_PRESET_NAMES[SP_PRESET_COUNT] = {"Everything", "Food", "Building", "Nothing"};
+
+static bool PresetWants(int preset, ItemType t) {
+    switch (preset) {
+        case SP_PRESET_EVERYTHING: return true;
+        case SP_PRESET_FOOD:       return (ItemFlags(t) & (IF_EDIBLE | IF_DRINKABLE)) != 0;
+        case SP_PRESET_BUILDING:   return (ItemFlags(t) & IF_BUILDING_MAT) != 0;
+        default:                   return false;
+    }
+}
+
+void StockpileApplyPreset(int spIdx, int preset) {
+    Stockpile* sp = ActiveStockpile(spIdx);
+    if (!sp || preset < 0 || preset >= SP_PRESET_COUNT) return;
+    for (int i = 0; i < ITEM_TYPE_COUNT; i++) sp->allowedTypes[i] = false;
+    for (int i = 0; i < STOCKPILE_FILTER_COUNT; i++) {
+        const StockpileFilterDef* f = &STOCKPILE_FILTERS[i];
+        if (f->category != FILTER_CAT_DEBUG) sp->allowedTypes[f->itemType] = PresetWants(preset, f->itemType);
+    }
+    for (int i = 0; i < STOCKPILE_MATERIAL_FILTER_COUNT; i++)
+        sp->allowedMaterials[STOCKPILE_MATERIAL_FILTERS[i].material] = true;
+    InvalidateStockpileSlotCacheAll();
+    AddMessage(TextFormat("Stockpile takes: %s", STOCKPILE_PRESET_NAMES[preset]), WHITE);
+}
+
+bool StockpileMatchesPreset(int spIdx, int preset) {
+    const Stockpile* sp = ActiveStockpile(spIdx);
+    if (!sp || preset < 0 || preset >= SP_PRESET_COUNT) return false;
+    for (int i = 0; i < STOCKPILE_FILTER_COUNT; i++) {
+        const StockpileFilterDef* f = &STOCKPILE_FILTERS[i];
+        if (f->category == FILTER_CAT_DEBUG) continue;
+        if (sp->allowedTypes[f->itemType] != PresetWants(preset, f->itemType)) return false;
+    }
+    return true;
 }
 
 void ToggleMoverDraft(int moverIdx) {

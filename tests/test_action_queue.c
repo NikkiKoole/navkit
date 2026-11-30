@@ -14,6 +14,8 @@
 #include "../src/entities/inventory.h"
 #include "../src/entities/containers.h"
 #include "../src/entities/action_queue.h"
+#include "../src/entities/plan.h"
+#include "../src/core/describe.h"
 #include "../src/simulation/plants.h"
 #include "../src/simulation/needs.h"
 #include "../src/simulation/balance.h"
@@ -493,6 +495,58 @@ describe(resume_back_to_seat) {
     }
 }
 
+// The plan (plan.h): one read-only list per mover, need / you asked / work / own idea
+describe(mover_plan) {
+    it("nothing to do: one idle step") {
+        Setup(openFloor);
+        movers[0].hunger = 1.0f;
+        MoverPlan p;
+        expect(BuildMoverPlan(0, &p) == 1);
+        expect(p.steps[0].source == PLAN_IDLE && p.steps[0].current && !p.steps[0].hasTarget);
+    }
+
+    it("an order to eat: the steps are 'you asked', the first walks to the food") {
+        Setup(openFloor);
+        movers[0].hunger = 1.0f;
+        char said[128];
+        expect(QueueCommandAt(0, 3, 2, 0, false, said, sizeof(said)));
+        MoverPlan p;
+        expect(BuildMoverPlan(0, &p) >= 3);   // walk, pick up, eat
+        for (int i = 0; i < p.count; i++) { expect(p.steps[i].source == PLAN_ORDER && !p.steps[i].waiting); }
+        expect(p.steps[0].current && p.steps[0].hasTarget && p.steps[0].x == 3 && p.steps[0].y == 2);
+        DescLines d;
+        DescribeMover(0, DESC_PLAYER, &d);
+        bool now = false;
+        for (int i = 0; i < d.count; i++)
+            if (strncmp(d.lines[i].text, "Now: Walk to", 12) == 0 && strstr(d.lines[i].text, "(you asked)")) now = true;
+        expect(now);
+    }
+
+    it("a need cuts in front: toilet first, the order waits after it") {
+        Setup(openFloor);
+        movers[0].hunger = 1.0f;
+        bladderEnabled = true;
+        SpawnFurniture(6, 4, 0, FURNITURE_TOILET, MAT_OAK);
+        char said[128];
+        expect(QueueCommandAt(0, 15, 0, 0, false, said, sizeof(said)));
+        bool seen = false;
+        for (int t = 0; t < 2000 && !seen; t++) {
+            if (t == 30) movers[0].bladder = 0.01f;
+            Tick(); NeedsTick(); ProcessFreetimeNeeds();
+            if (!QueueSuspended(0) || movers[0].freetimeState != FREETIME_SEEKING_TOILET) continue;
+            MoverPlan p;
+            BuildMoverPlan(0, &p);
+            expect(p.count >= 2);
+            expect(p.steps[0].source == PLAN_NEED && p.steps[0].need == PLAN_NEED_BLADDER && p.steps[0].current);
+            expect(p.steps[0].hasTarget && p.steps[0].x == 6 && p.steps[0].y == 4);
+            expect(p.steps[1].source == PLAN_ORDER && p.steps[1].waiting && !p.steps[1].current);
+            seen = true;
+        }
+        expect(seen);
+        bladderEnabled = false;
+    }
+}
+
 int main(int argc, char* argv[]) {
     test_verbose = c89spec_parse_args(argc, argv);
     if (!test_verbose) SetTraceLogLevel(LOG_NONE);
@@ -503,5 +557,6 @@ int main(int argc, char* argv[]) {
     test(follow_ups_and_interrupts);
     test(bottle_run);
     test(resume_back_to_seat);
+    test(mover_plan);
     return summary();
 }
