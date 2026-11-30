@@ -248,10 +248,13 @@ static bool BuildLine(WtLine* L, int x, int y, int z, int dir, const WtProto* pr
 static WtLine wtBuild;   // a line being built (big: not on the stack)
 
 // Copy a built line into slot li (live)
+static void RecomputeCrossings(void);
+
 static void PutLine(int li, const WtLine* L) {
     wtLines[li] = *L;
     wtLines[li].active = true;
     wtLineGen[li]++;
+    RecomputeCrossings();
 }
 
 static int FreeLineSlot(void) {
@@ -309,6 +312,48 @@ static bool LineHasCell(const WtLine* L, int x, int y);
 // ---------------------------------------------------------------------------
 // Drawing with the mouse: routes and erasing
 // ---------------------------------------------------------------------------
+
+// Two straights crossing at right angles: the 2x2 block they share (top-left cell)
+static bool CrossBlock(const WtPiece* a, const WtPiece* b, int* bx, int* by) {
+    if (a->kind != WT_STRAIGHT || b->kind != WT_STRAIGHT) return false;
+    bool aEW = (a->dir & 1) == 0, bEW = (b->dir & 1) == 0;
+    if (aEW == bEW) return false;
+    const WtPiece* hz = aEW ? a : b;
+    const WtPiece* vt = aEW ? b : a;
+    int col = wtDx[hz->dir] < 0 ? hz->x - 1 : hz->x;   // the column the east-west piece is
+    int row = wtDy[vt->dir] < 0 ? vt->y - 1 : vt->y;   // the row the north-south piece is
+    if (col < vt->x - 1 || col > vt->x || row < hz->y - 1 || row > hz->y) return false;
+    *bx = vt->x - 1;
+    *by = hz->y - 1;
+    return true;
+}
+
+// Mark L's straights that cross a straight of a live line (or another piece of L itself)
+static void MarkCrossings(WtLine* L, int self) {
+    for (int k = 0; k < L->pieceCount; k++) {
+        WtPiece* a = &L->pieces[k];
+        a->crossing = 0;
+        if (a->kind != WT_STRAIGHT) continue;
+        for (int li = 0; li < WT_MAX_LINES && !a->crossing; li++) {
+            const WtLine* O = &wtLines[li];
+            if (!O->active || O->z != L->z) continue;
+            for (int j = 0; j < O->pieceCount; j++) {
+                if (li == self && j == k) continue;
+                int bx, by;
+                if (!CrossBlock(a, &O->pieces[j], &bx, &by)) continue;
+                a->crossing = 1;
+                a->crossX = (int16_t)bx;
+                a->crossY = (int16_t)by;
+                break;
+            }
+        }
+    }
+}
+
+static void RecomputeCrossings(void) {
+    for (int li = 0; li < WT_MAX_LINES; li++)
+        if (wtLines[li].active) MarkCrossings(&wtLines[li], li);
+}
 
 static WtLine wtRouteShape;    // the planned route alone (WtRoute.shape)
 static WtProto wtRouteProtos[WT_MAX_PIECES];
@@ -382,16 +427,45 @@ toolong:
     return false;
 }
 
-// The route's cells: walkable, and not on any line's track
+static bool PieceHasCell(const WtPiece* p, int x, int y) {
+    int16_t xs[64], ys[64];
+    int n = WideTrackPieceCells(p, xs, ys, 64);
+    for (int k = 0; k < n; k++) if (xs[k] == x && ys[k] == y) return true;
+    return false;
+}
+
+// The route's cells: walkable, and off other track except at proper crossings: a straight over a
+// perpendicular straight, both tracks right across the 2x2 block
 static bool RouteCellsFree(const WtLine* shape, char* why, int whyLen) {
     for (int k = 0; k < shape->footCount; k++) {
         int x = shape->footX[k], y = shape->footY[k];
         if (!IsCellWalkableAt(shape->z, y, x)) { snprintf(why, (size_t)whyLen, "blocked at %d,%d", x, y); return false; }
-        for (int i = 0; i < WT_MAX_LINES; i++)
-            if (wtLines[i].active && wtLines[i].z == shape->z && LineHasCell(&wtLines[i], x, y)) {
-                snprintf(why, (size_t)whyLen, "crosses track at %d,%d", x, y);
-                return false;
+    }
+    for (int k = 0; k < shape->pieceCount; k++) {
+        const WtPiece* p = &shape->pieces[k];
+        int16_t xs[64], ys[64];
+        int n = WideTrackPieceCells(p, xs, ys, 64);
+        for (int c = 0; c < n; c++) {
+            for (int li = 0; li < WT_MAX_LINES; li++) {
+                const WtLine* O = &wtLines[li];
+                if (!O->active || O->z != shape->z || !LineHasCell(O, xs[c], ys[c])) continue;
+                for (int j = 0; j < O->pieceCount; j++) {
+                    if (!PieceHasCell(&O->pieces[j], xs[c], ys[c])) continue;
+                    int bx, by;
+                    if (!CrossBlock(p, &O->pieces[j], &bx, &by)) {
+                        snprintf(why, (size_t)whyLen, "crosses track at %d,%d (straight over straight only)", xs[c], ys[c]);
+                        return false;
+                    }
+                    for (int q = 0; q < 4; q++) {
+                        int cx = bx + (q & 1), cy = by + (q >> 1);
+                        if (!LineHasCell(shape, cx, cy) || !LineHasCell(O, cx, cy)) {
+                            snprintf(why, (size_t)whyLen, "a crossing needs both tracks right across");
+                            return false;
+                        }
+                    }
+                }
             }
+        }
     }
     return true;
 }
@@ -423,6 +497,7 @@ bool WideTrackPlanRoute(int x0, int y0, int x1, int y1, int z, WtRoute* out) {
         out->closes = ex == ox && ey == oy && ed == od;
     }
     out->ok = RouteCellsFree(&wtRouteShape, out->why, sizeof(out->why));
+    MarkCrossings(&wtRouteShape, -1);
     if (out->ok && out->line < 0 && FreeLineSlot() < 0) {
         out->ok = false;
         snprintf(out->why, sizeof(out->why), "too many lines");
@@ -552,6 +627,7 @@ int WideTrackErase(int x1, int y1, int x2, int y2, int z) {
         for (int i = 0; i < WT_MAX_STOPS; i++)   // and stops
             if (wtStops[i].active && wtStops[i].line == li && !stopMoved[i]) RemoveStop(i);
     }
+    if (removed > 0) RecomputeCrossings();
     return removed;
 }
 
@@ -561,6 +637,7 @@ bool WideTrackRemove(int line) {
     wtLineGen[line]++;
     for (int i = 0; i < WT_MAX_CARTS; i++)
         if (wtCarts[i].active && wtCarts[i].line == line) { UnseatAll(i); wtCarts[i].active = false; }
+    RecomputeCrossings();
     return true;
 }
 

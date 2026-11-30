@@ -39,6 +39,8 @@ typedef struct {
     int16_t x, y;      // start vertex
     int16_t radius;    // curve radius (cells)
     int p0, p1;        // its points in the line's polyline (p0 = start, p1 = end)
+    uint8_t crossing;  // a straight crossing another straight at right angles (derived, drawn wtrack_nesw)
+    int16_t crossX, crossY;   // the crossing's 2x2 block, top-left cell
 } WtPiece;
 
 typedef struct {
@@ -122,6 +124,8 @@ typedef struct {
 bool WideTrackPlanRoute(int x0, int y0, int x1, int y1, int z, WtRoute* out);   // false: nothing to lay
 int  WideTrackApplyRoute(const WtRoute* r, char* err, int errLen);   // the line, or -1
 bool WideTrackOpenEndAt(int x, int y, int z);   // an open line ends (or starts) on this vertex
+// Lines may cross: a straight over a perpendicular straight, both right across one 2x2 block (no
+// switching: carts run straight through). Anything else touching track is refused.
 // Remove the pieces touching cells x1..x2, y1..y2 on level z: a line cut in the middle becomes two;
 // carts and stops on what's left stay. Returns the pieces removed.
 int  WideTrackErase(int x1, int y1, int x2, int y2, int z);

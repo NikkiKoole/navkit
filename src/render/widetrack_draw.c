@@ -46,9 +46,11 @@ static bool WtDrawPieceTile(const WtPiece* p, const int16_t* xs, const int16_t* 
     Rectangle src, dest;
     if (p->kind == WT_STRAIGHT) {
         bool ew = (p->dir & 1) == 0;
-        src = SpriteGetRect(ew ? SPRITE_wtrack_ew : SPRITE_wtrack_ns);
-        if (ew) { src.x += (minX & 1) * 8; src.width = 8; dest = (Rectangle){ a.x, a.y, cell, 2 * cell }; }
-        else    { src.y += (minY & 1) * 8; src.height = 8; dest = (Rectangle){ a.x, a.y, 2 * cell, cell }; }
+        // a crossing: this piece's half of wtrack_nesw (its column / row of the 2x2 block)
+        src = SpriteGetRect(p->crossing ? SPRITE_wtrack_nesw : ew ? SPRITE_wtrack_ew : SPRITE_wtrack_ns);
+        int offX = p->crossing ? minX - p->crossX : (minX & 1), offY = p->crossing ? minY - p->crossY : (minY & 1);
+        if (ew) { src.x += offX * 8; src.width = 8; dest = (Rectangle){ a.x, a.y, cell, 2 * cell }; }
+        else    { src.y += offY * 8; src.height = 8; dest = (Rectangle){ a.x, a.y, 2 * cell, cell }; }
     } else {
         if (p->radius != 1) return false;
         int sides = WtSideBit(p->dir + 2) | WtSideBit(p->dir + p->turn + 4);   // came in, goes out

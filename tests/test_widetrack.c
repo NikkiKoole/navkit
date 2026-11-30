@@ -479,13 +479,39 @@ describe(widetrack_draw_routes) {
         expect(!WideTrackOpenEndAt(5, 4, 0));
     }
 
-    it("a route across another line or off the map is refused") {
+    it("a straight may cross a straight at right angles: both get the crossing block") {
+        Fresh();
+        wideCurveRadius = 1;
+        int a = RouteLay(4, 10, 30, 10);           // east-west on y = 10: rows 9, 10
+        WtRoute r;
+        expect(WideTrackPlanRoute(15, 4, 15, 16, 0, &r) && r.ok);   // north-south on x = 15: columns 14, 15
+        int b = WideTrackApplyRoute(&r, NULL, 0);
+        expect(b >= 0 && b != a);
+        int crossA = 0, crossB = 0;
+        for (int k = 0; k < wtLines[a].pieceCount; k++)
+            if (wtLines[a].pieces[k].crossing) {
+                crossA++;
+                expect(wtLines[a].pieces[k].crossX == 14 && wtLines[a].pieces[k].crossY == 9);
+            }
+        for (int k = 0; k < wtLines[b].pieceCount; k++) if (wtLines[b].pieces[k].crossing) crossB++;
+        expect(crossA == 2 && crossB == 2);
+        WideTrackRemove(b);                        // the crossing goes with it
+        crossA = 0;
+        for (int k = 0; k < wtLines[a].pieceCount; k++) if (wtLines[a].pieces[k].crossing) crossA++;
+        expect(crossA == 0);
+    }
+
+    it("ending on another track, crossing a corner, or off the map is refused") {
         Fresh();
         wideCurveRadius = 1;
         RouteLay(4, 10, 30, 10);
+        RouteLay(34, 4, 40, 10);                   // east, corner at (39..40, 4..5), south
         WtRoute r;
-        expect(WideTrackPlanRoute(15, 4, 15, 16, 0, &r) && !r.ok);   // crosses it
-        expect(!WideTrackPlanRoute(40, 4, 60, 4, 0, &r) || !r.ok);   // off the 48-wide map
+        expect(WideTrackPlanRoute(15, 4, 15, 10, 0, &r) && !r.ok);   // stops half way across the track
+        expect(WideTrackPlanRoute(15, 16, 15, 10, 0, &r) && !r.ok);  // from the other side, also half way
+        expect(WideTrackPlanRoute(15, 16, 15, 9, 0, &r) && r.ok);    // right across: ends at the far edge
+        expect(WideTrackPlanRoute(39, 1, 39, 8, 0, &r) && !r.ok);    // through the corner
+        expect(!WideTrackPlanRoute(40, 20, 60, 20, 0, &r) || !r.ok); // off the 48-wide map
     }
 
     it("erasing the middle of a line leaves two lines; a cart and a stop on what's left stay") {

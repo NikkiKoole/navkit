@@ -179,6 +179,7 @@
     #define SPRITE_crate_green SPRITE8X8_crate_green
     #define SPRITE_head_front_open SPRITE8X8_head_front_open
     #define SPRITE_chair_top SPRITE8X8_chair_top
+    #define SPRITE_wtrack_nesw SPRITE8X8_wtrack_nesw
     #define SPRITE_crate_red SPRITE8X8_crate_red
     #define SPRITE_door_ew SPRITE8X8_door_ew
     #define SPRITE_rail_sw SPRITE8X8_rail_sw
@@ -356,6 +357,7 @@
     #define SPRITE_crate_green SPRITE16X16_crate_green
     #define SPRITE_head_front_open SPRITE16X16_head_front_open
     #define SPRITE_chair_top SPRITE16X16_chair_top
+    #define SPRITE_wtrack_nesw SPRITE16X16_wtrack_nesw
     #define SPRITE_crate_red SPRITE16X16_crate_red
     #define SPRITE_door_ew SPRITE16X16_door_ew
     #define SPRITE_rail_sw SPRITE16X16_rail_sw

@@ -61,6 +61,14 @@
   rectangle; a line cut in the middle becomes two, carts wholly on a part and stops on it stay.
   `WideTrackPlanRoute` / `WideTrackApplyRoute` / `WideTrackErase`; console `widetrack route x0 y0
   x1 y1` / `widetrack erase x1 y1 x2 y2` do the same; tests `widetrack_draw_routes`.
+- **Crossings** (the user's `wtrack_nesw`): a straight may cross a perpendicular straight when both
+  run right across one 2x2 block (`CrossBlock`); each piece knows its crossing block (`crossing`,
+  `crossX/Y`, derived on every change) and draws its half of the tile. No switching: carts run
+  straight through (and through each other: no blocking yet). Ending half across, or touching a
+  curve, is still refused. Tests in `widetrack_draw_routes`.
+- **T pieces need switches**: a three-way piece is a junction where a cart picks a way; lines are
+  single paths now. Tile names when it comes: `wtrack_nes`, `wtrack_esw`, `wtrack_nsw`, `wtrack_new`
+  (the sides that connect, n-e-s-w order, as `rail_*`).
 - **Defaults are the tile look now**: radius 1, car 3 x 2, bogies 1.5, gap 1.75 (`widetrack-loop`
   still passes; the spike's numbers below were measured with `--set wideCurveRadius 4 --set
   wideCarBogies 2 --set wideCarGap 1`). Not saved yet: a drawn layout is gone after a load.
