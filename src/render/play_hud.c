@@ -203,13 +203,26 @@ typedef struct {
 #define BAR_MAX_TOOLS 48
 #define BAR_MAX_GROUPS 12
 
-// "cHannel" -> "Channel", "remove ramp(Z)" -> "Remove ramp" (the old bar showed its key in the text)
+// All text in the bar is lower case (user, 2026-11-30): "Leaf Pile" -> "leaf pile".
+// Returns one of a few rotating buffers, like TextFormat.
+static const char* BarLower(const char* text) {
+    static char bufs[4][64];
+    static int next = 0;
+    char* b = bufs[next];
+    next = (next + 1) % 4;
+    int n = 0;
+    for (; text && text[n] && n < 63; n++) b[n] = (char)tolower((unsigned char)text[n]);
+    b[n] = 0;
+    return b;
+}
+
+// "cHannel" -> "channel", "remove ramp(Z)" -> "remove ramp" (the old bar showed its key in the text)
 static void ToolLabel(const char* text, char* out, int size) {
     int n = 0;
     for (int i = 0; text && text[i] && n < size - 1; i++) {
         if (text[i] == '(') break;
         char c = (char)tolower((unsigned char)text[i]);
-        out[n] = (n == 0) ? (char)toupper((unsigned char)c) : c;
+        out[n] = c;
         n++;
     }
     while (n > 0 && out[n - 1] == ' ') n--;
@@ -271,7 +284,7 @@ static int GroupTools(int tab, const char* group, const GameToolContext* ctx, Ba
                 t->recipe = o->recipeAt(o->ctx, i);
                 t->state = ToolStateNow(d->action, t->recipe, ctx, &t->needs);
                 if (t->state == TOOL_HIDDEN) continue;
-                snprintf(t->label, sizeof(t->label), "%s", o->nameAt(o->ctx, i));
+                snprintf(t->label, sizeof(t->label), "%s", BarLower(o->nameAt(o->ctx, i)));
                 n++;
             }
         }
@@ -458,8 +471,8 @@ static float ToolPanel(float x0, float xMax, float rowsBase, const GameToolConte
             const char* needs = NULL;
             GameToolState st = o->recipeAt ? ToolStateNow(picked, o->recipeAt(o->ctx, i), ctx, &needs) : TOOL_OFFERED;
             if (st == TOOL_HIDDEN) continue;
-            if (o->style == OPT_NUMBERED && i < 9) snprintf(optLabel[n], sizeof(optLabel[n]), "%d %s", i + 1, o->nameAt(o->ctx, i));
-            else snprintf(optLabel[n], sizeof(optLabel[n]), "%s", o->nameAt(o->ctx, i));
+            if (o->style == OPT_NUMBERED && i < 9) snprintf(optLabel[n], sizeof(optLabel[n]), "%d %s", i + 1, BarLower(o->nameAt(o->ctx, i)));
+            else snprintf(optLabel[n], sizeof(optLabel[n]), "%s", BarLower(o->nameAt(o->ctx, i)));
             labels[n] = optLabel[n];
             selected[n] = i == cur;
             locked[n] = st == TOOL_LOCKED;
@@ -493,7 +506,7 @@ static float ToolPanel(float x0, float xMax, float rowsBase, const GameToolConte
     float x = x0;
     for (int g = 0; g < groupCount; g++) {
         float w;
-        if (TextButton(x, y, groups[g] ? groups[g] : "Other", SameGroup(groups[g], openGroup), draw, &w)) {
+        if (TextButton(x, y, BarLower(groups[g] ? groups[g] : "Other"), SameGroup(groups[g], openGroup), draw, &w)) {
             if (inputAction != ACTION_NONE) InputMode_ExitToNormal();
             openGroup = groups[g]; openGroupSet = true; choiceScroll = 0;
         }
@@ -528,6 +541,7 @@ static int ToolHintsText(char* hints, int size) {
     if (o && o->keysHint && len < (int)size - 60)
         len += snprintf(hints + len, size - len, "%s%s", len ? "  -  " : "", o->keysHint);
     snprintf(hints + len, size - len, "%sEsc back", len ? "  -  " : "");
+    for (int i = 0; hints[i]; i++) hints[i] = (char)tolower((unsigned char)hints[i]);   // the bar's text is lower case
     return MeasureTextUI(hints, HINTS_FONT);
 }
 
@@ -567,7 +581,7 @@ static Rectangle Layout(bool draw) {
     for (int t = TOOLTAB_BUILD; t < TOOLTAB_COUNT; t++) {
         if (!TabVisible(t, &ctx, faces, animalTotal)) continue;
         int count = (t != TOOLTAB_PEOPLE) ? 0 : faces ? animalTotal : moverTotal + animalTotal;
-        const char* name = ToolTabName((ToolTab)t);
+        const char* name = BarLower(ToolTabName((ToolTab)t));
         const char* label = count > 0 ? TextFormat("%s (%d)", name, count) : name;
         float w = ButtonWidth(label);
         if (HudButton((Rectangle){x, tabsY, w, HUD_BUTTON_H}, label, openTab == t, tabTips[t], draw)) {
