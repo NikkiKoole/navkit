@@ -29,7 +29,8 @@ int wideTrackShoves = 0;
 int wideTrackMaxOffTrack = 0;
 int wideRideBoardings = 0, wideRideArrivals = 0, wideRideStops = 0;
 int wideRideChosen = 0, wideRideGaveUp = 0;
-double wideRideExpectSec = 0.0, wideRideTookSec = 0.0;
+double wideRideExpectSec = 0.0, wideRideTookSec = 0.0, wideRideErrSec = 0.0;
+int wideRideOwnArrivals = 0;
 bool wideRideChoice = true;
 bool wideRideJobs = true;
 int wideRideWorkers = 0, wideRideLoaded = 0;
@@ -82,7 +83,8 @@ void ClearWideTrack(void) {
     wideTrackMaxOffTrack = 0;
     wideRideBoardings = wideRideArrivals = wideRideStops = 0;
     wideRideChosen = wideRideGaveUp = wideRideWorkers = wideRideLoaded = 0;
-    wideRideExpectSec = wideRideTookSec = 0.0;
+    wideRideExpectSec = wideRideTookSec = wideRideErrSec = 0.0;
+    wideRideOwnArrivals = 0;
 }
 
 bool WideTrackAny(void) {
@@ -895,6 +897,7 @@ static float CartCellsPerSec(void) {
 static float TrainLength(int cars) {
     return cars * wideCarLength + (cars - 1) * wideCarGap;
 }
+float TrainLengthForTest(int cars) { return TrainLength(cars); }
 
 int WideStopAdd(int line, float s) {
     if (line < 0 || line >= WT_MAX_LINES || !wtLines[line].active) return -1;
@@ -1141,7 +1144,10 @@ static void ServeStop(int ci) {
                 PlaceMover(&movers[mi], px + 0.5f, py + 0.5f, z);
             if (wtRideOwn[mi]) {   // its own trip: on to where it was going
                 wideRideExpectSec += wtRideExpect[mi];
-                wideRideTookSec += (float)gameTime - wtRideChoseAt[mi];
+                float took = (float)gameTime - wtRideChoseAt[mi];
+                wideRideTookSec += took;
+                wideRideErrSec += fabsf(took - wtRideExpect[mi]);
+                wideRideOwnArrivals++;
                 wtRideOwn[mi] = 0;
                 wtOwnRides--;
                 wtRideState[mi] = WT_RIDE_NONE;
@@ -1234,6 +1240,98 @@ static bool JobCarrying(const Mover* m) {
 
 static float wtBestToStop;   // WideRideBestTrip's best: seconds to the other stop (no walk on)
 
+// Where the train's middle is on its run, as a distance u along one full round: a loop is its own
+// round (u = cells ahead along the way it goes); an open line unfolds into out and back (the middle
+// bounces between lo and hi, total/2 in from the ends), so going up u = mid - lo, coming back
+// u = 2D - (mid - lo).
+typedef struct { bool closed; float lo, D, period; int dir; } WtRound;
+
+static bool CartRound(const WtCart* c, WtRound* r) {
+    const WtLine* L = &wtLines[c->line];
+    float total = TrainLength(c->cars);
+    r->closed = L->closed;
+    r->dir = c->dirSign;
+    if (L->closed) { r->lo = 0.0f; r->D = L->length; r->period = L->length; return L->length > 0.0f; }
+    r->lo = total * 0.5f;
+    r->D = L->length - total;
+    r->period = 2.0f * r->D;
+    return r->D > 0.0f;
+}
+
+// u of a stop as a cart going up (toward larger s) or down passes it
+static float RoundU(const WtRound* r, float s, bool up) {
+    if (r->closed) return 0.0f;   // (loops measure from the cart: see AheadOnRound)
+    float x = s - r->lo;
+    if (x < 0.0f) x = 0.0f;
+    if (x > r->D) x = r->D;
+    return up ? x : 2.0f * r->D - x;
+}
+
+// Cells cart c runs before its middle is at stop `stop` (going up / down on an open line), [0, period)
+static float AheadOnRound(const WtCart* c, const WtRound* r, int stop, bool up) {
+    float total = TrainLength(c->cars);
+    float mid = c->s - c->dirSign * total * 0.5f;
+    float d;
+    if (r->closed) d = (wtStops[stop].s - mid) * (float)c->dirSign;
+    else {
+        float uC = RoundU(r, mid, c->dirSign > 0);
+        d = RoundU(r, wtStops[stop].s, up) - uC;
+    }
+    d = fmodf(d, r->period);
+    if (d < 0.0f) d += r->period;
+    return d;
+}
+
+// Does a cart halt at this stop on its way past (someone waits there or rides to it)? Worked out
+// once per trip pricing (WideRideBestTrip) as a bit per stop, per cart.
+static uint16_t wtHaltMask[WT_MAX_CARTS];
+
+static void ComputeHaltMasks(int z) {
+    for (int ci = 0; ci < WT_MAX_CARTS; ci++) {
+        wtHaltMask[ci] = 0;
+        const WtCart* c = &wtCarts[ci];
+        if (!c->active || wtLines[c->line].z != z) continue;
+        for (int i = 0; i < WT_MAX_STOPS; i++)
+            if (StopValid(i) && wtStops[i].line == c->line && (wtStops[i].waitingCount > 0 || RidersFor(c, i)))
+                wtHaltMask[ci] |= (uint16_t)(1u << i);
+    }
+}
+
+static bool LikelyHalt(const WtCart* c, int stop) {
+    return (wtHaltMask[c - wtCarts] >> stop) & 1u;
+}
+
+// Seconds until cart ci stands at stop a going toward b, no sooner than notBefore (when the rider
+// gets to the platform): where the cart is now, standing time left, halts on the way where someone
+// waits or gets off, and whole rounds after that. -1: it never comes that way.
+static float CartArrives(int ci, int a, int b, float notBefore) {
+    const WtCart* c = &wtCarts[ci];
+    float v = CartCellsPerSec();
+    WtRound r;
+    if (v <= 0.0f || !CartRound(c, &r)) return -1.0f;
+    bool up = wtStops[b].s > wtStops[a].s;
+    float standing = c->atStop >= 0 ? c->doorTimer : 0.0f;
+    if (c->atStop == a && (r.closed || (c->dirSign > 0) == up)) {   // standing there now, the right way
+        if (notBefore <= standing) return notBefore;
+    }
+    float dist = AheadOnRound(c, &r, a, up);
+    if (dist < 1e-3f && c->atStop == a) dist = r.period;   // leaving it: the next time round
+    float t = standing + dist / v;
+    float roundHalts = 0.0f;
+    for (int i = 0; i < WT_MAX_STOPS; i++) {
+        if (i == a || !StopValid(i) || wtStops[i].line != c->line || !LikelyHalt(c, i)) continue;
+        int passes = r.closed ? 1 : 2;
+        for (int k = 0; k < passes; k++) {
+            float d = AheadOnRound(c, &r, i, k == 0);
+            if (d > 1e-3f && d < dist) t += WT_DOOR_TIME;
+            roundHalts += WT_DOOR_TIME;
+        }
+    }
+    float round = r.period / v + roundHalts + WT_DOOR_TIME;   // the stop itself too
+    if (t < notBefore) t += ceilf((notBefore - t) / round) * round;
+    return t;
+}
+
 bool WideRideBestTrip(int moverIdx, int goalX, int goalY, int goalZ, int* from, int* to, float* seconds) {
     const Mover* m = &movers[moverIdx];
     int mx = (int)(m->x / CELL_SIZE), my = (int)(m->y / CELL_SIZE), mz = (int)m->z;
@@ -1242,25 +1340,39 @@ bool WideRideBestTrip(int moverIdx, int goalX, int goalY, int goalZ, int* from, 
     if (v <= 0.0f) return false;
     float best = 1e9f;
     *from = *to = -1;
+    if (goalZ != mz) return false;
+    ComputeHaltMasks(mz);
     for (int a = 0; a < WT_MAX_STOPS; a++) {
         if (!StopValid(a)) continue;
         int li = wtStops[a].line;
-        if (wtLines[li].z != mz || goalZ != mz) continue;
-        int carts = 0;
-        for (int i = 0; i < WT_MAX_CARTS; i++) if (wtCarts[i].active && wtCarts[i].line == li) carts++;
-        if (carts == 0) continue;
+        if (wtLines[li].z != mz) continue;
         int ax, ay;
         if (!WideStopNearestPlatform(a, mx, my, &ax, &ay)) continue;
         float walkA = CellDist(mx, my, ax, ay) * WT_WALK_DETOUR * spc;
-        // the expected wait: half the time a cart takes to come round again (an open line: there and back)
-        float cycle = (wtLines[li].closed ? wtLines[li].length : 2.0f * wtLines[li].length) / v;
-        float wait = 0.5f * cycle / carts + WT_DOOR_TIME;
         for (int b = 0; b < WT_MAX_STOPS; b++) {
             if (b == a || !StopValid(b) || wtStops[b].line != li) continue;
             int bx, by;
             if (!WideStopNearestPlatform(b, goalX, goalY, &bx, &by)) continue;
+            // the first cart there going toward b, after the walk to the platform
+            float arrive = 1e9f;
+            int cart = -1;
+            for (int ci = 0; ci < WT_MAX_CARTS; ci++) {
+                if (!wtCarts[ci].active || wtCarts[ci].line != li) continue;
+                float t = CartArrives(ci, a, b, walkA);
+                if (t >= 0.0f && t < arrive) { arrive = t; cart = ci; }
+            }
+            if (cart < 0) continue;
+            // standing there, then the ride with the halts between a and b
+            float ride = RideCells(a, b) / v;
+            WtRound r;
+            CartRound(&wtCarts[cart], &r);
+            for (int i = 0; i < WT_MAX_STOPS; i++) {
+                if (i == a || i == b || !StopValid(i) || wtStops[i].line != li || !LikelyHalt(&wtCarts[cart], i)) continue;
+                float lo = fminf(wtStops[a].s, wtStops[b].s), hi = fmaxf(wtStops[a].s, wtStops[b].s);
+                if (!wtLines[li].closed && wtStops[i].s > lo && wtStops[i].s < hi) ride += WT_DOOR_TIME;
+            }
             float walkB = CellDist(bx, by, goalX, goalY) * WT_WALK_DETOUR * spc;
-            float t = walkA + wait + RideCells(a, b) / v + WT_DOOR_TIME + walkB;
+            float t = arrive + WT_DOOR_TIME + ride + walkB;
             if (t < best) { best = t; *from = a; *to = b; wtBestToStop = t - walkB; }
         }
     }
@@ -1356,6 +1468,13 @@ static void GiveUpOwnRide(int moverIdx, const char* why) {
     m->needsRepath = true;
     wideRideGaveUp++;
     EventLog("Mover %d gives up on the wide cart (%s): walks", moverIdx, why);
+}
+
+void WideRidePrintEstimate(void) {
+    if (wideRideOwnArrivals <= 0) return;
+    printf("to the other stop, per own ride (%d): expected %.1f s, took %.1f s, off by %.1f s on average\n",
+           wideRideOwnArrivals, wideRideExpectSec / wideRideOwnArrivals, wideRideTookSec / wideRideOwnArrivals,
+           wideRideErrSec / wideRideOwnArrivals);
 }
 
 void WideRideNoWay(int moverIdx) {

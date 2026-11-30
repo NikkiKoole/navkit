@@ -374,6 +374,24 @@ describe(widetrack_choice) {
         expect(mx >= 39 && mx <= 41);   // got off at stop B
     }
 
+    it("the wait is priced from where the cart is: just coming beats just gone") {
+        int a, b;
+        int li = ChoiceSetup(&a, &b);   // stops at s 4 and 36 on a 40-cell line, the walker by stop A
+        wideCartSpeed = 4.0f;
+        int c = WideCartSpawn(li, 0.0f, 1);
+        int from, to;
+        float soon, gone;
+        // its middle 2 cells before stop A, going up (toward B): here when the walker is
+        wtCarts[c].s = 4.0f - 2.0f + TrainLengthForTest(1) * 0.5f;
+        wtCarts[c].dirSign = 1;
+        expect(WideRideBestTrip(0, 41, 8, 0, &from, &to, &soon) && from == a && to == b);
+        // just past stop A going up: it goes to the end and back and out again first
+        wtCarts[c].s = 4.0f + 2.0f + TrainLengthForTest(1) * 0.5f;
+        expect(WideRideBestTrip(0, 41, 8, 0, &from, &to, &gone) && from == a);
+        float line = wtLines[li].length - TrainLengthForTest(1);   // cells the middle runs one way
+        expect(gone - soon > 1.5f * line / 4.0f);   // most of a round more (minus the 4 cells' difference)
+    }
+
     it("nobody takes the cart for a short walk, or with the setting off") {
         int a, b;
         int li = ChoiceSetup(&a, &b);

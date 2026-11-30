@@ -96,6 +96,18 @@
   same 36 rides), widetrack-commute 0.025 -> 0.025 (same 79 choices), survival 6000 ticks 0.794 ->
   0.795, world 256 1.173 -> 1.186 (noise). Riders in v129 saves made before this
   (goal = the platform) get their trip's goal back on load.
+- **The wait priced from where the carts are** (2026-11-30): was half a round trip per cart, whatever
+  the carts were doing. Now `CartArrives`: per cart, the cells until its middle stands at the stop
+  going the right way (an open line unfolded into out-and-back, `WtRound`), its standing time left,
+  a door time per stop on the way where someone waits or rides to (`wtHaltMask`, worked out once per
+  pricing), and whole rounds after that until the rider can be on the platform; the first cart wins.
+  Average error of the expected time to the other stop, per ride: haul 1.4 -> 0.1 s, build 2.1 ->
+  0.3 s, commute 4.4 -> 2.0 s (36000 ticks: 5.7 -> 2.1 s). Commuters ride more (268 against 220 rides
+  in 36000 ticks) and the rides are quicker (11.4 against 16.6 s); arrivals about the same (1643 /
+  1657), haul rocks and the build's finish time unchanged. Cost: stress run with 16 stops, 16 carts,
+  24 movers 0.079 -> 0.085 ms/tick; maps without track unchanged. Headless stat: "off by ... on
+  average" (`WideRidePrintEstimate`). Left: expected still 1 s short in commute (full seats, halts
+  of riders who board later are not foreseen).
 - **Next for riding**: needs and free time riding (the same leg; now refused), E on a cart / stop
   for the selected mover, walking on and off instead of the jump, stops built in game, a faster
   default `wideCartSpeed`.

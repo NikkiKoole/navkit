@@ -7033,9 +7033,7 @@ static void WideTrackCommutePrintStats(void) {
            WideStopCount(), wideRideStops);
     printf("chose the cart %d; boarded %d; got off at their stop %d; gave up and walked %d\n",
            wideRideChosen, wideRideBoardings, wideRideArrivals, wideRideGaveUp);
-    if (wideRideArrivals > 0)
-        printf("to the other stop, per own ride: expected %.1f s, took %.1f s\n",
-               wideRideExpectSec / wideRideArrivals, wideRideTookSec / wideRideArrivals);
+    WideRidePrintEstimate();
     if (moverCount > 0 && wtcLine >= 0) {   // the trade-off for mover 0 going from one end of the line to the other
         float spc = MoverWalkSecondsPerCell(0);
         int from, to;
@@ -7107,6 +7105,7 @@ static void WideTrackHaulPrintStats(void) {
     printf("chose the cart %d (hauling %d: with a load %d, going for one %d); boarded %d; got off at their stop %d; "
            "gave up and walked %d; halts %d\n", wideRideChosen, wideRideWorkers, wideRideLoaded,
            wideRideWorkers - wideRideLoaded, wideRideBoardings, wideRideArrivals, wideRideGaveUp, wideRideStops);
+    WideRidePrintEstimate();
 }
 
 static bool WideTrackHaulCheck(char* why, int whyLen) {
@@ -7165,6 +7164,7 @@ static void WideTrackBuildPrintStats(void) {
     printf("chose the cart %d (on a job %d: carrying %d, going for something %d); boarded %d; got off at their stop %d; "
            "gave up and walked %d\n", wideRideChosen, wideRideWorkers, wideRideLoaded, wideRideWorkers - wideRideLoaded,
            wideRideBoardings, wideRideArrivals, wideRideGaveUp);
+    WideRidePrintEstimate();
 }
 
 static bool WideTrackBuildCheck(char* why, int whyLen) {

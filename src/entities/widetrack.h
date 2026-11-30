@@ -57,7 +57,7 @@ typedef struct {
 } WtLine;
 
 #define WT_MAX_SEATS 16        // per car: one per frame tile (2 across x the car's length in cells)
-#define WT_MAX_STOPS 16
+#define WT_MAX_STOPS 16        // (a uint16_t bit per stop in widetrack.c's halt masks)
 #define WT_STOP_WAITERS 16
 #define WT_DOOR_TIME 2.0f      // seconds a cart stands at a stop (game speed scales it, as trains)
 
@@ -203,7 +203,10 @@ bool WideRideMaybeTake(int moverIdx);   // true: its path will lead to a stop (t
 bool WideRideBestTrip(int moverIdx, int goalX, int goalY, int goalZ, int* from, int* to, float* seconds);
 extern int wideRideChosen, wideRideGaveUp;
 // Own rides that ended at their stop: the seconds expected (walk to the stop, wait, ride) and taken
-extern double wideRideExpectSec, wideRideTookSec;
+extern double wideRideExpectSec, wideRideTookSec, wideRideErrSec;   // ... and |took - expected| summed
+extern int wideRideOwnArrivals;
+void WideRidePrintEstimate(void);
+float TrainLengthForTest(int cars);   // cells from the first car's nose to the last one's tail   // headless: those per ride
 
 void WideTrackTick(float dt);
 
