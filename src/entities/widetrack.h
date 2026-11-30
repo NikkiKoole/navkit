@@ -185,6 +185,12 @@ extern bool wideRideChoice;
 extern bool wideRideHaul;
 extern int wideRideHaulers, wideRideLoaded;   // haul walks that chose a cart, of those carrying (headless stats)
 bool WideRideOnJob(int moverIdx);
+// Job search along the line: an item near a stop with no idle hauler in the usual radius also looks
+// for idle haulers near the other stops of that line (jobs.c FindNearestIdleHauler), so a hauler who
+// delivered at the far end rides back for the next one. Only with wideRideHaul and stops.
+#define WT_JOB_REACH 16.0f   // cells from a stop's centre that count as "near" it
+int  WideStopNear(float x, float y, int z);        // the nearest stop within WT_JOB_REACH, -1 none
+void WideStopPoint(int stop, float* x, float* y);  // where it stands (cells)
 void WideRideJobEnded(int moverIdx);
 bool WideRideMaybeTake(int moverIdx);   // true: redirected to a stop
 // The best stop pair for walking from the mover to goal, and that trip's seconds; false: none

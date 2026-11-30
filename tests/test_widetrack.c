@@ -641,6 +641,64 @@ describe(widetrack_draw_routes) {
     }
 }
 
+// A long line: the rock by the west stop, the only hauler idle by the east stop, 80 cells away (the
+// job search looks 50 cells round an item); the spatial grids built, as in the game
+static int LongHaulSetup(void) {
+    InitTestGrid(100, 20);
+    gameSpeed = 1.0f;
+    gameTime = 100.0;
+    wideCartSpeed = 25.0f;
+    wideCurveRadius = 1;
+    wideRideChoice = true;
+    ClearMovers();
+    ClearItems();
+    ClearStockpiles();
+    ClearJobs();
+    char err[96];
+    int li = WideTrackLay(4, 10, 0, 0, "90", err, sizeof(err));
+    WideStopAdd(li, 4.0f);
+    WideStopAdd(li, 86.0f);
+    WideCartSpawn(li, 45.0f, 1);
+    int sp = CreateStockpile(12, 4, 0, 1, 1);
+    for (int t = 0; t < ITEM_TYPE_COUNT; t++) SetStockpileFilter(sp, (ItemType)t, t == ITEM_ROCK);
+    int it = SpawnItem(8.5f * CELL_SIZE, 7.5f * CELL_SIZE, 0.0f, ITEM_ROCK);
+    Point goal = { 88, 7, 0 };
+    InitMover(&movers[0], 88.5f * CELL_SIZE, 7.5f * CELL_SIZE, 0.0f, goal, MOVER_SPEED);
+    moverCount = 1;
+    InitMoverSpatialGrid(gridWidth * CELL_SIZE, gridHeight * CELL_SIZE);
+    BuildMoverSpatialGrid();
+    InitItemSpatialGrid(gridWidth, gridHeight, gridDepth);
+    BuildItemSpatialGrid();
+    return it;
+}
+
+describe(widetrack_job_search) {
+    it("a rock by one stop goes to an idle hauler by the other stop of the line, out of the usual reach") {
+        int it = LongHaulSetup();
+        wideRideHaul = true;
+        AssignJobs();
+        expect(movers[0].currentJobId >= 0);
+        expect(movers[0].currentJobId >= 0 && jobs[movers[0].currentJobId].targetItem == it);
+    }
+
+    it("without haulers riding the search stays round the item") {
+        LongHaulSetup();
+        wideRideHaul = false;
+        AssignJobs();
+        expect(movers[0].currentJobId < 0);
+        wideRideHaul = true;
+    }
+
+    it("a hauler far from every stop is not found") {
+        LongHaulSetup();
+        movers[0].x = 60.5f * CELL_SIZE;   // 52 cells from the rock, 26 from the east stop
+        BuildMoverSpatialGrid();
+        wideRideHaul = true;
+        AssignJobs();
+        expect(movers[0].currentJobId < 0);
+    }
+}
+
 describe(widetrack_saved) {
     it("a save keeps the lines, carts and stops; a load lays the lines again the same") {
         Fresh();
@@ -702,6 +760,7 @@ int main(int argc, char* argv[]) {
     test(widetrack_rides);
     test(widetrack_choice);
     test(widetrack_haul);
+    test(widetrack_job_search);
     test(widetrack_draw_routes);
     test(widetrack_saved);
     return summary();

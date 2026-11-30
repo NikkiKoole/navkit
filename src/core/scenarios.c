@@ -7077,13 +7077,14 @@ static void SetupWideTrackHaul(void) {
     wideCarBogies = 1.5f;
     wideCarGap = 1.75f;
     char err[96] = "";
-    // 108 cells: every rock within 100 cells of the stockpile (a hauler looks no further for its next one)
-    wthLine = WideTrackLay(4, 16, 1, 0, "108", err, sizeof(err));
+    // 168 cells: the rocks lie ~140 cells from the stockpile, past the job search's 50 cells round
+    // an item; a hauler who delivered is found by the search along the line (WT_JOB_REACH)
+    wthLine = WideTrackLay(4, 16, 1, 0, "168", err, sizeof(err));
     if (wthLine < 0) { TraceLog(LOG_WARNING, "widetrack-haul: %s", err); return; }
     WideStopAdd(wthLine, 8.0f);
     WideStopAdd(wthLine, wtLines[wthLine].length - 8.0f);
     WideCartSpawn(wthLine, wtLines[wthLine].length * 0.5f, 2);
-    wthPile = CreateStockpile(96, 21, 1, 12, 6);    // by the east stop, south of the track
+    wthPile = CreateStockpile(156, 21, 1, 12, 6);    // by the east stop, south of the track
     for (int t = 0; t < ITEM_TYPE_COUNT; t++) SetStockpileFilter(wthPile, (ItemType)t, false);
     SetStockpileFilter(wthPile, ITEM_ROCK, true);
     InvalidateStockpileSlotCacheAll();
@@ -7218,7 +7219,7 @@ static const Scenario scenarios[] = {
     {"widetrack-ride", "2-wide cart with seats: 8 movers ride between two stops on an S-bend line, sitting, and back again (console widetrack stop / ride)",
                    NULL,        SetupWideTrackRide, NULL, WideTrackRidePrintStats, WideTrackRideCheck, 40, 32, WideRideReorder},
     {"widetrack-haul", "2-wide line, a stop at each end: 4 haulers carry rocks from the west end to the east stockpile and ride the cart with their load (setting wideRideHaul)",
-                   NULL,        SetupWideTrackHaul, NULL, WideTrackHaulPrintStats, WideTrackHaulCheck, 120, 32},
+                   NULL,        SetupWideTrackHaul, NULL, WideTrackHaulPrintStats, WideTrackHaulCheck, 180, 32},
     {"widetrack-commute", "2-wide line across a wide map, 5 stops, 2 carts: 24 wandering movers take the cart when it's quicker (setting wideRideChoice)",
                    NULL,        SetupWideTrackCommute, NULL, WideTrackCommutePrintStats, WideTrackCommuteCheck, 160, 32},
     {"metro",      "Four coloured lines (circle, east-west, two north-south) with interchanges, 48 movers",

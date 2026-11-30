@@ -64,9 +64,20 @@
   a hauler that delivered at the far end wanders until it is near enough to the next rock, and from
   there walking wins. The line makes hauls longer than the job search looks: a hauler near a stop
   should see items near the other stops (next). Tests `widetrack_haul`.
+- **Job search along the line** (2026-11-30): an item with no idle hauler within the usual 50 cells
+  that lies within `WT_JOB_REACH` (16) cells of a stop also looks for idle haulers within 16 cells of
+  the other stops of that line (`FindNearestIdleHauler` in jobs.c; only with `wideRideHaul`). The
+  hauler then prices the cart as usual and rides back empty when that wins. Cost: nothing without
+  stops; with them a loop over 16 stops per unmatched item and one small radius query per other
+  stop, at most once per job pass (a stop found with no idle hauler is remembered until the next
+  `AssignJobs`: idle movers only get fewer within one). `widetrack-haul` now lays 168 cells (rocks
+  ~140 cells from the stockpile, out of the old reach): 12000 ticks give 16 rocks with riding (36
+  rides: 20 loaded, 16 going for one) against 12 walking; jobs 0.001 ms/tick on average (the one
+  extra cost is the long reachability path when a match is made, 0.5 ms). On the old 108-cell line
+  the empty leg walked: unloaded walking was quicker than wait + ride there. Tests `widetrack_job_search`.
   Also fixed: an own rider taken over by a job or a need while on its way to the platform walked on to
   the trip it had before (the job's goal was set only once that path ran out); now it drops the path.
-- **Next for riding**: job search over the line (above), the other job kinds, E on a cart / stop
+- **Next for riding**: the other job kinds, E on a cart / stop
   for the selected mover, walking on and off instead of the jump, stops built in game, a faster
   default `wideCartSpeed`.
 - **Drawn with the mouse** (user's pick: drag a route): Draw > traiN (N) > Wide track (W). Press and

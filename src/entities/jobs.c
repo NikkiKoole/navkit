@@ -31,6 +31,7 @@
 #include "furniture.h"
 #include "../world/mechanisms.h"
 #include "../world/pumps.h"
+#include "widetrack.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -4522,6 +4523,11 @@ void UnassignJob(void* moverPtr, int moverIdx) {
     AddMoverToIdleList(moverIdx);
 }
 
+// The search along the wide track: within one AssignJobs the idle movers only get fewer, so a stop
+// found with no idle hauler near it stays that way until the next AssignJobs (no query again)
+static uint32_t wtStopSearchFrame = 1;
+static uint32_t wtStopNoHaulerFrame[WT_MAX_STOPS];
+
 // Helper: nearest idle mover that can haul, for an item (skipping excludeMovers).
 // -1 if none (the spatial grid search only looks MOVER_SEARCH_RADIUS around the item).
 static int FindNearestIdleHauler(const Item* item, const int* excludeMovers, int excludeCount) {
@@ -4545,6 +4551,23 @@ static int FindNearestIdleHauler(const Item* item, const int* excludeMovers, int
 
         QueryMoverNeighbors(item->x, item->y, MOVER_SEARCH_RADIUS, -1, IdleMoverSearchCallback, &ctx);
         moverIdx = ctx.bestMoverIdx;
+        // Nobody near, but the item lies by a wide track stop: an idle hauler by another stop of
+        // that line can ride over (widetrack.h WT_JOB_REACH). Nearest to its stop wins.
+        if (moverIdx < 0 && wideRideHaul) {
+            int a = WideStopNear(item->x / CELL_SIZE, item->y / CELL_SIZE, (int)item->z);
+            for (int b = 0; a >= 0 && b < WT_MAX_STOPS; b++) {
+                if (b == a || !wtStops[b].active || wtStops[b].line != wtStops[a].line) continue;
+                float sx, sy;
+                WideStopPoint(b, &sx, &sy);
+                if (wtStopNoHaulerFrame[b] == wtStopSearchFrame) continue;   // known: nobody there
+                ctx.bestDistSq = 1e30f;
+                ctx.bestMoverIdx = -1;
+                QueryMoverNeighbors(sx * CELL_SIZE, sy * CELL_SIZE, WT_JOB_REACH * CELL_SIZE, -1,
+                                    IdleMoverSearchCallback, &ctx);
+                if (ctx.bestMoverIdx >= 0) { moverIdx = ctx.bestMoverIdx; break; }
+                if (excludeCount == 0) wtStopNoHaulerFrame[b] = wtStopSearchFrame;
+            }
+        }
     } else {
         // Fallback: find nearest idle mover (for tests without spatial grid)
         float bestDistSq = 1e30f;
@@ -5356,6 +5379,7 @@ void AssignJobs(void) {
     // Rebuild idle list each frame
     PROFILE_BEGIN(Jobs_IdleList);
     RebuildIdleMoverList();
+    if (++wtStopSearchFrame == 0) { memset(wtStopNoHaulerFrame, 0, sizeof(wtStopNoHaulerFrame)); wtStopSearchFrame = 1; }
     PROFILE_END(Jobs_IdleList);
     PROFILE_COUNT_SET(idle_movers, idleMoverCount);
 

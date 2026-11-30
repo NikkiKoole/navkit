@@ -912,6 +912,26 @@ int WideStopAdd(int line, float s) {
     return -1;
 }
 
+// Job search along the track: where a stop stands (cells), and the stop nearest (x, y) on level z
+// within WT_JOB_REACH cells (-1: none)
+void WideStopPoint(int stop, float* x, float* y) {
+    float h;
+    WideTrackPointAt(wtStops[stop].line, wtStops[stop].s, x, y, &h);
+}
+
+int WideStopNear(float x, float y, int z) {
+    int best = -1;
+    float bestD = WT_JOB_REACH * WT_JOB_REACH;
+    for (int i = 0; i < WT_MAX_STOPS; i++) {
+        if (!wtStops[i].active || wtLines[wtStops[i].line].z != z) continue;
+        float sx, sy;
+        WideStopPoint(i, &sx, &sy);
+        float d = (sx - x) * (sx - x) + (sy - y) * (sy - y);
+        if (d <= bestD) { bestD = d; best = i; }
+    }
+    return best;
+}
+
 int WideStopCount(void) {
     int n = 0;
     for (int i = 0; i < WT_MAX_STOPS; i++) if (wtStops[i].active) n++;
