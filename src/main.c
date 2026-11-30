@@ -541,6 +541,26 @@ int GetItemsAtCell(int cellX, int cellY, int cellZ, int* outItems, int maxItems)
     return count;
 }
 
+// The dev bottom bar (Draw / Work / Sandbox, input_mode.c): bottom left, up to the view strip
+// (play_hud.c) on the right, wrapping into rows upwards. One place for its size so the input
+// block rect and the drawing agree.
+#define DEVBAR_X       10
+#define DEVBAR_H       28
+#define DEVBAR_PAD     12
+#define DEVBAR_SPACING 12
+#define DEVBAR_FONT    16
+static int DevBarItemWidth(const BarItem* it) { return MeasureTextUI(it->text, DEVBAR_FONT) + DEVBAR_PAD * 2 + 8; }
+static int DevBarRightX(void) { return (int)ViewStripRect().x - 10; }
+static int DevBarRows(const BarItem* items, int count) {
+    int rows = 1, x = DEVBAR_X, right = DevBarRightX();
+    for (int i = 0; i < count; i++) {
+        int w = DevBarItemWidth(&items[i]);
+        if (x + w > right && x > DEVBAR_X) { rows++; x = DEVBAR_X; }
+        x += w + DEVBAR_SPACING;
+    }
+    return rows;
+}
+
 void GenerateCurrentTerrain(void) {
     TraceLog(LOG_INFO, "Generating terrain: %s", terrainNames[currentTerrain]);
     waterEdgeOutflow = true;   // generated worlds drain off the map edge (an island sets its sea)
@@ -1699,13 +1719,14 @@ int main(int argc, char** argv) {
 
         // Register UI block areas BEFORE HandleInput so clicks are blocked immediately
         ui_clear_block_rects();
-        {
-            // Bottom bar area
-            int barH = 28;
-            int barY = GetScreenHeight() - barH - 6;
-            int barX = 150;
-            ui_add_block_rect((Rectangle){barX, barY, GetScreenWidth() - barX, barH});
+        if (devUI) {
+            // Dev bottom bar, all its rows
+            BarItem items[MAX_BAR_ITEMS];
+            int rows = DevBarRows(items, InputMode_GetBarItems(items));
+            int h = (DEVBAR_H + 4) * rows;
+            ui_add_block_rect((Rectangle){DEVBAR_X, GetScreenHeight() - h - 2, DevBarRightX() - DEVBAR_X, h});
         }
+        ui_add_block_rect(ViewStripRect());   // Z, idle, front view, help (play_hud.c)
         {
             // Inspector panel for the selection (src/render/inspector.c)
             Rectangle ip = InspectorPanelRect();
@@ -2384,46 +2405,6 @@ int main(int argc, char** argv) {
             int fpsW = MeasureTextUI(TextFormat("FPS: %d", GetFPS()), 18);
             DrawTextShadow("*paused*", 5 + fpsW + 10, 5, 18, YELLOW);
         }
-        // Z level display with clickable < > buttons
-        {
-            int zY = GetScreenHeight() - 28 - 6 + 4;
-            int idleY = zY - 18;
-            DrawTextShadow(TextFormat("Idle: %d", idleMoverCount), 5, idleY, 16, LIGHTGRAY);
-            const char* zText = TextFormat("Z: %d/%d", currentViewZ, gridDepth - 1);
-            int zTextW = MeasureTextUI(zText, 18);
-            DrawTextShadow(zText, 5, zY, 18, SKYBLUE);
-
-            int btnX = 5 + zTextW + 8;
-            int btnW = 24;
-            int btnH = 24;
-            int fontSize = 22;
-            int textOffsetY = -2;  // Adjust text position within button
-
-            // < button (decrease Z)
-            Rectangle btnDown = {btnX, zY + textOffsetY, btnW, btnH};
-            bool downHovered = CheckCollisionPointRec(GetMousePosition(), btnDown);
-            Color downColor = (currentViewZ > 0) ? (downHovered ? WHITE : SKYBLUE) : DARKGRAY;
-            DrawTextShadow("<", btnX, zY, fontSize, downColor);
-            if (downHovered && currentViewZ > 0) {
-                ui_set_hovered();
-                if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-                    currentViewZ--;
-                }
-            }
-
-            // > button (increase Z)
-            Rectangle btnUp = {btnX + btnW + 4, zY + textOffsetY, btnW, btnH};
-            bool upHovered = CheckCollisionPointRec(GetMousePosition(), btnUp);
-            Color upColor = (currentViewZ < gridDepth - 1) ? (upHovered ? WHITE : SKYBLUE) : DARKGRAY;
-            DrawTextShadow(">", btnX + btnW + 4, zY, fontSize, upColor);
-            if (upHovered && currentViewZ < gridDepth - 1) {
-                ui_set_hovered();
-                if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-                    currentViewZ++;
-                }
-            }
-        }
-
         // Quit confirmation popup
         if (showQuitConfirm) {
             const char* msg = "Press ESC again to quit";
@@ -2437,16 +2418,6 @@ int main(int argc, char** argv) {
             DrawTextShadow(msg, popX + 20, popY + 10, 20, WHITE);
         }
 
-        // Help button
-        Rectangle helpBtn = {GetScreenWidth() - 25, GetScreenHeight() - 22, 20, 20};
-        bool helpHovered = CheckCollisionPointRec(GetMousePosition(), helpBtn);
-        DrawRectangleRec(helpBtn, helpHovered ? DARKGRAY : (Color){40, 40, 40, 255});
-        DrawRectangleLinesEx(helpBtn, 1, GRAY);
-        DrawTextShadow("?", GetScreenWidth() - 19, GetScreenHeight() - 20, 18, helpHovered ? WHITE : LIGHTGRAY);
-        if (helpHovered && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            showHelpPanel = !showHelpPanel;
-        }
-
         if (showHelpPanel) {
             // Made from data (input.c InputHelpLines: global keys + the selection verbs' keys)
             static char shortcuts[40][64];
@@ -2454,7 +2425,7 @@ int main(int argc, char** argv) {
             int panelW = 330;
             int panelH = 20 + shortcutCount * 18 + 10;
             int panelX = GetScreenWidth() - panelW - 5;
-            int panelY = GetScreenHeight() - 28 - panelH;
+            int panelY = (int)ViewStripRect().y - 4 - panelH;   // above the view strip
 
             DrawRectangle(panelX, panelY, panelW, panelH, (Color){30, 30, 30, 240});
             DrawRectangleLinesEx((Rectangle){panelX, panelY, panelW, panelH}, 1, GRAY);
@@ -2486,42 +2457,27 @@ int main(int argc, char** argv) {
 
         // Input mode bar at bottom - individual buttons (after DrawUI so ui_begin_frame has run)
         if (devUI) {
-            int barH = 28;
-            int barX = 150;  // After Z level display
-            int padding = 12;
-            int spacing = 12;
-            int fontSize = 16;
-            int screenW = GetScreenWidth();
-            int rightMargin = 10;
+            int barH = DEVBAR_H;
+            int barX = DEVBAR_X;
+            int padding = DEVBAR_PAD;
+            int spacing = DEVBAR_SPACING;
+            int fontSize = DEVBAR_FONT;
+            int rightX = DevBarRightX();
 
             BarItem items[MAX_BAR_ITEMS];
             int itemCount = InputMode_GetBarItems(items);
 
-            // Pre-measure to determine how many rows we need
-            int rowCount = 1;
-            {
-                int testX = barX;
-                for (int i = 0; i < itemCount; i++) {
-                    int textW = MeasureTextUI(items[i].text, fontSize);
-                    int btnW = textW + padding * 2 + 8;
-                    if (testX + btnW > screenW - rightMargin && testX > barX) {
-                        rowCount++;
-                        testX = barX;
-                    }
-                    testX += btnW + spacing;
-                }
-            }
+            int rowCount = DevBarRows(items, itemCount);
 
             int barY = GetScreenHeight() - (barH + 4) * rowCount - 2;
             int x = barX;
             int currentRow = 0;
 
             for (int i = 0; i < itemCount; i++) {
-                int textW = MeasureTextUI(items[i].text, fontSize);
-                int btnW = textW + padding * 2 + 8;  // Extra width for right margin
+                int btnW = DevBarItemWidth(&items[i]);
 
                 // Wrap to next row if this item would overflow
-                if (x + btnW > screenW - rightMargin && x > barX) {
+                if (x + btnW > rightX && x > barX) {
                     currentRow++;
                     x = barX;
                 }
@@ -2607,30 +2563,9 @@ int main(int argc, char** argv) {
         // Pie menu overlay
         PieMenu_Draw();
 
-        DrawMessages(GetScreenWidth(), GetScreenHeight());
+        DrawMessagesTop(GetScreenWidth() / 2, 40);   // top centre, under the town line
 
-        // Front view toggle button (bottom-right corner)
-        {
-            const char* label = frontViewMode ? "[V] Top Down" : "[V] Front View";
-            int fontSize = 16;
-            int textW = MeasureTextUI(label, fontSize);   // the font DrawTextShadow draws with
-            int btnX = GetScreenWidth() - textW - 26;
-            int btnY = GetScreenHeight() - fontSize - 54;
-            int btnW = textW + 16;
-            int btnH = fontSize + 12;
-            Vector2 mouse = GetMousePosition();
-            bool hovered = mouse.x >= btnX && mouse.x < btnX + btnW && mouse.y >= btnY && mouse.y < btnY + btnH;
-            Color bgColor = hovered ? (Color){80, 80, 80, 200} : (Color){40, 40, 40, 180};
-            DrawRectangle(btnX, btnY, btnW, btnH, bgColor);
-            DrawRectangleLines(btnX, btnY, btnW, btnH, hovered ? WHITE : GRAY);
-            DrawTextShadow(label, btnX + 8, btnY + 5, fontSize, hovered ? WHITE : LIGHTGRAY);
-            if (hovered && IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
-                frontViewMode = !frontViewMode;
-                if (frontViewMode) {
-                    frontViewY = gridHeight / 2;
-                }
-            }
-        }
+        DrawViewStrip();   // bottom right: Z, idle, front view, help (play_hud.c)
 
         // Compute tooltip grid coordinates (view-mode aware)
         {

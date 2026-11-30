@@ -325,3 +325,89 @@ void DrawTownOverview(void) {
 void DrawPlayHudTabs(void) {
     Layout(true);
 }
+
+// ---- The view strip, bottom right, one row (docs/todo/ui-redesign.md "Plan 2026-11-30") ----
+//
+//   Z 1/15 < >   Idle 0   [V] Front View   [?]
+//
+// The bottom bar (dev UI) and the play HUD tabs keep left of it; the inspector panel sits above.
+#define STRIP_MARGIN 6
+#define STRIP_FONT   16
+#define STRIP_GAP    14
+#define STRIP_ARROW  20
+
+typedef struct {
+    Rectangle all, zDown, zUp, front, help;
+    float zX, idleX, textY;
+    char zText[24], idleText[24], frontText[24];
+} ViewStrip;
+
+static ViewStrip StripLayout(void) {
+    ViewStrip s;
+    float screenW = (float)GetScreenWidth(), screenH = (float)GetScreenHeight();
+    snprintf(s.zText, sizeof(s.zText), "Z %d/%d", currentViewZ, gridDepth - 1);
+    snprintf(s.idleText, sizeof(s.idleText), "Idle %d", idleMoverCount);
+    snprintf(s.frontText, sizeof(s.frontText), "%s", frontViewMode ? "[V] Top Down" : "[V] Front View");
+    float y = screenH - STRIP_MARGIN - HUD_BUTTON_H;
+    s.textY = y + (HUD_BUTTON_H - STRIP_FONT) / 2.0f;
+    // right to left
+    float x = screenW - STRIP_MARGIN - HUD_BUTTON_H;
+    s.help = (Rectangle){x, y, HUD_BUTTON_H, HUD_BUTTON_H};
+    float fw = (float)MeasureTextUI(s.frontText, STRIP_FONT) + 16;
+    x -= HUD_GAP + fw;
+    s.front = (Rectangle){x, y, fw, HUD_BUTTON_H};
+    x -= STRIP_GAP + MeasureTextUI(s.idleText, STRIP_FONT);
+    s.idleX = x;
+    x -= STRIP_GAP + STRIP_ARROW;
+    s.zUp = (Rectangle){x, y, STRIP_ARROW, HUD_BUTTON_H};
+    x -= STRIP_ARROW;
+    s.zDown = (Rectangle){x, y, STRIP_ARROW, HUD_BUTTON_H};
+    x -= 4 + MeasureTextUI(s.zText, STRIP_FONT);
+    s.zX = x;
+    x -= 8;
+    s.all = (Rectangle){x, y, screenW - STRIP_MARGIN - x, HUD_BUTTON_H};
+    return s;
+}
+
+Rectangle ViewStripRect(void) { return StripLayout().all; }
+
+// A clickable bit of the strip: draws its hover look, true when clicked
+static bool StripHit(Rectangle r, bool enabled) {
+    if (!enabled || !CheckCollisionPointRec(GetMousePosition(), r)) return false;
+    ui_set_hovered();
+    if (!IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) return false;
+    ui_consume_click();
+    return true;
+}
+
+void DrawViewStrip(void) {
+    ViewStrip s = StripLayout();
+    Vector2 m = GetMousePosition();
+    DrawRectangleRec(s.all, (Color){20, 20, 20, 170});
+
+    DrawTextShadow(s.zText, (int)s.zX, (int)s.textY, STRIP_FONT, SKYBLUE);
+    bool canDown = currentViewZ > 0, canUp = currentViewZ < gridDepth - 1;
+    DrawTextShadow("<", (int)(s.zDown.x + 5), (int)s.textY, STRIP_FONT,
+                   !canDown ? DARKGRAY : CheckCollisionPointRec(m, s.zDown) ? WHITE : SKYBLUE);
+    DrawTextShadow(">", (int)(s.zUp.x + 5), (int)s.textY, STRIP_FONT,
+                   !canUp ? DARKGRAY : CheckCollisionPointRec(m, s.zUp) ? WHITE : SKYBLUE);
+    if (StripHit(s.zDown, canDown)) currentViewZ--;
+    if (StripHit(s.zUp, canUp)) currentViewZ++;
+
+    DrawTextShadow(s.idleText, (int)s.idleX, (int)s.textY, STRIP_FONT, LIGHTGRAY);
+
+    bool frontHover = CheckCollisionPointRec(m, s.front);
+    DrawRectangleRec(s.front, frontHover ? (Color){80, 80, 80, 200} : (Color){40, 40, 40, 180});
+    DrawRectangleLinesEx(s.front, 1, frontHover ? WHITE : GRAY);
+    DrawTextShadow(s.frontText, (int)(s.front.x + 8), (int)s.textY, STRIP_FONT, frontHover ? WHITE : LIGHTGRAY);
+    if (StripHit(s.front, true)) {
+        frontViewMode = !frontViewMode;
+        if (frontViewMode) frontViewY = gridHeight / 2;
+    }
+
+    bool helpHover = CheckCollisionPointRec(m, s.help);
+    DrawRectangleRec(s.help, helpHover ? DARKGRAY : (Color){40, 40, 40, 255});
+    DrawRectangleLinesEx(s.help, 1, GRAY);
+    DrawTextShadow("?", (int)(s.help.x + 9), (int)s.textY, STRIP_FONT, helpHover ? WHITE : LIGHTGRAY);
+    if (StripHit(s.help, true)) showHelpPanel = !showHelpPanel;
+}

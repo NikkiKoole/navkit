@@ -7,5 +7,7 @@
 Rectangle PlayHudRect(void);   // screen area it covers (zero when the dev UI is on)
 void DrawPlayHudTabs(void);    // draw + handle clicks (inside DrawPlayerHUD)
 void DrawTownOverview(void);   // the town in one line, top centre (only when there is a town)
+Rectangle ViewStripRect(void); // bottom right: Z level, idle count, front view, help (one row)
+void DrawViewStrip(void);      // draw + handle clicks
 
 #endif

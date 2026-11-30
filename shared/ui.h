@@ -119,6 +119,7 @@ void UpdateMessages(float dt, bool paused);
 
 // Draw messages at bottom of screen (call during drawing)
 void DrawMessages(int screenWidth, int screenHeight);
+void DrawMessagesTop(int centerX, int topY);   // the same messages, centred under topY (same order as DrawMessages)
 
 // MIDI learn callback (set by app, called by DraggableFloat on right-click)
 // Signature: void callback(float* target, float min, float max, const char* label)
@@ -858,6 +859,37 @@ void DrawMessages(int screenWidth, int screenHeight) {
         if (x < panelX + padding) x = panelX + padding;
         
         DrawTextShadow(msg->text, x, y, 16, col);
+        y -= MSG_LINE_HEIGHT;
+    }
+}
+
+void DrawMessagesTop(int centerX, int topY) {
+    int activeCount = 0, maxTextWidth = 0;
+    float maxAlpha = 0.0f;
+    for (int i = 0; i < MSG_MAX_MESSAGES; i++) {
+        if (!g_messages[i].active) continue;
+        activeCount++;
+        float alpha = g_messages[i].timeLeft < MSG_FADE_TIME ? g_messages[i].timeLeft / MSG_FADE_TIME : 1.0f;
+        if (alpha > maxAlpha) maxAlpha = alpha;
+        int w = MeasureTextUI(g_messages[i].text, 16);
+        if (w > maxTextWidth) maxTextWidth = w;
+    }
+    if (activeCount == 0) return;
+
+    int padding = 8;
+    int panelWidth = maxTextWidth + padding * 2;
+    int panelHeight = activeCount * MSG_LINE_HEIGHT + padding * 2;
+    DrawRectangle(centerX - panelWidth / 2, topY, panelWidth, panelHeight, (Color){0, 0, 0, (unsigned char)(maxAlpha * 128)});
+
+    // same order as DrawMessages
+    int y = topY + panelHeight - padding - MSG_LINE_HEIGHT;
+    for (int i = MSG_MAX_MESSAGES - 1; i >= 0; i--) {
+        UIMessage* msg = &g_messages[i];
+        if (!msg->active) continue;
+        float alpha = msg->timeLeft < MSG_FADE_TIME ? msg->timeLeft / MSG_FADE_TIME : 1.0f;
+        Color col = msg->color;
+        col.a = (unsigned char)(alpha * 255);
+        DrawTextShadow(msg->text, centerX - MeasureTextUI(msg->text, 16) / 2, y, 16, col);
         y -= MSG_LINE_HEIGHT;
     }
 }

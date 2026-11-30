@@ -6,6 +6,45 @@
 
 ---
 
+## Plan 2026-11-30: one bottom bar
+
+Two bars today: the dev bar (Draw / Work / Sandbox, `InputMode_GetBarItems` in
+`src/core/input_mode.c`, drawn in `main.c`) and the play HUD tabs (`src/render/play_hud.c`).
+Different looks, two code paths. Problems seen in screenshots: the path (`WORK > BUILD >`)
+is drawn like the choices; a tool with many options wraps to two rows and runs under
+`[V] Front View` and the "tool: ..." message; mouse hints sit between buttons; `I:order`
+is an item on every tool and "(now)" tools show the Work path; text only; the bottom-left
+readouts (Idle, Z) sit under the Huisje tab.
+
+**Decisions (user, 2026-11-30):**
+
+- One tree for both: Huisje / Boompje / Beestje, plus a **Dev** tab only with the dev UI
+  (TAB) on. The Work categories go under the tabs (Build, Dig -> Huisje; Harvest -> Boompje).
+- Draw-only terrain tools (soil, ...) live in **Boompje with a "dev" badge**, shown only
+  with TAB on. Dev = the rest of Draw / Sandbox (water, fire, sculpt, ...).
+- Games keep choosing: some games don't offer some tools (the `availableIn` of
+  `game-structure.md` step 3).
+- Icons on the choices (`ui/icon-list.md`), text as fallback.
+
+**Layout:**
+
+```
+ Huisje > Build > Wall                        [now | order]   path: flat text, click = back
+ [# Stone] [= Wood] [. Dirt] [| Oak] [| Birch] ...  >         choices only, never wraps
+ LMB drag place - RMB erase - Esc back                         hints, dim
+ [Huisje] [Boompje] [Beestje] [Dev]  (:)(:|)(:)      Z 1/15 - idle 0
+```
+
+**Steps:**
+
+1. Corners: Z / idle / Front View / messages get fixed places clear of the bar.
+2. One tree in data: each registry action gets a tab and a dev-only flag; both bars read it
+   (no visual change yet).
+3. One renderer: path / choices / hints rows, a fixed now/order switch; the old bar drawing goes.
+4. Icons, starting with the ~40 that can come from existing sprites.
+
+---
+
 ## Current Problems
 
 - **Bottom bar** is text-only, keyboard-first, hard to scan
