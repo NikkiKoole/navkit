@@ -48,6 +48,7 @@ void ToggleMoverDraft(int moverIdx);
 void WorkshopAddBill(int wsIdx, int recipeIdx);          // "Do forever"
 void WorkshopRemoveBill(int wsIdx, int billIdx);
 void WorkshopCycleBillMode(int wsIdx, int billIdx);      // X times -> until X -> forever
+void WorkshopSetBillMode(int wsIdx, int billIdx, int mode);   // a BillMode; counted modes start at 5
 void WorkshopAdjustBillTarget(int wsIdx, int billIdx, int delta);   // min 1; X-times / until-X only
 void WorkshopToggleBillPause(int wsIdx, int billIdx);
 void WorkshopToggleDeconstruct(int wsIdx);

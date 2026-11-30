@@ -101,56 +101,6 @@ static void MechanismContent(bool draw, float x, float* y) {
     }
 }
 
-static void WorkshopContent(bool draw, float x, float* y) {
-    int wsIdx = selection.idx;
-    const Workshop* ws = &workshops[wsIdx];
-
-    // Bills, each with its own row of buttons
-    if (ws->billCount > 0) {
-        Text("Bills:", WHITE, draw, x, y);
-        for (int b = 0; b < ws->billCount; b++) {
-            DescLines bill = {0};
-            DescribeWorkshopBill(wsIdx, b, false, &bill);
-            Lines(&bill, 0, draw, x, y);
-            const Bill* bl = &ws->bills[b];
-            bool counted = bl->mode == BILL_DO_X_TIMES || bl->mode == BILL_DO_UNTIL_X;
-            float bx = x + 16;
-            if (Button("Mode", draw, &bx, *y)) WorkshopCycleBillMode(wsIdx, b);
-            if (counted && Button("-", draw, &bx, *y)) WorkshopAdjustBillTarget(wsIdx, b, -1);
-            if (counted && Button("+", draw, &bx, *y)) WorkshopAdjustBillTarget(wsIdx, b, 1);
-            if (Button(bl->suspended ? "Resume" : "Pause", draw, &bx, *y)) WorkshopToggleBillPause(wsIdx, b);
-            if (Button("Remove", draw, &bx, *y)) { WorkshopRemoveBill(wsIdx, b); *y += INSPECTOR_BUTTON_H; return; }
-            *y += INSPECTOR_BUTTON_H;
-        }
-    } else {
-        Text("No bills: add one below", GRAY, draw, x, y);
-    }
-
-    // Add a bill: one button per recipe
-    int recipeCount;
-    GetRecipesForWorkshop(ws->type, &recipeCount);
-    if (recipeCount > 0 && ws->billCount < MAX_BILLS_PER_WORKSHOP) {
-        *y += 4;
-        Text("Add a bill:", WHITE, draw, x, y);
-        for (int r = 0; r < recipeCount; r++) {
-            char summary[DESC_LINE_LEN];
-            char label[DESC_LINE_LEN + 4];
-            WorkshopRecipeSummary(wsIdx, r, summary, sizeof(summary));
-            snprintf(label, sizeof(label), "+ %s", summary);
-            float bx = x;
-            if (Button(label, draw, &bx, *y)) WorkshopAddBill(wsIdx, r);
-            *y += INSPECTOR_BUTTON_H;
-        }
-    }
-
-    // Linked stockpiles, link and deconstruct
-    *y += 4;
-    DescLines links = {0};
-    DescribeWorkshopLinks(wsIdx, &links);
-    Lines(&links, 0, draw, x, y);
-    VerbButtons(SEL_WORKSHOP, wsIdx, draw, x, y);   // link, deconstruct (selection.c verbs)
-}
-
 // Stockpile (describe.c DescribeStockpileCard for the text):
 //   Stockpile #0                                  [X]
 //   12 / 480  [██░░░░░░░░]  48 cells                    how full
@@ -348,6 +298,113 @@ static float StockpileCardContent(bool draw, float x, float top, float right) {
     return y - top;
 }
 
+// Workshop (describe.c DescribeWorkshopCard for the text):
+//   Stonecutter                                   [X]
+//   Kira: Cut Stone Blocks   [██████░░░░]               who and what, or why nothing happens
+//   Cut Stone Blocks                    [Pause] [x]     per bill: name, then how many
+//     [Forever] [Make] [Until]  [-] 5 [+]  2/5
+//     needs Clay                                        only when stuck
+//   Add [Cut Stone Blocks] [Crush Gravel] ...           recipes (hover: inputs -> output)
+//   Takes from any stockpile   [Link] [Deconstruct]
+static float ChipWidth(const char* label) { return (float)MeasureTextUI(label, 14) + CHIP_PAD * 2; }
+
+static float WorkshopCardContent(bool draw, float x, float top, float right) {
+    int wsIdx = selection.idx;
+    static DescWorkshopCard c;
+    DescribeWorkshopCard(wsIdx, &c);
+    if (c.title.text[0] == 0) return 0;
+    float y = top;
+
+    if (draw) {
+        DrawTextShadow(c.title.text, (int)x, (int)y, 16, DescToneColor(c.title.tone));
+        bool clicked = false;
+        PushButtonInline(right - 24, y, "X", &clicked);
+        if (clicked) { ClearSelection(); return 0; }
+    }
+    y += INSPECTOR_TITLE_H;
+
+    // Status, and the progress of what's underway
+    WrapText(c.status.text, DescToneColor(c.status.tone), draw, x, right - x, &y);
+    if (c.progress >= 0.0f) {
+        if (draw) {
+            float f = c.progress > 1.0f ? 1.0f : c.progress;
+            Rectangle back = {x, y + 2, right - x, 8};
+            DrawRectangleRec(back, (Color){40, 42, 56, 255});
+            DrawRectangleRec((Rectangle){x, y + 2, (right - x) * f, 8}, DescToneColor(c.status.tone));
+            DrawRectangleLinesEx(back, 1, (Color){80, 82, 110, 255});
+        }
+        y += 14;
+    }
+
+    // Bills
+    static const int segModes[3] = {BILL_DO_FOREVER, BILL_DO_X_TIMES, BILL_DO_UNTIL_X};
+    static const char* const segNames[3] = {"Forever", "Make", "Until"};
+    for (int b = 0; b < c.billCount; b++) {
+        if (b == 0) CardSeparator(draw, x, right, &y);
+        const DescBillCard* bc = &c.bills[b];
+        const Bill* bill = &workshops[wsIdx].bills[b];
+        // Row 1: name (+ paused), Pause / Resume and remove on the right
+        if (draw) {
+            DrawTextShadow(bc->name.text, (int)x, (int)y + 4, 14, DescToneColor(bc->name.tone));
+            if (bc->paused.text[0])
+                DrawTextShadow(bc->paused.text, (int)(x + MeasureTextUI(bc->name.text, 14) + 8), (int)y + 4, 14,
+                               DescToneColor(bc->paused.tone));
+        }
+        const char* pauseLabel = bill->suspended ? "Resume" : "Pause";
+        float cx = right - ChipWidth("x") - CHIP_GAP - ChipWidth(pauseLabel), cy = y;
+        bool removed = false;
+        if (Chip(pauseLabel, bill->suspended ? CHIP_SOME : CHIP_OFF, 0, draw, cx, 99999, &cx, &cy, NULL) == 1)
+            WorkshopToggleBillPause(wsIdx, b);
+        if (Chip("x", CHIP_OFF, 0, draw, cx, 99999, &cx, &cy, "Remove this bill") == 1) {
+            WorkshopRemoveBill(wsIdx, b);
+            removed = true;
+        }
+        y += CHIP_H + 2;
+        if (removed) break;   // the list changed under us: draw the rest next frame
+        // Row 2: how many
+        cx = x + 12; cy = y;
+        for (int sgm = 0; sgm < 3; sgm++)
+            if (Chip(segNames[sgm], bill->mode == (BillMode)segModes[sgm] ? CHIP_ON : CHIP_OFF, 0, draw, cx, 99999, &cx, &cy, NULL) == 1)
+                WorkshopSetBillMode(wsIdx, b, segModes[sgm]);
+        if (bill->mode == BILL_DO_X_TIMES || bill->mode == BILL_DO_UNTIL_X) {
+            float bx = cx + 6;
+            if (Button("-", draw, &bx, y)) WorkshopAdjustBillTarget(wsIdx, b, -1);
+            else if (!draw) bx += 24;
+            const char* v = TextFormat("%d", bill->targetCount);
+            if (draw) DrawTextShadow(v, (int)bx + 4, (int)y + 4, 14, WHITE);
+            bx += MeasureTextUI(v, 14) + 10;
+            if (Button("+", draw, &bx, y)) WorkshopAdjustBillTarget(wsIdx, b, 1);
+            else if (!draw) bx += 24;
+            if (draw && bc->count.text[0]) DrawTextShadow(bc->count.text, (int)bx + 8, (int)y + 4, 14, DescToneColor(bc->count.tone));
+        }
+        y += CHIP_H + 4;
+        if (bc->needs.text[0]) Text(bc->needs.text, DescToneColor(bc->needs.tone), draw, x + 12, &y);
+    }
+
+    // Add a bill: one chip per recipe
+    int recipeCount;
+    const Recipe* recipes = GetRecipesForWorkshop(workshops[wsIdx].type, &recipeCount);
+    if (recipeCount > 0 && workshops[wsIdx].billCount < MAX_BILLS_PER_WORKSHOP) {
+        CardSeparator(draw, x, right, &y);
+        float cx = x, cy = y;
+        if (draw) DrawTextShadow("Add", (int)x, (int)y + 4, 14, LIGHTGRAY);
+        float x0 = x + MeasureTextUI("Add", 14) + 10;
+        cx = x0;
+        for (int r = 0; r < recipeCount; r++) {
+            char summary[DESC_LINE_LEN];
+            WorkshopRecipeSummary(wsIdx, r, summary, sizeof(summary));
+            if (Chip(recipes[r].name, CHIP_OFF, 0, draw, x0, right, &cx, &cy, summary) == 1) WorkshopAddBill(wsIdx, r);
+        }
+        y = cy + CHIP_H + CHIP_GAP;
+    }
+
+    // Inputs from, link, take down
+    CardSeparator(draw, x, right, &y);
+    Text(c.links.text, DescToneColor(c.links.tone), draw, x, &y);
+    VerbButtons(SEL_WORKSHOP, wsIdx, draw, x, &y);
+    return y - top;
+}
+
 // A person (player view): blocks instead of one long list (describe.c DescribeMoverCard).
 //   [face] Name                 Mood        who
 //          Drafted, Traits
@@ -484,6 +541,7 @@ static float PanelContent(bool draw, float x, float top, float right) {
     if (!SelectionValid()) return 0;
     if (selection.kind == SEL_MOVER && selection.idx != debugMoverIdx) return MoverCardContent(draw, x, top, right);
     if (selection.kind == SEL_STOCKPILE) return StockpileCardContent(draw, x, top, right);
+    if (selection.kind == SEL_WORKSHOP) return WorkshopCardContent(draw, x, top, right);
     DescLines d;
     switch (selection.kind) {
         case SEL_MOVER:     DescribeMover(selection.idx, selection.idx == debugMoverIdx ? DESC_DEBUG : DESC_PLAYER, &d); break;
@@ -508,7 +566,6 @@ static float PanelContent(bool draw, float x, float top, float right) {
     Lines(&d, 1, draw, x, &y);
 
     if (selection.kind == SEL_MOVER) MoverButtons(draw, x, &y);
-    else if (selection.kind == SEL_WORKSHOP) WorkshopContent(draw, x, &y);
     else if (selection.kind == SEL_MECHANISM) MechanismContent(draw, x, &y);
     return y - top;
 }

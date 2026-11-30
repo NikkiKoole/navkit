@@ -135,6 +135,26 @@ void DescribeWorkshopBill(int wsIdx, int billIdx, bool marked, DescLines* out); 
 void DescribeWorkshopLinks(int wsIdx, DescLines* out);                            // appends
 void WorkshopRecipeSummary(int wsIdx, int recipeIdx, char* buf, size_t size);
 
+// A workshop as a panel shows it (inspector): its name, one status line (who works it and on
+// what, or why nothing happens) with the craft's progress, per bill its name, count and what
+// it is missing, and where it takes its inputs from.
+#define DESC_CARD_BILLS 10
+typedef struct {
+    DescLine name;        // recipe name; tone: paused / no storage / normal
+    DescLine count;       // "2/5", "have 12/20", "" for forever
+    DescLine needs;       // "needs Clay + fuel" (empty when it can run)
+    DescLine paused;      // "Paused" / "No storage" (empty when running)
+} DescBillCard;
+typedef struct {
+    DescLine title;       // "Stonecutter"
+    DescLine status;      // "Kira: Cut Stone Blocks", "Waiting for Clay x1", "Nobody to work it", ...
+    float progress;       // the craft (or burn) underway, 0..1; < 0: no bar
+    DescBillCard bills[DESC_CARD_BILLS];
+    int billCount;
+    DescLine links;       // "Takes from any stockpile" / "Takes from stockpile #2, #5"
+} DescWorkshopCard;
+void DescribeWorkshopCard(int wsIdx, DescWorkshopCard* out);
+
 // Stockpile: title, priority, stack size, containers, storage (bad when overfull),
 // fill meter. Filters are shown by the screens that edit them.
 void DescribeStockpile(int spIdx, DescLines* out);

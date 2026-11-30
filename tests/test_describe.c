@@ -288,7 +288,39 @@ describe(stockpile_card) {
         expect(!stockpiles[sp].allowedTypes[ITEM_RED]);      // debug items never come from a preset
         StockpileApplyPreset(sp, SP_PRESET_EVERYTHING);
         expect(StockpileMatchesPreset(sp, SP_PRESET_EVERYTHING));
-        expect(!stockpiles[sp].allowedTypes[ITEM_RED]);
+        expect(!stockpiles[sp].allowedTypes[ITEM_RED]);        ClearStockpiles();
+    }
+}
+
+describe(workshop_card) {
+    it("says what a workshop is doing and counts a bill") {
+        SetupFlat();
+        ClearWorkshops();
+        int ws = CreateWorkshop(5, 5, 1, WORKSHOP_STONECUTTER);
+        expect(ws >= 0);
+        if (ws < 0) return;
+        static DescWorkshopCard c;
+        DescribeWorkshopCard(ws, &c);
+        expect(strcmp(c.title.text, "Workshop") != 0 && c.title.text[0] != 0);
+        expect(strncmp(c.status.text, "Idle", 4) == 0);   // no bills yet
+        expect(c.billCount == 0);
+        expect(c.progress < 0.0f);
+        expect(strcmp(c.links.text, "Takes from any stockpile") == 0);
+
+        WorkshopAddBill(ws, 0);
+        DescribeWorkshopCard(ws, &c);
+        expect(c.billCount == 1);
+        expect(c.bills[0].count.text[0] == 0);           // forever: no count
+        WorkshopSetBillMode(ws, 0, BILL_DO_X_TIMES);
+        expect(workshops[ws].bills[0].targetCount == 5);
+        DescribeWorkshopCard(ws, &c);
+        expect(strcmp(c.bills[0].count.text, "0/5") == 0);
+        WorkshopToggleBillPause(ws, 0);
+        DescribeWorkshopCard(ws, &c);
+        expect(strcmp(c.bills[0].paused.text, "Paused") == 0);
+        DescribeWorkshopCard(-1, &c);
+        expect(c.title.text[0] == 0);
+        ClearWorkshops();   // leave the map clear for the next tests
     }
 }
 
@@ -508,6 +540,7 @@ int main(int argc, char* argv[]) {
     test(need_labels);
     test(describe_mover);
     test(stockpile_card);
+    test(workshop_card);
     test(describe_cell);
     test(describe_items_and_animals);
     test(describe_world_things);

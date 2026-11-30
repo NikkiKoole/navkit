@@ -1202,6 +1202,117 @@ void DescribeWorkshopBill(int wsIdx, int billIdx, bool marked, DescLines* out) {
     }
 }
 
+// What a bill's recipe is missing to start: "Clay + fuel" (empty: nothing)
+static void BillMissing(int wsIdx, const Recipe* recipe, char* out, size_t size) {
+    const Workshop* ws = &workshops[wsIdx];
+    out[0] = 0;
+    size_t len = 0;
+    for (int which = 1; which <= 3; which++) {
+        if (InputAvailable(ws, recipe, which, false)) continue;
+        len += (size_t)snprintf(out + len, size - len, "%s%s", len ? " + " : "", RecipeInputName(recipe, which));
+        if (len >= size) return;
+    }
+    if (recipe->fuelRequired > 0 && !WorkshopHasFuelForRecipe(&workshops[wsIdx], 100))
+        snprintf(out + len, size - len, "%sfuel", len ? " + " : "");
+}
+
+void DescribeWorkshopCard(int wsIdx, DescWorkshopCard* out) {
+    memset(out, 0, sizeof(*out));
+    out->progress = -1.0f;
+    const Workshop* ws = ActiveWorkshop(wsIdx);
+    if (!ws) return;
+    out->title.tone = DESC_TITLE;
+    snprintf(out->title.text, DESC_LINE_LEN, "%s", ws->type < WORKSHOP_TYPE_COUNT ? workshopDefs[ws->type].displayName : "Workshop");
+
+    // Status: who works it and on what, else why nothing happens
+    DescLine* st = &out->status;
+    const Recipe* first = ws->billCount > 0 ? BillRecipe(ws, &ws->bills[0]) : NULL;
+    const Job* job = NULL;
+    if (ws->assignedCrafter >= 0 && ws->assignedCrafter < moverCount && movers[ws->assignedCrafter].currentJobId >= 0)
+        job = GetJob(movers[ws->assignedCrafter].currentJobId);
+    if (job && job->targetWorkshop != wsIdx) job = NULL;
+    if (ws->markedForDeconstruct) {
+        st->tone = DESC_BAD;
+        if (ws->assignedDeconstructor >= 0) snprintf(st->text, DESC_LINE_LEN, "%s is taking it down", MoverDisplayName(ws->assignedDeconstructor));
+        else snprintf(st->text, DESC_LINE_LEN, "To be taken down");
+    } else if (workshopDefs[ws->type].passive && ws->passiveReady) {
+        st->tone = DESC_WARN;
+        snprintf(st->text, DESC_LINE_LEN, "Burning");
+        out->progress = ws->passiveProgress;
+    } else if (ws->assignedCrafter >= 0) {
+        const char* who = MoverDisplayName(ws->assignedCrafter);
+        const Recipe* r = job ? BillRecipe(ws, &ws->bills[job->targetBillIdx < ws->billCount && job->targetBillIdx >= 0 ? job->targetBillIdx : 0]) : first;
+        st->tone = DESC_GOOD;
+        if (job && job->step == CRAFT_STEP_WORKING) {
+            snprintf(st->text, DESC_LINE_LEN, "%s: %s", who, r ? r->name : "working");
+            out->progress = job->progress;
+        } else if (job && r) {
+            int s = job->step;
+            const char* what = (s >= CRAFT_STEP_MOVING_TO_FUEL) ? "fuel"
+                             : (s >= CRAFT_STEP_MOVING_TO_INPUT3) ? RecipeInputName(r, 3)
+                             : (s >= CRAFT_STEP_MOVING_TO_INPUT2) ? RecipeInputName(r, 2) : RecipeInputName(r, 1);
+            snprintf(st->text, DESC_LINE_LEN, "%s is fetching %s", who, what);
+        } else {
+            snprintf(st->text, DESC_LINE_LEN, "%s is on the way", who);
+        }
+    } else if (ws->billCount == 0) {
+        st->tone = DESC_MUTED;
+        snprintf(st->text, DESC_LINE_LEN, workshopDefs[ws->type].passive ? "Not lit: add a bill below" : "Idle: add a bill below");
+    } else if (ws->visualState == WORKSHOP_VISUAL_OUTPUT_FULL && first && first->outputType != ITEM_NONE) {
+        st->tone = DESC_SOFT_BAD;
+        snprintf(st->text, DESC_LINE_LEN, "Output blocked: no stockpile takes %s", ItemName(first->outputType));
+    } else if (ws->visualState == WORKSHOP_VISUAL_INPUT_EMPTY && first) {
+        char miss[96];
+        BillMissing(wsIdx, first, miss, sizeof(miss));
+        st->tone = DESC_MILD;
+        snprintf(st->text, DESC_LINE_LEN, miss[0] ? "Waiting for %s" : "Waiting for materials", miss);
+    } else if (ws->visualState == WORKSHOP_VISUAL_NO_WORKER) {
+        st->tone = DESC_MUTED;
+        snprintf(st->text, DESC_LINE_LEN, "Nobody to work it");
+    } else {
+        st->tone = DESC_MUTED;
+        snprintf(st->text, DESC_LINE_LEN, "Ready, waiting for a worker");
+    }
+
+    // Bills
+    for (int b = 0; b < ws->billCount && b < DESC_CARD_BILLS; b++) {
+        const Bill* bill = &ws->bills[b];
+        const Recipe* recipe = BillRecipe(ws, bill);
+        DescBillCard* c = &out->bills[out->billCount++];
+        c->name.tone = bill->suspended ? DESC_MUTED : DESC_NORMAL;
+        snprintf(c->name.text, DESC_LINE_LEN, "%s", recipe ? recipe->name : "Unknown");
+        if (bill->suspended) {
+            c->paused.tone = bill->suspendedNoStorage ? DESC_WARN : DESC_MUTED;
+            snprintf(c->paused.text, DESC_LINE_LEN, bill->suspendedNoStorage ? "No storage" : "Paused");
+        }
+        c->count.tone = DESC_INFO;
+        if (bill->mode == BILL_DO_X_TIMES) {
+            snprintf(c->count.text, DESC_LINE_LEN, "%d/%d", bill->completedCount, bill->targetCount);
+            if (bill->completedCount >= bill->targetCount) c->count.tone = DESC_GOOD;
+        } else if (bill->mode == BILL_DO_UNTIL_X) {
+            int have = recipe ? CountItemsInStockpiles(recipe->outputType) : 0;
+            snprintf(c->count.text, DESC_LINE_LEN, "have %d/%d", have, bill->targetCount);
+            if (have >= bill->targetCount) c->count.tone = DESC_GOOD;
+        }
+        if (recipe && !bill->suspended && ws->assignedCrafter < 0) {
+            char miss[96];
+            BillMissing(wsIdx, recipe, miss, sizeof(miss));
+            if (miss[0]) { c->needs.tone = DESC_SOFT_BAD; snprintf(c->needs.text, DESC_LINE_LEN, "needs %s", miss); }
+        }
+    }
+
+    // Inputs from
+    out->links.tone = DESC_INFO;
+    if (ws->linkedInputCount == 0) {
+        out->links.tone = DESC_MUTED;
+        snprintf(out->links.text, DESC_LINE_LEN, "Takes from any stockpile");
+    } else {
+        size_t len = (size_t)snprintf(out->links.text, DESC_LINE_LEN, "Takes from stockpile");
+        for (int i = 0; i < ws->linkedInputCount && len < DESC_LINE_LEN; i++)
+            len += (size_t)snprintf(out->links.text + len, DESC_LINE_LEN - len, "%s #%d", i ? "," : "", ws->linkedInputStockpiles[i]);
+    }
+}
+
 void DescribeWorkshopLinks(int wsIdx, DescLines* out) {
     const Workshop* ws = ActiveWorkshop(wsIdx);
     if (!ws) return;

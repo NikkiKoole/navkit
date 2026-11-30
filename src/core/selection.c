@@ -169,6 +169,15 @@ void WorkshopRemoveBill(int wsIdx, int billIdx) {
     AddMessage(TextFormat("Removed bill (now %d)", workshops[wsIdx].billCount), ORANGE);
 }
 
+void WorkshopSetBillMode(int wsIdx, int billIdx, int mode) {
+    Bill* bill = WorkshopBill(wsIdx, billIdx);
+    if (!bill || mode < BILL_DO_X_TIMES || mode > BILL_DO_FOREVER || bill->mode == (BillMode)mode) return;
+    bill->mode = (BillMode)mode;
+    if ((bill->mode == BILL_DO_X_TIMES || bill->mode == BILL_DO_UNTIL_X) && bill->targetCount <= 0)
+        bill->targetCount = 5;
+    bill->completedCount = 0;
+}
+
 void WorkshopCycleBillMode(int wsIdx, int billIdx) {
     Bill* bill = WorkshopBill(wsIdx, billIdx);
     if (!bill) return;
