@@ -2,7 +2,7 @@
 //
 // docs/todo/ui-redesign.md "Plan 2026-11-30". Bottom row, left: the tabs and the faces.
 //
-//    Structure   Zones   Transport   [now] order  <- the open tab's groups (the switch: dev UI)
+//    structure   zones   transport   [now|order]  <- the open tab's groups (the switch: dev UI)
 //   [Wall] [Floor] [Door] [Ladder] ...            <- the open group's tools (greyed: locked)
 //   [Build] [Objects] [Orders] [Dev]  (:)(:|)(:)
 //
@@ -20,8 +20,8 @@
 // The face strip (up to HUD_MAX_FACES people): each face with a line in the colour of why it
 // does what it does now (plan.h: own need / you asked / work / own idea), a dot when a need
 // isn't fine, a yellow frame when selected, red when drafted; hover: name, now, needs. With
-// the strip on, People lists only the animals (and is hidden without any); a bigger group
-// gets the old name list in People instead of faces.
+// The People tab is always there and lists the people by name, then the animals; a group of
+// more than HUD_MAX_FACES has no faces, only the names there.
 //
 // Layout() runs twice per frame, like the inspector panel: from main.c before
 // input (draw == false) to know which screen area to keep clicks out of, and
@@ -321,8 +321,8 @@ static int TabGroups(int tab, const GameToolContext* ctx, const char** out) {
     return n;
 }
 
-static bool TabVisible(int tab, const GameToolContext* ctx, bool faces, int animalTotal) {
-    if (tab == TOOLTAB_PEOPLE) return !(faces && animalTotal == 0);
+static bool TabVisible(int tab, const GameToolContext* ctx) {
+    if (tab == TOOLTAB_PEOPLE) return true;   // always there: the people (also as faces) and animals
     if (tab == TOOLTAB_DEV && !devUI) return false;
     const char* groups[BAR_MAX_GROUPS];
     return TabGroups(tab, ctx, groups) > 0;
@@ -431,6 +431,32 @@ static int ChoiceRow(float x0, float xMax, float y, int count, const char* const
 void DrawSoilPileRadius(float x, float y);   // ui_panels.c: the soil tools' pile radius slider
 #define STRIP_MARGIN 6   // the view strip (below)
 
+// The dev UI's now / order switch: two joined halves, the active one lit. Returns its width.
+static float NowOrderSwitch(float x, float y, bool draw) {
+    const char* halves[2] = {"now", "order"};
+    float h = HUD_BUTTON_H - 6, total = 0;
+    for (int k = 0; k < 2; k++) total += MeasureTextUI(halves[k], HUD_FONT - 2) + 16;
+    if (!draw) return total;
+    float hx = x;
+    y += 3;
+    for (int k = 0; k < 2; k++) {
+        float w = MeasureTextUI(halves[k], HUD_FONT - 2) + 16;
+        Rectangle r = {hx, y, w, h};
+        bool on = (k == 0) == buildNow;
+        bool hover = CheckCollisionPointRec(GetMousePosition(), r);
+        DrawRectangleRec(r, on ? (Color){70, 70, 110, 240} : hover ? (Color){55, 55, 55, 230} : (Color){30, 30, 30, 220});
+        DrawTextShadow(halves[k], (int)(hx + 8), (int)(y + (h - (HUD_FONT - 2)) / 2), HUD_FONT - 2, on ? YELLOW : (Color){150, 150, 150, 255});
+        if (hover) {
+            ui_set_hovered();
+            ui_set_tooltip(k == 0 ? "Build tools work at once (dev)" : "Build tools make orders the workers carry out");
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { ui_consume_click(); if (!on) InputMode_FlipHow(); }
+        }
+        hx += w;
+    }
+    DrawRectangleLinesEx((Rectangle){x, y, total, h}, 1, (Color){120, 120, 160, 255});
+    return total;
+}
+
 // The open tab's panel above the tabs row; returns its top y, widens *rightmost
 static float ToolPanel(float x0, float xMax, float rowsBase, const GameToolContext* ctx, bool draw, float* rightmost) {
     float rowH = HUD_BUTTON_H + HUD_GAP;
@@ -514,7 +540,7 @@ static float ToolPanel(float x0, float xMax, float rowsBase, const GameToolConte
     }
     if (devUI) {   // how build tools work: now (instant) or by order
         float w;
-        if (TextButton(x + 20, y, buildNow ? "[now] order" : "now [order]", false, draw, &w)) InputMode_FlipHow();
+        w = NowOrderSwitch(x + 20, y, draw);
         x += 20 + w;
     }
     if (x > *rightmost) *rightmost = x;
@@ -576,11 +602,11 @@ static Rectangle Layout(bool draw) {
     int moverTotal = CountActiveMovers();
     int animalTotal = CountActiveAnimals();
     bool faces = moverTotal > 0 && moverTotal <= HUD_MAX_FACES;
-    if (openTab >= 0 && !TabVisible(openTab, &ctx, faces, animalTotal)) openTab = -1;
+    if (openTab >= 0 && !TabVisible(openTab, &ctx)) openTab = -1;
     float x = HUD_MARGIN;
     for (int t = TOOLTAB_BUILD; t < TOOLTAB_COUNT; t++) {
-        if (!TabVisible(t, &ctx, faces, animalTotal)) continue;
-        int count = (t != TOOLTAB_PEOPLE) ? 0 : faces ? animalTotal : moverTotal + animalTotal;
+        if (!TabVisible(t, &ctx)) continue;
+        int count = (t != TOOLTAB_PEOPLE) ? 0 : moverTotal + animalTotal;
         const char* name = BarLower(ToolTabName((ToolTab)t));
         const char* label = count > 0 ? TextFormat("%s (%d)", name, count) : name;
         float w = ButtonWidth(label);
@@ -630,7 +656,7 @@ static Rectangle Layout(bool draw) {
 
     if (openTab == TOOLTAB_PEOPLE) {
         int shown = 0;
-        for (int i = 0; !faces && i < moverCount && shown < HUD_MAX_ROSTER; i++) {
+        for (int i = 0; i < moverCount && shown < HUD_MAX_ROSTER; i++) {
             if (!movers[i].active) continue;
             const char* name = MoverDisplayName(i);
             const char* label = movers[i].isDrafted ? TextFormat("[D] %s", name) : name;
