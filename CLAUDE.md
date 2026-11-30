@@ -266,7 +266,7 @@ New per-entity actions go there too; object-level ones as a row in the `Selectio
 (name, label, key, run): the hover keys, the inspector's button row and the `?` help panel read it.
 
 The bottom bar (`src/render/play_hud.c`, bottom left, dev UI on or off) has the tabs
-Huisje (structure) / Spulletjes (objects) / Klusje (orders) / Beestje (who) and, with the dev UI,
+Build / Objects / Orders / People and, with the dev UI,
 Dev. A tab says what a tool is, the game says how (now, by order, bought). Tools are placed by
 `ActionPlace()` (action_registry.c: tab, group, dev flag; a new registry row lands by its mode,
 or set `.tab` / `.group`); games offer them with `GameDef.allTools` or their tool list

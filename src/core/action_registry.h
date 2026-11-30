@@ -12,17 +12,17 @@
 // category does; only the exceptions set .tab / .group / .devOnly in the registry.
 typedef enum {
     TOOLTAB_NONE,
-    TOOLTAB_HUISJE,      // structure: walls, floors, doors, ladders, belts, pipes; zones; transport, town
-    TOOLTAB_SPULLETJES,  // objects: furniture and workshops (bought in dollhouse, built in survival)
-    TOOLTAB_KLUSJE,      // orders: dig, chop, gather, harvest, clean, doors, explore, hunt
-    TOOLTAB_BEESTJE,     // who: people and animals (the faces, the roster)
+    TOOLTAB_BUILD,      // structure: walls, floors, doors, ladders, belts, pipes; zones; transport, town
+    TOOLTAB_OBJECTS,  // objects: furniture and workshops (bought in dollhouse, built in survival)
+    TOOLTAB_ORDERS,      // orders: dig, chop, gather, harvest, clean, doors, explore, hunt
+    TOOLTAB_PEOPLE,     // who: people and animals (the faces, the roster)
     TOOLTAB_DEV,         // the sandbox tools and soil: water, fire, sculpt, ... (dev UI only)
     TOOLTAB_COUNT
 } ToolTab;
 
 typedef struct {
     ToolTab tab;
-    const char* group;      // "Build", "Workshops", ...; NULL = straight in the tab
+    const char* group;      // "Structure", "Workshops", ...; NULL = straight in the tab ("Other")
     InputAction category;   // the category tool it is a kind of (Workshops > Fire pit), else ACTION_NONE
     bool devOnly;
 } ToolPlace;
@@ -88,7 +88,7 @@ extern const int ACTION_REGISTRY_COUNT;
 const ActionDef* GetActionDef(InputAction action);
 
 ToolPlace ActionPlace(InputAction action);
-const char* ToolTabName(ToolTab tab);   // "Huisje", "Spulletjes", "Klusje", "Beestje", "Dev"
+const char* ToolTabName(ToolTab tab);   // "Build", "Objects", "Orders", "People", "Dev"
 
 // Convert barKey char to raylib KEY_* constant
 static inline int KeyFromChar(char c) {

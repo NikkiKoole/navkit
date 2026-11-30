@@ -1,4 +1,4 @@
-// play_hud.h - The play HUD's tab bar: Huisje / Boompje / Beestje (see play_hud.c)
+// play_hud.h - The bottom bar: Build / Objects / Orders / People (+ Dev), the view strip (see play_hud.c)
 #ifndef PLAY_HUD_H
 #define PLAY_HUD_H
 

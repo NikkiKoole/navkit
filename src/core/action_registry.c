@@ -83,7 +83,7 @@ const ActionDef ACTION_REGISTRY[] = {
     },
     {
         .action = ACTION_DRAW_STOCKPILE,
-        .tab = TOOLTAB_HUISJE, .group = "Zones",
+        .tab = TOOLTAB_BUILD, .group = "Zones",
         .hints = { "L-drag create", "R-drag erase" },
         .name = "STOCKPILE",
         .barDisplayText = "Stockpile",
@@ -97,7 +97,7 @@ const ActionDef ACTION_REGISTRY[] = {
     },
     {
         .action = ACTION_DRAW_REFUSE_PILE,
-        .tab = TOOLTAB_HUISJE, .group = "Zones",
+        .tab = TOOLTAB_BUILD, .group = "Zones",
         .hints = { "L-drag create", "R-drag erase" },
         .name = "REFUSE_PILE",
         .barDisplayText = "Refuse pile",
@@ -128,7 +128,7 @@ const ActionDef ACTION_REGISTRY[] = {
     // DRAW > TRANSPORT (category)
     {
         .action = ACTION_DRAW_TRANSPORT,
-        .tab = TOOLTAB_HUISJE, .group = "Transport", .devOnly = true,
+        .tab = TOOLTAB_BUILD, .group = "Transport", .devOnly = true,
         .name = "TRANSPORT",
         .barDisplayText = "traiN",
         .barKey = 'n',
@@ -726,7 +726,7 @@ const ActionDef ACTION_REGISTRY[] = {
     },
     {
         .action = ACTION_WORK_FURNITURE,
-        .tab = TOOLTAB_SPULLETJES, .group = "Furniture",
+        .tab = TOOLTAB_OBJECTS, .group = "Furniture",
         .hints = { "L-drag designate", "R-drag cancel" },
         .name = "FURNITURE",
         .barDisplayText = "Furniture",
@@ -807,7 +807,7 @@ const ActionDef ACTION_REGISTRY[] = {
     
     {
         .action = ACTION_WORK_WORKSHOP,
-        .tab = TOOLTAB_SPULLETJES, .group = "Workshops",
+        .tab = TOOLTAB_OBJECTS, .group = "Workshops",
         .twin = ACTION_DRAW_WORKSHOP,
         .name = "WORKSHOP",
         .barDisplayText = "worksHop",
@@ -1162,7 +1162,7 @@ const ActionDef ACTION_REGISTRY[] = {
     
     {
         .action = ACTION_WORK_OPERATE_DOOR,
-        .tab = TOOLTAB_KLUSJE,
+        .tab = TOOLTAB_ORDERS,
         .name = "DOORS",
         .barDisplayText = "dOors",
         .barKey = 'o',
@@ -1175,7 +1175,7 @@ const ActionDef ACTION_REGISTRY[] = {
     },
     {
         .action = ACTION_WORK_CLEAN,
-        .tab = TOOLTAB_KLUSJE,
+        .tab = TOOLTAB_ORDERS,
         .name = "CLEAN",
         .barDisplayText = "Clean",
         .barKey = 'c',
@@ -1188,7 +1188,7 @@ const ActionDef ACTION_REGISTRY[] = {
     },
     {
         .action = ACTION_WORK_GATHER,
-        .tab = TOOLTAB_HUISJE, .group = "Zones",
+        .tab = TOOLTAB_BUILD, .group = "Zones",
         .name = "GATHER",
         .barDisplayText = "Gather",
         .barKey = 'g',
@@ -1201,7 +1201,7 @@ const ActionDef ACTION_REGISTRY[] = {
     },
     {
         .action = ACTION_WORK_EXPLORE,
-        .tab = TOOLTAB_KLUSJE,
+        .tab = TOOLTAB_ORDERS,
         .name = "EXPLORE",
         .barDisplayText = "Explore",
         .barKey = 'e',
@@ -1214,7 +1214,7 @@ const ActionDef ACTION_REGISTRY[] = {
     },
     {
         .action = ACTION_WORK_HUNT,
-        .tab = TOOLTAB_KLUSJE,
+        .tab = TOOLTAB_ORDERS,
         .name = "HUNT",
         .barDisplayText = "hUnt",
         .barKey = 'u',
@@ -1227,7 +1227,7 @@ const ActionDef ACTION_REGISTRY[] = {
     },
     {
         .action = ACTION_WORK_FARM,
-        .tab = TOOLTAB_HUISJE, .group = "Zones",
+        .tab = TOOLTAB_BUILD, .group = "Zones",
         .hints = { "L-drag designate", "R-drag cancel" },
         .name = "FARM",
         .barDisplayText = "Farm",
@@ -1397,7 +1397,7 @@ const ActionDef ACTION_REGISTRY[] = {
     // DRAW > CITY (category): town roads and lots (town.c, docs/vision/town.md)
     {
         .action = ACTION_DRAW_TOWN,
-        .tab = TOOLTAB_HUISJE, .group = "Town", .devOnly = true,
+        .tab = TOOLTAB_BUILD, .group = "Town", .devOnly = true,
         .name = "CITY",
         .barDisplayText = "City",
         .barKey = 'c',
@@ -1561,7 +1561,7 @@ int GetActionsForContext(InputMode mode, WorkSubMode subMode, InputAction parent
 // ---- Place in the bottom bar (ToolPlace in action_registry.h) ----
 
 const char* ToolTabName(ToolTab tab) {
-    static const char* const names[TOOLTAB_COUNT] = {"", "Huisje", "Spulletjes", "Klusje", "Beestje", "Dev"};
+    static const char* const names[TOOLTAB_COUNT] = {"", "Build", "Objects", "Orders", "People", "Dev"};
     return (tab >= 0 && tab < TOOLTAB_COUNT) ? names[tab] : "";
 }
 
@@ -1587,9 +1587,9 @@ ToolPlace ActionPlace(InputAction action) {
     switch (def->requiredMode) {
         case MODE_WORK:
             switch (def->requiredSubMode) {
-                case SUBMODE_BUILD:   p.tab = TOOLTAB_HUISJE;  p.group = "Build";   break;
-                case SUBMODE_DIG:     p.tab = TOOLTAB_KLUSJE;  p.group = "Dig";     break;
-                case SUBMODE_HARVEST: p.tab = TOOLTAB_KLUSJE;  p.group = "Nature";  break;
+                case SUBMODE_BUILD:   p.tab = TOOLTAB_BUILD;  p.group = "Structure";   break;
+                case SUBMODE_DIG:     p.tab = TOOLTAB_ORDERS;  p.group = "Dig";     break;
+                case SUBMODE_HARVEST: p.tab = TOOLTAB_ORDERS;  p.group = "Nature";  break;
                 default: break;
             }
             break;

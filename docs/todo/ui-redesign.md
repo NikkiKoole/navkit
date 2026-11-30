@@ -35,6 +35,12 @@ readouts (Idle, Z) sit under the Huisje tab.
   `game-structure.md` step 3).
 - Icons on the choices (`ui/icon-list.md`), text as fallback.
 
+- **English names (user, later the same day):** the tabs are **Build / Objects / Orders /
+  People** (+ Dev); the structure group is "Structure". The Dutch names below (Huisje,
+  Spulletjes, Klusje, Beestje) are what they were called while planning.
+- **No breadcrumb (user):** the groups row stays when a tool is picked; the tool's name goes
+  before its choices; mouse hints are right-aligned above the view strip, the bar stops short.
+
 **Layout:**
 
 ```

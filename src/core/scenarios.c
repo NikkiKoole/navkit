@@ -4600,7 +4600,7 @@ static bool BeltWorkshopCheck(char* why, int whyLen) {
 
 // belt-play: a playground for building belts by hand in the play HUD (starts with the dev UI
 // off). Logs stocked in A (west), a sawmill with an empty hopper H, an empty plank pile P
-// (east), and a store M of planks + cordage for ~30 belts. No belts: Huisje -> Build Belt.
+// (east), and a store M of planks + cordage for ~30 belts. No belts: Build -> Structure -> Belt.
 static void PlaceStack(int sp, int x, int y, ItemType type, int count) {
     int it = SpawnItem(x * CELL_SIZE + CELL_SIZE * 0.5f, y * CELL_SIZE + CELL_SIZE * 0.5f, 1, type);
     if (it < 0) return;
@@ -4633,8 +4633,8 @@ static void SetupBeltPlay(void) {
     SpawnMoverAt(12, 13, 1);
     SpawnMoverAt(26, 12, 1);
     currentViewZ = 1;
-    devUI = false;   // the play HUD: Huisje -> Build Belt
-    AddMessage("Belt playground: Huisje -> Build Belt. Lay A -> hopper (west of the sawmill), "
+    devUI = false;   // the play HUD: Build -> Structure -> Belt
+    AddMessage("Belt playground: Build -> Structure -> Belt. Lay A -> hopper (west of the sawmill), "
                "and from the sawmill's output tile (top middle) to P", GREEN);
 }
 
@@ -7369,7 +7369,7 @@ static const Scenario scenarios[] = {
                    NULL,        SetupElevator, ElevatorTickStats, ElevatorPrintStats, ElevatorCheck, 48, 32},
     {"belt-workshop", "A belt feeds a sawmill's hopper stockpile, a second belt carries the planks from its output tile, 3 movers",
                    NULL,        SetupBeltWorkshop, NULL, BeltWorkshopPrintStats, BeltWorkshopCheck, 48, 24},
-    {"belt-play",  "Playground: build belts yourself in the play HUD (Huisje -> Build Belt); logs, a sawmill with an empty hopper, planks + cordage, 3 movers",
+    {"belt-play",  "Playground: build belts yourself in the play HUD (Build -> Structure -> Belt); logs, a sawmill with an empty hopper, planks + cordage, 3 movers",
                    NULL,        SetupBeltPlay, NULL, BeltWorkshopPrintStats, NULL, 48, 24},
     {"powder-fire", "Gunpowder and fire: a grass fire creeps to a gunpowder and a pile of 8 (twice the bang); one more past a firebreak and a granite wall stays",
                    NULL,        SetupPowderFire, NULL, PowderFirePrintStats, PowderFireCheck, 48, 32},

@@ -1015,7 +1015,7 @@ static void RunToolTree(const CmdValue* v) {
     const GameDef* game = GameActive();
     GameToolContext ctx = GameToolContextNow();
     FindSay(TextFormat("Tools for %s%s:", game ? game->label : "(no game)", all ? " (all, * = dev)" : ", dev UI off"));
-    for (int tab = TOOLTAB_HUISJE; tab < TOOLTAB_COUNT; tab++) {
+    for (int tab = TOOLTAB_BUILD; tab < TOOLTAB_COUNT; tab++) {
         // groups in registry order; a line per group
         const char* groups[32];
         int groupCount = 0;
@@ -1223,7 +1223,7 @@ static const CommandDef commandTable[] = {
       0, { { 0 } }, RunSupport, NULL },
     { "cutscene", "Rendering & Debug", "Play the test cutscene", 0, { { 0 } }, RunCutscene, NULL },
     { "shake", "Rendering & Debug", "Screen shake: small, medium, large", 1, { ARG_CHOICE("size", shakeChoices) }, RunShake, NULL },
-    { "bar", "Dev", "Open a bottom bar tab and group by name: bar huisje, bar klusje dig",
+    { "bar", "Dev", "Open a bottom bar tab and group by name: bar build, bar orders dig",
       1, { { .name = "tab", .type = CARG_TEXT } }, RunBar, NULL },
     { "tooltree", "Dev", "The bottom bar's tools by tab and group, as the active game offers them with the dev UI off (all: every tool, * = dev)",
       1, { { .name = "all", .type = CARG_CHOICE, .optional = true, .choices = tooltreeChoices, .choiceCount = 1 } }, RunToolTree, NULL },

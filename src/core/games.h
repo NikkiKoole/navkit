@@ -26,9 +26,9 @@ typedef struct {
 
 // The play HUD's tabs (bottom left): what things are, not which mode makes them.
 typedef enum {
-    HUD_TAB_BUILD,      // "Huisje": everything constructed (stockpiles, workshops, beds)
-    HUD_TAB_NATURE,     // "Boompje": terrain, plants, gathering
-    HUD_TAB_CREATURES,  // "Beestje": movers and animals (the roster)
+    HUD_TAB_BUILD,      // (the bottom bar now places tools by ActionPlace, action_registry.h)
+    HUD_TAB_NATURE,     // terrain, plants, gathering
+    HUD_TAB_CREATURES,  // movers and animals (the roster)
     HUD_TAB_COUNT
 } HudTab;
 
