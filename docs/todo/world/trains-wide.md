@@ -49,9 +49,26 @@
   6000 ticks: chose 37, boarded 34, off at their stop 29, gave up 0; expected 13.4 s to the other
   stop, took 13.8 s; arrivals 311 vs 298 with `--set wideRideChoice 0`. At the default
   `wideCartSpeed` 6 (walking pace is 6.2 cells/s) nobody rides: a cart needs ~4x walking, as trains.
-- **Next for riding**: jobs riding too (the 1-wide train's job cases: not on the pickup leg, clear
-  on pickup / cancel), E on a cart / stop for the selected mover, walking on and off instead of the
-  jump, stops built in game, a faster default `wideCartSpeed`.
+- **Haulers ride** (setting `wideRideHaul`, on; 2026-11-30): a stockpile haul (`JOBTYPE_HAUL`) chooses
+  the cart the same way as an own trip, on both its walks: out to the item and carrying it to its
+  slot (unlike the 1-wide train, which never rides to a pickup). It rides with its load (drawn on its
+  seat) and walks the rest; the job stays its job. While that ride runs, `RunPickupStep` /
+  `RunCarryStep` leave the goal alone (`WideRideOnJob`); a job that ends or is cancelled takes it out
+  of the line or off the cart onto its feet (`WideRideJobEnded`, from `CancelJob`). Other jobs
+  (blueprints, workshops, refuel, water pots) still walk: their own walking code resets the goal when
+  the path runs out, which would pull a waiting rider out of line. Scenario `widetrack-haul` (108-cell
+  line, a stop at each end, one 2-car cart, 45 rocks west, the stockpile east, 4 haulers), 12000 ticks:
+  25 rocks in with riding against 23 walking (`--set wideRideHaul 0`); every rock went by cart, no
+  empty ride back. Why: an idle hauler is matched to an item only within 50 cells of it
+  (`MOVER_SEARCH_RADIUS`, item-to-hauler) or the item within 100 of the hauler (`WorkGiver_Haul`), so
+  a hauler that delivered at the far end wanders until it is near enough to the next rock, and from
+  there walking wins. The line makes hauls longer than the job search looks: a hauler near a stop
+  should see items near the other stops (next). Tests `widetrack_haul`.
+  Also fixed: an own rider taken over by a job or a need while on its way to the platform walked on to
+  the trip it had before (the job's goal was set only once that path ran out); now it drops the path.
+- **Next for riding**: job search over the line (above), the other job kinds, E on a cart / stop
+  for the selected mover, walking on and off instead of the jump, stops built in game, a faster
+  default `wideCartSpeed`.
 - **Drawn with the mouse** (user's pick: drag a route): Draw > traiN (N) > Wide track (W). Press and
   release snap to grid corners; a drag lays a straight, one corner (`wideCurveRadius`) and a
   straight, the first leg along the longer side, previewed in the tiles (green, or red with why:
@@ -98,6 +115,7 @@ Settings (sidebar group *Entities/Wide track*): `wideCartSpeed`, `wideCurveRadiu
 | Console `widetrack` | `src/ui/commands.c` |
 | Scenario `widetrack-loop` (loop + 2-car cart, S-bend line + 1-car cart going back and forth, 12 movers crossing) | `src/core/scenarios.c`, in `scenarios-check` |
 | Tests: cells of straights and curves, positions along a loop, bodies on cells, coupling, running, not saved | `tests/test_widetrack.c` |
+| Scenario `widetrack-haul` (haulers ride with their load) | `src/core/scenarios.c`, in `scenarios-check` |
 
 Cleared with every new grid (`InitGrid...`), scenario reset, game start and load: nothing reaches a save.
 

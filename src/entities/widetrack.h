@@ -173,6 +173,15 @@ bool WideTrackRiding(int moverIdx);    // on a seat: carts move it (mover update
 #define WT_WAIT_MAX 60.0f          // seconds in line before walking after all
 #define WT_GAVE_UP_COOLDOWN 30.0f  // seconds before a mover that gave up considers a cart again
 extern bool wideRideChoice;
+// Haulers too (setting wideRideHaul): a stockpile haul (JOBTYPE_HAUL) chooses the cart the same
+// way on both its walks, out to the item and carrying it to its slot. Other jobs don't yet: their
+// own walking code would pull a waiting rider out of line.
+// While that ride runs the job leaves the mover's goal alone (WideRideOnJob); a job that ends or
+// is cancelled takes it off the cart or out of the line (WideRideJobEnded, from CancelJob).
+extern bool wideRideHaul;
+extern int wideRideHaulers, wideRideLoaded;   // haul walks that chose a cart, of those carrying (headless stats)
+bool WideRideOnJob(int moverIdx);
+void WideRideJobEnded(int moverIdx);
 bool WideRideMaybeTake(int moverIdx);   // true: redirected to a stop
 // The best stop pair for walking from the mover to goal, and that trip's seconds; false: none
 bool WideRideBestTrip(int moverIdx, int goalX, int goalY, int goalZ, int* from, int* to, float* seconds);

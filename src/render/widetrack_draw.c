@@ -200,6 +200,7 @@ static void WtDrawRider(int mi) {
     Rectangle dest = { sx - size * 0.5f, sy - size * 0.5f, size, size };
     if (moverFaces) DrawMoverFace(dest, MoverFaceView(mi, m), MoverMouth(mi, m), col);
     else DrawTexturePro(atlas, SpriteGetRect(SPRITE_head), dest, (Vector2){ 0, 0 }, 0, col);
+    DrawCarriedItem(m, sx, sy, currentViewZ, forceDaylight ? WHITE : GetSkyColorForTime(timeOfDay));   // a hauler's load
 }
 
 void DrawWideCarts(void) {

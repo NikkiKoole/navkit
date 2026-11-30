@@ -905,6 +905,8 @@ static const Setting settings[] = {
       "Mark the cells a car sweeps outside the 2-wide track: red = the body covers the cell's centre (real overhang on curves), orange = only a corner clips it."),
     SET_BOOL("wideRideChoice", "Movers Choose Carts", "Entities/Wide track", wideRideChoice,
       "A mover without a job takes a 2-wide cart when walking to a stop, waiting, riding and walking on beats walking its path by 10%. Off = only ordered rides (widetrack ride)."),
+    SET_BOOL("wideRideHaul", "Haulers Ride Carts", "Entities/Wide track", wideRideHaul,
+      "With Movers Choose Carts on: a hauler takes a 2-wide cart the same way, out to the item and back with it to the stockpile (it rides with its load). Other jobs walk."),
 
     // --- Elevators ---
     SET_FLOAT("elevatorSpeed", "Speed (levels/s)", "Entities/Elevators", elevatorSpeed, 0.1f, 0.2f, 10.0f,

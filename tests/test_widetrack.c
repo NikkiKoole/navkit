@@ -10,6 +10,10 @@ static bool test_verbose = false;
 #include "../src/world/grid.h"
 #include "../src/entities/widetrack.h"
 #include "../src/entities/mover.h"
+#include "../src/entities/jobs.h"
+#include "../src/entities/items.h"
+#include "../src/entities/stockpiles.h"
+#include "../src/world/cell_defs.h"
 #include "../src/core/time.h"
 #include "test_helpers.h"
 #include <math.h>
@@ -378,7 +382,7 @@ describe(widetrack_choice) {
         wideRideChoice = false;
         expect(!WideRideMaybeTake(0));
         wideRideChoice = true;
-        movers[0].currentJobId = 3;   // a job's walk: not yet
+        movers[0].currentJobId = 3;   // a job that isn't a haul (here: no job at all in slot 3) walks
         expect(!WideRideMaybeTake(0));
     }
 
@@ -412,6 +416,99 @@ describe(widetrack_choice) {
         wideCartSpeed = 25.0f;
         movers[0].pathLength = 1;
         expect(!WideRideMaybeTake(0));               // cooling down
+    }
+}
+
+// After ChoiceSetup: a haul job for mover 0, a rock at `rockX` on row 8, a 1x1 rock stockpile at (41, 8)
+static int HaulSetup(int rockX, bool carrying) {
+    ClearItems();
+    ClearStockpiles();
+    ClearJobs();
+    int sp = CreateStockpile(41, 8, 0, 1, 1);
+    for (int t = 0; t < ITEM_TYPE_COUNT; t++) SetStockpileFilter(sp, (ItemType)t, t == ITEM_ROCK);
+    int it = SpawnItem((rockX + 0.5f) * CELL_SIZE, 8.5f * CELL_SIZE, 0.0f, ITEM_ROCK);
+    int j = CreateJob(JOBTYPE_HAUL);
+    jobs[j].assignedMover = 0;
+    jobs[j].targetStockpile = sp;
+    jobs[j].targetSlotX = 41;
+    jobs[j].targetSlotY = 8;
+    if (carrying) {
+        items[it].state = ITEM_CARRIED;
+        jobs[j].carryingItem = it;
+        jobs[j].targetItem = -1;
+        jobs[j].step = STEP_CARRYING;
+    } else {
+        items[it].reservedBy = 0;
+        jobs[j].targetItem = it;
+        jobs[j].carryingItem = -1;
+        jobs[j].step = STEP_MOVING_TO_PICKUP;
+        movers[0].goal = (Point){ rockX, 8, 0 };
+    }
+    movers[0].currentJobId = j;
+    return j;
+}
+
+describe(widetrack_haul) {
+    it("a hauler carrying a rock far takes the cart with it, rides, and walks on to the stockpile") {
+        int a, b;
+        int li = ChoiceSetup(&a, &b);
+        int j = HaulSetup(8, true);
+        int c = WideCartSpawn(li, 0.0f, 1);
+        expect(WideRideMaybeTake(0));
+        expect(wideRideHaulers == 1 && wideRideLoaded == 1);
+        expect(WideRideOnJob(0));
+        movers[0].pathLength = 0;
+        for (int t = 0; t < 80 && wideRideArrivals == 0; t++) {
+            WideTrackTick(0.1f);
+            if (WideTrackRiding(0)) expect(wtCarts[c].atStop >= 0 || jobs[j].carryingItem >= 0);
+        }
+        expect(wideRideArrivals == 1 && WideRideState(0) == WT_RIDE_NONE);
+        expect(movers[0].currentJobId == j && jobs[j].step == STEP_CARRYING);   // still its job
+        expect(movers[0].goal.x == 41 && movers[0].goal.y == 8);
+        expect(!WideRideOnJob(0));
+    }
+
+    it("a hauler going for a far rock rides out to it too") {
+        int a, b;
+        int li = ChoiceSetup(&a, &b);
+        movers[0].x = 40.5f * CELL_SIZE;   // at the east end, the rock at the west end
+        HaulSetup(6, false);
+        WideCartSpawn(li, wtLines[li].length, 1);
+        expect(WideRideMaybeTake(0));
+        expect(wideRideHaulers == 1 && wideRideLoaded == 0);
+        expect(movers[0].goal.x >= 39 && WideRideState(0) == WT_RIDE_WALKING);   // to stop B's platform, by it
+    }
+
+    it("other jobs walk, and so does a hauler with the setting off") {
+        int a, b;
+        int li = ChoiceSetup(&a, &b);
+        int j = HaulSetup(8, true);
+        WideCartSpawn(li, 0.0f, 1);
+        wideRideHaul = false;
+        expect(!WideRideMaybeTake(0));
+        wideRideHaul = true;
+        jobs[j].type = JOBTYPE_HAUL_TO_BLUEPRINT;
+        expect(!WideRideMaybeTake(0));
+        jobs[j].type = JOBTYPE_HAUL;
+        expect(WideRideMaybeTake(0));
+    }
+
+    it("a haul cancelled on the cart takes the hauler off, onto its feet") {
+        int a, b;
+        int li = ChoiceSetup(&a, &b);
+        HaulSetup(8, true);
+        int c = WideCartSpawn(li, 0.0f, 1);
+        expect(WideRideMaybeTake(0));
+        movers[0].pathLength = 0;
+        for (int t = 0; t < 80 && !WideTrackRiding(0); t++) WideTrackTick(0.1f);
+        expect(WideTrackRiding(0));
+        for (int t = 0; t < 10; t++) WideTrackTick(0.1f);   // under way
+        CancelJob(&movers[0], 0);
+        expect(WideRideState(0) == WT_RIDE_NONE && !WideRideOnJob(0));
+        expect(wtCarts[c].seat[0][0] == -1);
+        int mx = (int)(movers[0].x / CELL_SIZE), my = (int)(movers[0].y / CELL_SIZE);
+        expect(IsCellWalkableAt(0, my, mx));
+        expect(movers[0].currentJobId == -1);
     }
 }
 
@@ -567,6 +664,7 @@ int main(int argc, char* argv[]) {
     test(widetrack_cars);
     test(widetrack_rides);
     test(widetrack_choice);
+    test(widetrack_haul);
     test(widetrack_draw_routes);
     test(widetrack_not_saved);
     return summary();

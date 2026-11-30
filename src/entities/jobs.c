@@ -912,6 +912,8 @@ static JobRunResult RunPickupStep(Job* job, Mover* mover, Point nextGoal) {
         return JOBRUN_FAIL;
     }
 
+    if (WideRideOnJob((int)(mover - movers))) return JOBRUN_RUNNING;   // on its way by 2-wide cart (widetrack.h)
+
     float dx = mover->x - item->x;
     float dy = mover->y - item->y;
     float distSq = dx * dx + dy * dy;
@@ -969,8 +971,9 @@ static JobRunResult RunCarryStep(Job* job, Mover* mover, int destX, int destY, i
     int itemIdx = job->carryingItem;
     if (itemIdx < 0 || !items[itemIdx].active) return JOBRUN_FAIL;
 
-    // Transport: mover is en route via train — don't override goal or detect stuck
-    if (mover->transportState != TRANSPORT_NONE) {
+    // Transport: mover is en route via train or a 2-wide cart (to the platform, in line, riding:
+    // widetrack.h) — don't override goal or detect stuck
+    if (mover->transportState != TRANSPORT_NONE || WideRideOnJob((int)(mover - movers))) {
         // Still update carried item position
         items[itemIdx].x = mover->x;
         items[itemIdx].y = mover->y;
@@ -4031,6 +4034,7 @@ void JobsTick(void) {
             m->needsRepath = false;
             m->timeWithoutProgress = 0.0f;
             // Clear stale transport state so next job starts fresh
+            WideRideJobEnded(i);
             m->transportState = TRANSPORT_NONE;
             m->transportStation = -1;
             m->transportExitStation = -1;
@@ -4240,6 +4244,7 @@ static void ReleaseBlueprintHaulUnits(Job* job, const char* who) {
 
 void CancelJob(void* moverPtr, int moverIdx) {
     Mover* m = (Mover*)moverPtr;
+    WideRideJobEnded(moverIdx);   // off a 2-wide cart / out of its stop's line first (widetrack.h)
 
     // Clean up transport state if active
     if (m->transportState != TRANSPORT_NONE) {
