@@ -138,7 +138,7 @@ test_town_SRC        := tests/test_town.c
 # Both unity.c and test_unity.c #include all .c/.h files, but make doesn't
 # know about those includes. Without this, changing a header (e.g. adding an
 # enum value) won't trigger a rebuild, causing stale-object bugs.
-GAME_SOURCES := $(wildcard src/*.h src/*.c src/**/*.h src/**/*.c nav/*.h nav/*.c tests/test_unity.c)
+GAME_SOURCES := $(wildcard src/*.h src/*.c src/**/*.h src/**/*.c nav/*.h nav/*.c tests/test_unity.c assets/*.h)
 
 # Precompile test_unity.o once (the expensive part)
 $(TEST_UNITY_OBJ): $(GAME_SOURCES) $(RAYLIB_LIB) | $(BINDIR)
