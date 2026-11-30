@@ -10,7 +10,7 @@
 #include "../entities/mover.h"
 
 // Current save version (bump when save format changes)
-#define CURRENT_SAVE_VERSION 128
+#define CURRENT_SAVE_VERSION 129
 
 // Minimum supported save version (older saves are rejected)
 #define MIN_SAVE_VERSION 82
@@ -166,6 +166,9 @@ _Static_assert(offsetof(Item, firstChild) == ITEM_V107_SIZE, "Item v107 layout m
 // header's allowedTypes grows from V127_ITEM_TYPE_COUNT. v123-v127 headers are read as
 // StockpileV127. Older saves: old stockpiles don't take straw.
 #define V128_STRAW 128
+// v129: 2-wide track (widetrack.h): settings, lines as their pieces, carts, stops and riders, right
+// after the mechanisms (before the end marker). Older saves: none.
+#define V129_WIDE_TRACK 129
 #define V127_ITEM_TYPE_COUNT 86
 #define V122_MAX_STOCKPILES 64
 #define V122_ITEM_TYPE_COUNT 86

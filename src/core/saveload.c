@@ -679,6 +679,8 @@ bool SaveWorld(const char* filename) {
     fwrite(&weatherState, sizeof(WeatherState), 1, f);
     // v125+: levers, plates, links, doors waiting to lock (mechanisms.h)
     MechanismsSave(f);
+    // v129+: 2-wide track
+    WideTrackSave(f);
     
     // === END MARKER ===
     marker = MARKER_END;
@@ -1911,7 +1913,13 @@ bool LoadWorld(const char* filename) {
     // Levers, plates, links (v125+); older saves: none
     ClearMechanisms();
     if (version >= V125_MECHANISMS) MechanismsLoad(f);
-    ClearWideTrack();   // 2-wide track (spike) is not saved: a load has none
+    // 2-wide track (v129+); older saves: none
+    ClearWideTrack();
+    if (version >= V129_WIDE_TRACK && !WideTrackLoad(f)) {
+        printf("ERROR: wide track section cut short\n");
+        fclose(f);
+        return false;
+    }
     
     // === END MARKER ===
     fread(&marker, sizeof(marker), 1, f);

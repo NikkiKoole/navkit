@@ -34,7 +34,7 @@ bool wideRideChoice = true;
 bool wideRideHaul = true;
 int wideRideHaulers = 0, wideRideLoaded = 0;
 
-// Per mover ride state (not saved: the track isn't either)
+// Per mover ride state (saved: WideTrackSave)
 static uint8_t wtRideState[MAX_MOVERS];        // WtRideState
 static int8_t  wtRideFrom[MAX_MOVERS], wtRideTo[MAX_MOVERS];
 static int8_t  wtRideCart[MAX_MOVERS], wtRideCar[MAX_MOVERS], wtRideSeat[MAX_MOVERS];
@@ -1480,4 +1480,104 @@ void WideTrackTick(float dt) {
             }
         }
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Save / load (v129, saveload.c: after the mechanisms). Lines are kept as their pieces (start,
+// heading, what each piece is) and laid again on load: the polyline, footprint and crossings are
+// derived. Carts and stops are raw (their line indices stay: a line goes back into its own slot),
+// riders one record per mover that is on a ride or gave one up.
+typedef struct {
+    uint8_t state, own;
+    int8_t from, to, cart, car, seat;
+    Point goal, plat;
+    float since, gaveUpAt, choseAt, expect;
+    int job;
+} WtRideRec;
+
+void WideTrackSave(FILE* f) {
+    float fs[5] = { wideCartSpeed, wideCarLength, wideCarWidth, wideCarBogies, wideCarGap };
+    fwrite(fs, sizeof(float), 5, f);
+    int32_t radius = wideCurveRadius;
+    fwrite(&radius, sizeof(radius), 1, f);
+    uint8_t flags[2] = { wideRideChoice, wideRideHaul };
+    fwrite(flags, 1, 2, f);
+    static WtProto pr[WT_MAX_PIECES];
+    for (int li = 0; li < WT_MAX_LINES; li++) {
+        const WtLine* L = &wtLines[li];
+        uint8_t active = L->active && L->pieceCount > 0;
+        fwrite(&active, 1, 1, f);
+        if (!active) continue;
+        int32_t head[5] = { L->z, L->pieces[0].x, L->pieces[0].y, L->pieces[0].dir, L->pieceCount };
+        fwrite(head, sizeof(int32_t), 5, f);
+        ProtosOf(L, pr);
+        fwrite(pr, sizeof(WtProto), (size_t)L->pieceCount, f);
+    }
+    fwrite(wtCarts, sizeof(WtCart), WT_MAX_CARTS, f);
+    fwrite(wtStops, sizeof(WtStop), WT_MAX_STOPS, f);
+    int32_t n = 0;
+    for (int i = 0; i < moverCount; i++) if (wtRideState[i] != WT_RIDE_NONE || wtRideOwn[i] || wtRideGaveUpAt[i] > 0.0f) n++;
+    fwrite(&n, sizeof(n), 1, f);
+    for (int i = 0; i < moverCount; i++) {
+        if (!(wtRideState[i] != WT_RIDE_NONE || wtRideOwn[i] || wtRideGaveUpAt[i] > 0.0f)) continue;
+        int32_t idx = i;
+        WtRideRec r = { wtRideState[i], wtRideOwn[i], wtRideFrom[i], wtRideTo[i], wtRideCart[i], wtRideCar[i],
+                        wtRideSeat[i], wtRideGoal[i], wtRidePlat[i], wtRideSince[i], wtRideGaveUpAt[i],
+                        wtRideChoseAt[i], wtRideExpect[i], wtRideJob[i] };
+        fwrite(&idx, sizeof(idx), 1, f);
+        fwrite(&r, sizeof(r), 1, f);
+    }
+}
+
+bool WideTrackLoad(FILE* f) {
+    ClearWideTrack();
+    float fs[5];
+    int32_t radius;
+    uint8_t flags[2];
+    if (fread(fs, sizeof(float), 5, f) != 5 || fread(&radius, sizeof(radius), 1, f) != 1 ||
+        fread(flags, 1, 2, f) != 2) return false;
+    wideCartSpeed = fs[0]; wideCarLength = fs[1]; wideCarWidth = fs[2]; wideCarBogies = fs[3]; wideCarGap = fs[4];
+    wideCurveRadius = radius;
+    wideRideChoice = flags[0]; wideRideHaul = flags[1];
+    static WtProto pr[WT_MAX_PIECES];
+    for (int li = 0; li < WT_MAX_LINES; li++) {
+        uint8_t active;
+        if (fread(&active, 1, 1, f) != 1) return false;
+        if (!active) continue;
+        int32_t head[5];
+        if (fread(head, sizeof(int32_t), 5, f) != 5) return false;
+        if (head[4] <= 0 || head[4] > WT_MAX_PIECES) return false;
+        if (fread(pr, sizeof(WtProto), (size_t)head[4], f) != (size_t)head[4]) return false;
+        char err[96];
+        if (BuildLine(&wtBuild, head[1], head[2], head[0], head[3], pr, head[4], err, sizeof(err))) PutLine(li, &wtBuild);
+        else { TraceLog(LOG_WARNING, "wide track line %d not restored: %s", li, err); }
+    }
+    if (fread(wtCarts, sizeof(WtCart), WT_MAX_CARTS, f) != WT_MAX_CARTS) return false;
+    if (fread(wtStops, sizeof(WtStop), WT_MAX_STOPS, f) != WT_MAX_STOPS) return false;
+    int32_t n;
+    if (fread(&n, sizeof(n), 1, f) != 1 || n < 0 || n > MAX_MOVERS) return false;
+    for (int k = 0; k < n; k++) {
+        int32_t i;
+        WtRideRec r;
+        if (fread(&i, sizeof(i), 1, f) != 1 || fread(&r, sizeof(r), 1, f) != 1) return false;
+        if (i < 0 || i >= MAX_MOVERS) continue;
+        wtRideState[i] = r.state; wtRideOwn[i] = r.own; wtRideFrom[i] = r.from; wtRideTo[i] = r.to;
+        wtRideCart[i] = r.cart; wtRideCar[i] = r.car; wtRideSeat[i] = r.seat;
+        wtRideGoal[i] = r.goal; wtRidePlat[i] = r.plat; wtRideSince[i] = r.since;
+        wtRideGaveUpAt[i] = r.gaveUpAt; wtRideChoseAt[i] = r.choseAt; wtRideExpect[i] = r.expect;
+        wtRideJob[i] = r.job;
+        if (r.own) wtOwnRides++;
+    }
+    // Anything on a line that did not come back goes too (riders get off where they are)
+    for (int ci = 0; ci < WT_MAX_CARTS; ci++) {
+        WtCart* c = &wtCarts[ci];
+        if (c->active && (c->line < 0 || c->line >= WT_MAX_LINES || !wtLines[c->line].active)) {
+            UnseatAll(ci);
+            c->active = false;
+        }
+    }
+    for (int s = 0; s < WT_MAX_STOPS; s++)
+        if (wtStops[s].active && (wtStops[s].line < 0 || wtStops[s].line >= WT_MAX_LINES || !wtLines[wtStops[s].line].active))
+            RemoveStop(s);
+    return true;
 }

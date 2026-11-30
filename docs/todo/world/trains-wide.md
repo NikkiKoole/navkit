@@ -1,7 +1,7 @@
 # 2-wide track and carts (spike)
 
-> Status: spike, dev only, not saved. Branch `widetrack` (worktree `../navkit-widetrack`), not
-> pushed; started from PR #5 (`cursor/widetrack-spike-06c2`), with master (Town compost, PR #4)
+> Status: spike, dev only, saved (v129). On master since 2026-11-30 (branch `widetrack`, worktree
+> `../navkit-widetrack`, merged); started from PR #5 (`cursor/widetrack-spike-06c2`), with master (Town compost, PR #4)
 > merged in. Next to the 1-wide track of `trains.md`, which stays as the minecart gauge (trains,
 > subway, freight untouched). Placeholder drawing: no tiles yet.
 
@@ -88,7 +88,7 @@
   (the sides that connect, n-e-s-w order, as `rail_*`).
 - **Defaults are the tile look now**: radius 1, car 3 x 2, bogies 1.5, gap 1.75 (`widetrack-loop`
   still passes; the spike's numbers below were measured with `--set wideCurveRadius 4 --set
-  wideCarBogies 2 --set wideCarGap 1`). Not saved yet: a drawn layout is gone after a load.
+  wideCarBogies 2 --set wideCarGap 1`). Saved since v129 (see below).
 
 ## Try it
 
@@ -114,10 +114,15 @@ Settings (sidebar group *Entities/Wide track*): `wideCartSpeed`, `wideCurveRadiu
 | Placeholder drawing: `WtDrawPiece`, `WtDrawCar` are the two places tiles go | `src/render/widetrack_draw.c` |
 | Console `widetrack` | `src/ui/commands.c` |
 | Scenario `widetrack-loop` (loop + 2-car cart, S-bend line + 1-car cart going back and forth, 12 movers crossing) | `src/core/scenarios.c`, in `scenarios-check` |
-| Tests: cells of straights and curves, positions along a loop, bodies on cells, coupling, running, not saved | `tests/test_widetrack.c` |
+| Tests: cells of straights and curves, positions along a loop, bodies on cells, coupling, running, save round trips (riders on a seat ride on after a load) | `tests/test_widetrack.c` |
 | Scenario `widetrack-haul` (haulers ride with their load) | `src/core/scenarios.c`, in `scenarios-check` |
 
-Cleared with every new grid (`InitGrid...`), scenario reset, game start and load: nothing reaches a save.
+Cleared with every new grid (`InitGrid...`), scenario reset and game start. **Saved (v129,
+2026-11-30)**: `WideTrackSave`/`WideTrackLoad` after the mechanisms: the wide track settings
+(speed, car shape, curve radius, choice/haul toggles), each line as its start vertex, heading and
+pieces (laid again on load: polyline, footprint and crossings are derived), carts and stops raw
+(lines go back into their own slots), one record per mover on a ride (or that gave one up).
+Checked: `widetrack-haul` saved at tick 3000, loaded and run on: haulers board and ride.
 
 ## The model
 
@@ -180,7 +185,7 @@ Defaults: radius 4, car 3 x 2 cells, bogies 2 apart, loop 30 x 16.
 
 1. **Look**: the user's tiles (radius-1 corner + straight) drawn in `WtDrawPiece`; then a cart
    sprite in `WtDrawCar`; decide car size; then 45-degree diagonals (model + tiles).
-2. **Save** (version bump, lines as pieces, carts as line + s), stations and freight carried over from
+2. ~~Save~~ (done, v129). Stations and freight carried over from
    1-wide (platform along a straight; cargo stockpiles), coupled cars on open lines.
 3. **Switches** (mechanism targets), several carts per line with block reservation, level crossings.
 4. **Building**: track pieces as blueprints with materials and a build job, play HUD tool.

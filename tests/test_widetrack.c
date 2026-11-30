@@ -1,6 +1,6 @@
 // 2-wide track spike (src/entities/widetrack.c, docs/todo/world/trains-wide.md): the centre line on
 // cell corners, the cells straights and curves cover, positions along a loop, car bodies on cells,
-// carts running and reversing, stops and riders on seats, and that the track never reaches a save.
+// carts running and reversing, stops and riders on seats, and saving it all.
 #include "../vendor/c89spec.h"
 #include "../vendor/raylib.h"
 
@@ -641,17 +641,54 @@ describe(widetrack_draw_routes) {
     }
 }
 
-describe(widetrack_not_saved) {
-    it("a save holds no wide track, and a load clears it") {
+describe(widetrack_saved) {
+    it("a save keeps the lines, carts and stops; a load lays the lines again the same") {
         Fresh();
         char err[96];
         int li = WideTrackLoop(8, 6, 1, 30, 16, err, sizeof(err));
-        WideCartSpawn(li, 0.0f, 2);
+        int lj = WideTrackLay(4, 30, 1, 0, "12", err, sizeof(err));
+        int c = WideCartSpawn(li, 7.5f, 2);
+        int st = WideStopAdd(lj, 6.0f);
+        wideCarGap = 1.25f;
+        float len = wtLines[li].length;
+        int foot = wtLines[li].footCount, pieces = wtLines[li].pieceCount;
         expect(SaveWorld("/tmp/test_widetrack_save.bin"));
-        expect(WideTrackAny());                     // saving leaves it alone
+        ClearWideTrack();
+        wideCarGap = 1.0f;
         expect(LoadWorld("/tmp/test_widetrack_save.bin"));
-        expect(!WideTrackAny());
-        expect(WideCartCount() == 0);
+        expect(wtLines[li].active && wtLines[li].closed && wtLines[lj].active && !wtLines[lj].closed);
+        expect(wtLines[li].pieceCount == pieces && wtLines[li].footCount == foot);
+        expect(Near(wtLines[li].length, len, 1e-4f));
+        expect(wtCarts[c].active && wtCarts[c].line == li && wtCarts[c].cars == 2 && Near(wtCarts[c].s, 7.5f, 1e-4f));
+        expect(wtStops[st].active && wtStops[st].line == lj && Near(wtStops[st].s, 6.0f, 1e-4f));
+        expect(Near(wideCarGap, 1.25f, 1e-6f));
+        remove("/tmp/test_widetrack_save.bin");
+    }
+
+    it("a rider on its seat at the save rides on after the load and gets off at its stop") {
+        int a, b;
+        int li = RideSetup(&a, &b);
+        int c = WideCartSpawn(li, 0.0f, 1);
+        expect(WideRideJoin(0, a, b));
+        WideTrackTick(1.0f);
+        expect(WideTrackRiding(0));
+        expect(SaveWorld("/tmp/test_widetrack_save.bin"));
+        ClearWideTrack();
+        expect(!WideTrackRiding(0));
+        expect(LoadWorld("/tmp/test_widetrack_save.bin"));
+        expect(WideTrackRiding(0) && wtCarts[c].seat[0][0] == 0);
+        for (int t = 0; t < 60 && WideRideState(0) == WT_RIDE_RIDING; t++) WideTrackTick(0.25f);
+        expect(WideRideState(0) == WT_RIDE_ARRIVED && wtCarts[c].atStop == b);
+        remove("/tmp/test_widetrack_save.bin");
+    }
+
+    it("a world without wide track loads none") {
+        Fresh();
+        expect(SaveWorld("/tmp/test_widetrack_save.bin"));
+        char err[96];
+        WideTrackLay(4, 10, 0, 0, "5", err, sizeof(err));
+        expect(LoadWorld("/tmp/test_widetrack_save.bin"));
+        expect(!WideTrackAny() && WideCartCount() == 0);
         remove("/tmp/test_widetrack_save.bin");
     }
 }
@@ -666,6 +703,6 @@ int main(int argc, char* argv[]) {
     test(widetrack_choice);
     test(widetrack_haul);
     test(widetrack_draw_routes);
-    test(widetrack_not_saved);
+    test(widetrack_saved);
     return summary();
 }

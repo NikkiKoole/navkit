@@ -12,8 +12,8 @@
 // the middle cuts inside the curve and the ends swing outside. Which cells a body covers is
 // the exact rotated rectangle against cell squares (WideCarCells).
 //
-// Spike: not saved (cleared on every new world and on load), built by console (`widetrack`)
-// or scenario `widetrack-loop`. Walkability is unchanged: people cross freely and a cart
+// Saved (v129): lines as their pieces, carts, stops, riders and the wide track settings.
+// Built by the Wide track tool, console (`widetrack`) or scenario `widetrack-loop`. Walkability is unchanged: people cross freely and a cart
 // shoves them aside.
 #ifndef WIDETRACK_H
 #define WIDETRACK_H
@@ -97,6 +97,10 @@ extern float wideCarGap;        // cells along the line between coupled cars
 extern bool  wideTrackEnvelope; // draw the cells the cars sweep outside the track
 
 void ClearWideTrack(void);
+// Save / load (saveload.c, v129+): lines are laid again from their pieces; false = file cut short
+#include <stdio.h>
+void WideTrackSave(FILE* f);
+bool WideTrackLoad(FILE* f);
 bool WideTrackAny(void);   // any line or cart: callers skip the rest when false
 
 // Lay a line from vertex (x, y) heading dir: spec is straights and curves, e.g. "6R4R6R4R"
