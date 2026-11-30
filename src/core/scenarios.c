@@ -7059,11 +7059,11 @@ static bool WideTrackCommuteCheck(char* why, int whyLen) {
     return true;
 }
 
-// widetrack-haul: haulers ride the cart with their load (setting wideRideHaul). A long straight
+// widetrack-haul: haulers ride the cart with their load (setting wideRideJobs). A long straight
 // line with a stop at each end and one cart going back and forth; rocks lie by the west stop, the
 // only stockpile is by the east stop. A hauler rides east with a rock when that beats walking, and
 // back west for the next one.
-// Compare --set wideRideHaul 0 (every rock walked).
+// Compare --set wideRideJobs 0 (every rock walked).
 static int wthLine = -1, wthPile = -1, wthRocks = 0;
 
 static void SetupWideTrackHaul(void) {
@@ -7098,22 +7098,79 @@ static void SetupWideTrackHaul(void) {
     for (int i = 0; i < n; i++) SpawnMoverAt(8 + i * 3, 12, 1);
     currentViewZ = 1;
     AddMessage(TextFormat("Wide track: %d rocks to haul east, %d haulers ride the cart with their load "
-                          "(setting wideRideHaul)", wthRocks, n), GREEN);
+                          "(setting wideRideJobs)", wthRocks, n), GREEN);
 }
 
 static void WideTrackHaulPrintStats(void) {
     printf("\n=== WIDE TRACK HAUL ===\n");
     printf("rocks %d; in the east stockpile %d\n", wthRocks, StockpileItemCount(wthPile));
     printf("chose the cart %d (hauling %d: with a load %d, going for one %d); boarded %d; got off at their stop %d; "
-           "gave up and walked %d; halts %d\n", wideRideChosen, wideRideHaulers, wideRideLoaded,
-           wideRideHaulers - wideRideLoaded, wideRideBoardings, wideRideArrivals, wideRideGaveUp, wideRideStops);
+           "gave up and walked %d; halts %d\n", wideRideChosen, wideRideWorkers, wideRideLoaded,
+           wideRideWorkers - wideRideLoaded, wideRideBoardings, wideRideArrivals, wideRideGaveUp, wideRideStops);
 }
 
 static bool WideTrackHaulCheck(char* why, int whyLen) {
     if (wthLine < 0) { snprintf(why, (size_t)whyLen, "no line"); return false; }
     if (StockpileItemCount(wthPile) == 0) { snprintf(why, (size_t)whyLen, "no rock reached the stockpile"); return false; }
-    if (wideRideChoice && wideRideHaul && wideRideHaulers == 0) {
+    if (wideRideChoice && wideRideJobs && wideRideWorkers == 0) {
         snprintf(why, (size_t)whyLen, "no hauler took the cart with a load (chose %d)", wideRideChosen);
+        return false;
+    }
+    return true;
+}
+
+// widetrack-build: builders ride too (jobs are not told about carts: the ride is a leg under the
+// mover's goal). The same 168-cell line; rocks by the west stop, 8 dry stone wall blueprints by the
+// east stop and no stockpile: haul-to-blueprint carries the rocks over, the build job walks to the
+// wall. Compare --set wideRideJobs 0.
+static int wtbLine = -1, wtbWalls = 0;
+
+static void SetupWideTrackBuild(void) {
+    endlessMoverMode = true;
+    moodEnabled = false;
+    hungerEnabled = thirstEnabled = energyEnabled = false;
+    preferDifferentZ = false;
+    wideCartSpeed = 25.0f;
+    wideCurveRadius = 1;
+    wideCarLength = 3.0f;
+    wideCarBogies = 1.5f;
+    wideCarGap = 1.75f;
+    char err[96] = "";
+    wtbLine = WideTrackLay(4, 16, 1, 0, "168", err, sizeof(err));
+    if (wtbLine < 0) { TraceLog(LOG_WARNING, "widetrack-build: %s", err); return; }
+    WideStopAdd(wtbLine, 8.0f);
+    WideStopAdd(wtbLine, wtLines[wtbLine].length - 8.0f);
+    WideCartSpawn(wtbLine, wtLines[wtbLine].length * 0.5f, 2);
+    for (int y = 6; y <= 10; y += 2)
+        for (int x = 6; x <= 20; x++) SpawnItem((x + 0.5f) * CELL_SIZE, (y + 0.5f) * CELL_SIZE, 1.0f, ITEM_ROCK);
+    wtbWalls = 0;
+    for (int x = 158; x < 166; x++)
+        if (CreateRecipeBlueprint(x, 22, 1, CONSTRUCTION_DRY_STONE_WALL) >= 0) wtbWalls++;
+    int n = scenarioMovers > 0 ? scenarioMovers : 4;
+    for (int i = 0; i < n; i++) SpawnMoverAt(8 + i * 3, 12, 1);
+    currentViewZ = 1;
+    AddMessage(TextFormat("Wide track: %d walls to build at the east end, the rocks at the west end; "
+                          "builders ride (setting wideRideJobs)", wtbWalls), GREEN);
+}
+
+static int WideTrackBuildBuilt(void) {
+    int left = 0;
+    for (int i = 0; i < MAX_BLUEPRINTS; i++) if (blueprints[i].active) left++;
+    return wtbWalls - left;
+}
+
+static void WideTrackBuildPrintStats(void) {
+    printf("\n=== WIDE TRACK BUILD ===\n");
+    printf("walls %d; built %d\n", wtbWalls, WideTrackBuildBuilt());
+    printf("chose the cart %d (on a job %d: carrying %d, going for something %d); boarded %d; got off at their stop %d; "
+           "gave up and walked %d\n", wideRideChosen, wideRideWorkers, wideRideLoaded, wideRideWorkers - wideRideLoaded,
+           wideRideBoardings, wideRideArrivals, wideRideGaveUp);
+}
+
+static bool WideTrackBuildCheck(char* why, int whyLen) {
+    if (wtbLine < 0) { snprintf(why, (size_t)whyLen, "no line"); return false; }
+    if (wideRideChoice && wideRideJobs && wideRideWorkers == 0) {
+        snprintf(why, (size_t)whyLen, "nobody on a job took the cart (chose %d)", wideRideChosen);
         return false;
     }
     return true;
@@ -7218,8 +7275,10 @@ static const Scenario scenarios[] = {
                    NULL,        SetupWideTrackLoop, WideTrackTickStats, WideTrackPrintStats, WideTrackCheck, 48, 44},
     {"widetrack-ride", "2-wide cart with seats: 8 movers ride between two stops on an S-bend line, sitting, and back again (console widetrack stop / ride)",
                    NULL,        SetupWideTrackRide, NULL, WideTrackRidePrintStats, WideTrackRideCheck, 40, 32, WideRideReorder},
-    {"widetrack-haul", "2-wide line, a stop at each end: 4 haulers carry rocks from the west end to the east stockpile and ride the cart with their load (setting wideRideHaul)",
+    {"widetrack-haul", "2-wide line, a stop at each end: 4 haulers carry rocks from the west end to the east stockpile and ride the cart with their load (setting wideRideJobs)",
                    NULL,        SetupWideTrackHaul, NULL, WideTrackHaulPrintStats, WideTrackHaulCheck, 180, 32},
+    {"widetrack-build", "2-wide line, a stop at each end: 4 movers build 8 dry stone walls at the east end from rocks at the west end and ride the cart for it (setting wideRideJobs)",
+                   NULL,        SetupWideTrackBuild, NULL, WideTrackBuildPrintStats, WideTrackBuildCheck, 180, 32},
     {"widetrack-commute", "2-wide line across a wide map, 5 stops, 2 carts: 24 wandering movers take the cart when it's quicker (setting wideRideChoice)",
                    NULL,        SetupWideTrackCommute, NULL, WideTrackCommutePrintStats, WideTrackCommuteCheck, 160, 32},
     {"metro",      "Four coloured lines (circle, east-west, two north-south) with interchanges, 48 movers",

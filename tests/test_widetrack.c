@@ -361,7 +361,9 @@ describe(widetrack_choice) {
         int c = WideCartSpawn(li, 0.0f, 1);
         expect(WideRideMaybeTake(0));
         expect(WideRideState(0) == WT_RIDE_WALKING);
-        expect(movers[0].goal.x == 8 && movers[0].goal.y == 8);   // the platform cell it stands on
+        expect(movers[0].goal.x == 41 && movers[0].goal.y == 8);   // the goal stays: the ride is a leg under it
+        int px, py, pz;
+        expect(WideRidePathTarget(0, &px, &py, &pz) && px == 8 && py == 8);   // its path leads to the platform
         movers[0].pathLength = 0;
         for (int t = 0; t < 80 && wideRideArrivals == 0; t++) WideTrackTick(0.1f);
         expect(wideRideBoardings == 1 && wideRideArrivals == 1);
@@ -455,7 +457,7 @@ describe(widetrack_haul) {
         int j = HaulSetup(8, true);
         int c = WideCartSpawn(li, 0.0f, 1);
         expect(WideRideMaybeTake(0));
-        expect(wideRideHaulers == 1 && wideRideLoaded == 1);
+        expect(wideRideWorkers == 1 && wideRideLoaded == 1);
         expect(WideRideOnJob(0));
         movers[0].pathLength = 0;
         for (int t = 0; t < 80 && wideRideArrivals == 0; t++) {
@@ -475,22 +477,47 @@ describe(widetrack_haul) {
         HaulSetup(6, false);
         WideCartSpawn(li, wtLines[li].length, 1);
         expect(WideRideMaybeTake(0));
-        expect(wideRideHaulers == 1 && wideRideLoaded == 0);
-        expect(movers[0].goal.x >= 39 && WideRideState(0) == WT_RIDE_WALKING);   // to stop B's platform, by it
+        expect(wideRideWorkers == 1 && wideRideLoaded == 0);
+        int px, py, pz;
+        expect(WideRideState(0) == WT_RIDE_WALKING && WideRidePathTarget(0, &px, &py, &pz) && px >= 39);   // stop B's platform
+        expect(movers[0].goal.x == 6 && movers[0].goal.y == 8);   // still the rock
     }
 
-    it("other jobs walk, and so does a hauler with the setting off") {
+    it("any job rides (the job isn't told), and none with the setting off") {
         int a, b;
         int li = ChoiceSetup(&a, &b);
         int j = HaulSetup(8, true);
         WideCartSpawn(li, 0.0f, 1);
-        wideRideHaul = false;
+        wideRideJobs = false;
         expect(!WideRideMaybeTake(0));
-        wideRideHaul = true;
+        wideRideJobs = true;
         jobs[j].type = JOBTYPE_HAUL_TO_BLUEPRINT;
-        expect(!WideRideMaybeTake(0));
+        expect(WideRideMaybeTake(0));
+        expect(wideRideWorkers == 1 && wideRideLoaded == 1);
+        WideRideCancel(0);
         jobs[j].type = JOBTYPE_HAUL;
         expect(WideRideMaybeTake(0));
+    }
+
+    it("while it waits for the cart its job is paused and not called stuck") {
+        int a, b;
+        int li = ChoiceSetup(&a, &b);
+        int j = HaulSetup(8, true);
+        WideCartSpawn(li, wtLines[li].length, 1);   // the cart starts at the far end
+        expect(WideRideMaybeTake(0));
+        wideCartSpeed = 0.0f;                        // ... and doesn't come: it waits
+        movers[0].x = 8.5f * CELL_SIZE;              // on the platform
+        movers[0].pathLength = 0;
+        movers[0].pathIndex = -1;
+        WideTrackTick(0.1f);
+        expect(WideRideState(0) == WT_RIDE_WAITING && WideRideHolds(0));
+        movers[0].timeWithoutProgress = 100.0f;      // long past JOB_STUCK_TIME
+        for (int t = 0; t < 30; t++) JobsTick();
+        expect(movers[0].currentJobId == j && jobs[j].active);
+        int it = jobs[j].carryingItem;
+        movers[0].x += CELL_SIZE * 0.3f;             // milling about: the load stays in hand
+        JobsTick();
+        expect(Near(items[it].x, movers[0].x, 0.01f));
     }
 
     it("a haul cancelled on the cart takes the hauler off, onto its feet") {
@@ -675,7 +702,7 @@ static int LongHaulSetup(void) {
 describe(widetrack_job_search) {
     it("a rock by one stop goes to an idle hauler by the other stop of the line, out of the usual reach") {
         int it = LongHaulSetup();
-        wideRideHaul = true;
+        wideRideJobs = true;
         AssignJobs();
         expect(movers[0].currentJobId >= 0);
         expect(movers[0].currentJobId >= 0 && jobs[movers[0].currentJobId].targetItem == it);
@@ -683,17 +710,17 @@ describe(widetrack_job_search) {
 
     it("without haulers riding the search stays round the item") {
         LongHaulSetup();
-        wideRideHaul = false;
+        wideRideJobs = false;
         AssignJobs();
         expect(movers[0].currentJobId < 0);
-        wideRideHaul = true;
+        wideRideJobs = true;
     }
 
     it("a hauler far from every stop is not found") {
         LongHaulSetup();
         movers[0].x = 60.5f * CELL_SIZE;   // 52 cells from the rock, 26 from the east stop
         BuildMoverSpatialGrid();
-        wideRideHaul = true;
+        wideRideJobs = true;
         AssignJobs();
         expect(movers[0].currentJobId < 0);
     }

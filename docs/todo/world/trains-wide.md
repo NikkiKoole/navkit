@@ -77,7 +77,26 @@
   the empty leg walked: unloaded walking was quicker than wait + ride there. Tests `widetrack_job_search`.
   Also fixed: an own rider taken over by a job or a need while on its way to the platform walked on to
   the trip it had before (the job's goal was set only once that path ran out); now it drops the path.
-- **Next for riding**: the other job kinds, E on a cart / stop
+- **Rides are a leg under the goal; jobs aren't told** (2026-11-30, setting `wideRideJobs`, was
+  `wideRideHaul`): the mover keeps its goal (a job's target, a wander goal); only its path leads to
+  the platform (`WideRidePathTarget`, used by the repath in mover.c). In line or on a seat it
+  doesn't walk or repath (`WideRideHolds`). Jobs see one thing: `IsPathExhausted` (jobs.c, the only
+  place job code asks whether the walk is over) says no while the mover is on a cart leg
+  (`WideRideLeg`), so no job resets its goal, calls it stuck or nudges it; and `JobsTick` skips the
+  driver while it waits or rides (what it carries follows), so a cart passing its target doesn't
+  "arrive". So **every job rides**: no per-job code; the old checks in `RunPickupStep` /
+  `RunCarryStep` are gone (the 1-wide train still has its own there). A ride gives up when the goal
+  or the job changes, a need or drafting takes over, after `WT_WAIT_MAX`, or when the platform
+  can't be reached (`WideRideNoWay`). A kind of job that must never wait for a cart: `JobMayRide`.
+  Rule for new jobs: ask `IsPathExhausted`, never `pathLength` directly.
+  Scenario `widetrack-build`: 8 dry stone walls by the east stop, rocks by the west stop, no
+  stockpile: haul-to-blueprint rides (44 job rides: 24 carrying, 20 going for a rock); all 8 walls
+  stand by tick 20000 riding, 2 walking (all 8 by 25000).
+  Benchmark (best of 3, ms/tick, before -> after): widetrack-haul 0.007 -> 0.007 (same 16 rocks,
+  same 36 rides), widetrack-commute 0.025 -> 0.025 (same 79 choices), survival 6000 ticks 0.794 ->
+  0.795, world 256 1.173 -> 1.186 (noise). Riders in v129 saves made before this
+  (goal = the platform) get their trip's goal back on load.
+- **Next for riding**: needs and free time riding (the same leg; now refused), E on a cart / stop
   for the selected mover, walking on and off instead of the jump, stops built in game, a faster
   default `wideCartSpeed`.
 - **Drawn with the mouse** (user's pick: drag a route): Draw > traiN (N) > Wide track (W). Press and
@@ -127,6 +146,7 @@ Settings (sidebar group *Entities/Wide track*): `wideCartSpeed`, `wideCurveRadiu
 | Scenario `widetrack-loop` (loop + 2-car cart, S-bend line + 1-car cart going back and forth, 12 movers crossing) | `src/core/scenarios.c`, in `scenarios-check` |
 | Tests: cells of straights and curves, positions along a loop, bodies on cells, coupling, running, save round trips (riders on a seat ride on after a load) | `tests/test_widetrack.c` |
 | Scenario `widetrack-haul` (haulers ride with their load) | `src/core/scenarios.c`, in `scenarios-check` |
+| Scenario `widetrack-build` (builders ride: haul-to-blueprint, no job is told) | `src/core/scenarios.c`, in `scenarios-check` |
 
 Cleared with every new grid (`InitGrid...`), scenario reset and game start. **Saved (v129,
 2026-11-30)**: `WideTrackSave`/`WideTrackLoad` after the mechanisms: the wide track settings

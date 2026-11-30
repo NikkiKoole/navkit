@@ -2061,6 +2061,15 @@ void UpdateMovers(void) {
                 continue;
             }
 
+            // On a cart leg (widetrack.h): at the platform it gets in line (WideTrackTick); short of
+            // it, plan there again. Not a wanderer's arrival, not a job without a path.
+            if (WideRideLeg(i)) {
+                int px, py, pz;
+                if (WideRidePathTarget(i, &px, &py, &pz) && !(currentX == px && currentY == py && currentZ == pz))
+                    m->needsRepath = true;
+                continue;
+            }
+
             // The path ran out short of a need's goal (a bed, food): plan again rather than
             // stand there until the need's timeout (saves made before the arrival fix above)
             // (or a path that was cleared while walking to one: saves made before the fix above)
@@ -2638,6 +2647,7 @@ void ProcessMoverRepaths(void) {
         int i = (repathCursor + n) % moverCount;
         Mover* m = &movers[i];
         if (!m->active || !m->needsRepath) continue;
+        if (WideRideHolds(i)) { m->needsRepath = false; continue; }   // in line or on a cart: no walking
 
         // Cooldowns tick for every waiting mover, also once this frame's budget is spent
         if (m->repathCooldown > 0) {
@@ -2658,9 +2668,20 @@ void ProcessMoverRepaths(void) {
         PathAlgorithm algo = moverPathAlgorithm;
         
         (void)algo;
+        // On a cart leg (widetrack.h): the path leads to the platform; the goal stays
+        Point target = m->goal;
+        int platX, platY, platZ;
+        bool toPlatform = WideRidePathTarget(i, &platX, &platY, &platZ);
+        if (toPlatform) target = (Point){ platX, platY, platZ };
         double pathStart = GetTime();
-        int len = MoverPlanPath(i, start, m->goal);
+        int len = MoverPlanPath(i, start, target);
         double pathTime = (GetTime() - pathStart) * 1000.0;
+        if (toPlatform && m->pathLength == 0) {   // can't get to the platform: walk after all
+            WideRideNoWay(i);
+            m->needsRepath = true;
+            repathsThisFrame++;
+            continue;
+        }
 
         // A* fallback disabled: HPA* handles ramps correctly now.
         // It used to burn 6-14s on large grids confirming unreachable paths (RunAStar had no

@@ -37,6 +37,11 @@ Movers, items, jobs, stockpiles, workshops, animals, trains, containers, stackin
   assigning it (split, take out of a container) checks `ItemHasHaulerInRange` first.
   Movers in mover-centric phase loops are wrapped in `PhaseMoverSkip/Begin/End`.
 
+- **Walking**: ask `IsPathExhausted(mover)`, never `pathLength` / `pathIndex` directly. A mover on a
+  2-wide cart leg (walking to the platform, in line, riding: widetrack.h) keeps the job's goal and
+  isn't done walking; `JobsTick` pauses the driver while it waits or rides. That is how every job
+  rides without being told (setting `wideRideJobs`).
+
 ## Item Reservation Rules
 
 - Check `reservedBy == -1` before using an item

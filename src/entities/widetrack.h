@@ -170,29 +170,35 @@ bool WideRideJoin(int moverIdx, int fromStop, int toStop);   // into the stop's 
 void WideRideClear(int moverIdx);      // arrived: forget the ride
 void WideRideCancel(int moverIdx);     // out of the line, or off the cart where it is (queue ended)
 bool WideTrackRiding(int moverIdx);    // on a seat: carts move it (mover update, drawing skip it)
-// Own choice (setting wideRideChoice): right after a mover without a job got a path, if walking to
-// a stop, the expected wait, the ride and the walk on from the other stop beat walking the path by
-// 10%, it goes to the platform instead (WT_RIDE_WALKING), rides, and once off walks on to the goal
-// it had. Gives up (walks) after waiting WT_WAIT_MAX, or when something else changes its goal.
+// Own choice (setting wideRideChoice): right after a mover got a path, if walking to a stop, the
+// expected wait, the ride and the walk on from the other stop beat walking the path by 10%, it
+// takes the cart. The ride is a leg of its trip, under its goal: the goal stays where it was going
+// (a job's target, a wander goal), only its path leads to the platform (WT_RIDE_WALKING), it waits,
+// rides, gets off and plans on to the goal. Gives up (walks) after waiting WT_WAIT_MAX, or when
+// its goal or job changes, or a need or drafting takes it over.
 #define WT_WAIT_MAX 60.0f          // seconds in line before walking after all
 #define WT_GAVE_UP_COOLDOWN 30.0f  // seconds before a mover that gave up considers a cart again
 extern bool wideRideChoice;
-// Haulers too (setting wideRideHaul): a stockpile haul (JOBTYPE_HAUL) chooses the cart the same
-// way on both its walks, out to the item and carrying it to its slot. Other jobs don't yet: their
-// own walking code would pull a waiting rider out of line.
-// While that ride runs the job leaves the mover's goal alone (WideRideOnJob); a job that ends or
-// is cancelled takes it off the cart or out of the line (WideRideJobEnded, from CancelJob).
-extern bool wideRideHaul;
-extern int wideRideHaulers, wideRideLoaded;   // haul walks that chose a cart, of those carrying (headless stats)
-bool WideRideOnJob(int moverIdx);
-// Job search along the line: an item near a stop with no idle hauler in the usual radius also looks
+// Workers too (setting wideRideJobs): any job's walk chooses the cart the same way; jobs are not
+// told. While the mover is on the leg its walk isn't over (WideRideLeg: jobs.c IsPathExhausted
+// says no, so no job resets its goal or calls it stuck), and while it waits or rides its job is
+// paused (WideRideHolds: JobsTick skips the driver, carried items follow). A job that ends or is
+// cancelled takes it off the cart or out of the line (WideRideJobEnded, from CancelJob / done).
+extern bool wideRideJobs;
+extern int wideRideWorkers, wideRideLoaded;   // job walks that chose a cart, of those carrying (headless stats)
+bool WideRideOnJob(int moverIdx);   // on a cart leg of its current job
+bool WideRideLeg(int moverIdx);     // on a cart leg of its own trip (walking to the platform, waiting, riding)
+bool WideRideHolds(int moverIdx);   // waiting in line or on a seat (any ride): it doesn't walk
+bool WideRidePathTarget(int moverIdx, int* x, int* y, int* z);   // walking to the platform: true + its cell
+void WideRideNoWay(int moverIdx);   // the platform can't be reached: give the ride up (mover.c repath)
+// Job search along the line (hauls): an item near a stop with no idle hauler in the usual radius also looks
 // for idle haulers near the other stops of that line (jobs.c FindNearestIdleHauler), so a hauler who
-// delivered at the far end rides back for the next one. Only with wideRideHaul and stops.
+// delivered at the far end rides back for the next one. Only with wideRideJobs and stops.
 #define WT_JOB_REACH 16.0f   // cells from a stop's centre that count as "near" it
 int  WideStopNear(float x, float y, int z);        // the nearest stop within WT_JOB_REACH, -1 none
 void WideStopPoint(int stop, float* x, float* y);  // where it stands (cells)
 void WideRideJobEnded(int moverIdx);
-bool WideRideMaybeTake(int moverIdx);   // true: redirected to a stop
+bool WideRideMaybeTake(int moverIdx);   // true: its path will lead to a stop (the goal stays)
 // The best stop pair for walking from the mover to goal, and that trip's seconds; false: none
 bool WideRideBestTrip(int moverIdx, int goalX, int goalY, int goalZ, int* from, int* to, float* seconds);
 extern int wideRideChosen, wideRideGaveUp;

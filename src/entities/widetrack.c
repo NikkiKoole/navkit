@@ -31,8 +31,8 @@ int wideRideBoardings = 0, wideRideArrivals = 0, wideRideStops = 0;
 int wideRideChosen = 0, wideRideGaveUp = 0;
 double wideRideExpectSec = 0.0, wideRideTookSec = 0.0;
 bool wideRideChoice = true;
-bool wideRideHaul = true;
-int wideRideHaulers = 0, wideRideLoaded = 0;
+bool wideRideJobs = true;
+int wideRideWorkers = 0, wideRideLoaded = 0;
 
 // Per mover ride state (saved: WideTrackSave)
 static uint8_t wtRideState[MAX_MOVERS];        // WtRideState
@@ -81,7 +81,7 @@ void ClearWideTrack(void) {
     wideTrackShoves = 0;
     wideTrackMaxOffTrack = 0;
     wideRideBoardings = wideRideArrivals = wideRideStops = 0;
-    wideRideChosen = wideRideGaveUp = wideRideHaulers = wideRideLoaded = 0;
+    wideRideChosen = wideRideGaveUp = wideRideWorkers = wideRideLoaded = 0;
     wideRideExpectSec = wideRideTookSec = 0.0;
 }
 
@@ -1145,8 +1145,7 @@ static void ServeStop(int ci) {
                 wtRideOwn[mi] = 0;
                 wtOwnRides--;
                 wtRideState[mi] = WT_RIDE_NONE;
-                movers[mi].goal = wtRideGoal[mi];
-                movers[mi].needsRepath = true;
+                movers[mi].needsRepath = true;   // on to its goal (it kept it)
             }
             wideRideArrivals++;
             EventLog("Mover %d got off at wide stop %d", mi, stop);
@@ -1220,13 +1219,17 @@ static float RideCells(int a, int b) {
     return d < 0.0f ? d + L->length : d;
 }
 
-// A hauling job's walk (to a stockpile): out to the item, or carrying it to its slot. Only
-// JOBTYPE_HAUL: its legs go through RunPickupStep / RunCarryStep, which leave a riding mover's
-// goal alone; other jobs' own walking code (blueprints, workshops, refuel) would pull it out of line.
-static bool RideableLeg(const Mover* m) {
+// May this job's walks go by cart (setting wideRideJobs)? Jobs are not told about rides (the ride
+// is a leg under the mover's goal), so any job may; a kind that must never wait for a cart goes here.
+static bool JobMayRide(const Mover* m) {
     const Job* j = GetJob(m->currentJobId);
-    if (!j || !j->active || j->type != JOBTYPE_HAUL) return false;
-    return j->step == STEP_MOVING_TO_PICKUP || (j->step == STEP_CARRYING && j->carryingItem >= 0);
+    return wideRideJobs && j && j->active;
+}
+
+static bool JobCarrying(const Mover* m) {
+    const Job* j = GetJob(m->currentJobId);
+    return j && j->active && (j->carryingItem >= 0 ||
+           (j->fuelItem >= 0 && j->fuelItem < MAX_ITEMS && items[j->fuelItem].state == ITEM_CARRIED));
 }
 
 static float wtBestToStop;   // WideRideBestTrip's best: seconds to the other stop (no walk on)
@@ -1270,7 +1273,7 @@ bool WideRideMaybeTake(int moverIdx) {
     if (moverIdx < 0 || moverIdx >= moverCount) return false;
     Mover* m = &movers[moverIdx];
     if (!m->active || m->pathLength <= 0 || m->isDrafted) return false;
-    if (m->currentJobId >= 0 && !(wideRideHaul && RideableLeg(m))) return false;
+    if (m->currentJobId >= 0 && !JobMayRide(m)) return false;
     if (m->transportState != TRANSPORT_NONE || wtRideState[moverIdx] != WT_RIDE_NONE || QueueBusy(moverIdx)) return false;
     if (wtRideGaveUpAt[moverIdx] > 0.0f && (float)gameTime - wtRideGaveUpAt[moverIdx] < WT_GAVE_UP_COOLDOWN) return false;
     int from, to;
@@ -1288,14 +1291,30 @@ bool WideRideMaybeTake(int moverIdx) {
     wtRideOwn[moverIdx] = 1;
     wtOwnRides++;
     wtRideJob[moverIdx] = m->currentJobId;
-    if (m->currentJobId >= 0) { wideRideHaulers++; if (GetJob(m->currentJobId)->step == STEP_CARRYING) wideRideLoaded++; }
+    bool loaded = m->currentJobId >= 0 && JobCarrying(m);
+    if (m->currentJobId >= 0) { wideRideWorkers++; if (loaded) wideRideLoaded++; }
     wideRideChosen++;
     wtRideChoseAt[moverIdx] = (float)gameTime;
     wtRideExpect[moverIdx] = wtBestToStop;
-    m->goal = wtRidePlat[moverIdx];
-    m->needsRepath = true;
+    m->needsRepath = true;   // its goal stays: the repath plans to the platform (WideRidePathTarget)
     EventLog("Mover %d takes the wide cart%s: stop %d -> %d (%.0f s against %.0f s walking), goal (%d,%d,%d)",
-             moverIdx, m->currentJobId >= 0 ? " with its load" : "", from, to, ride, walk, wtRideGoal[moverIdx].x, wtRideGoal[moverIdx].y, wtRideGoal[moverIdx].z);
+             moverIdx, loaded ? " with its load" : m->currentJobId >= 0 ? " for its job" : "", from, to, ride, walk,
+             wtRideGoal[moverIdx].x, wtRideGoal[moverIdx].y, wtRideGoal[moverIdx].z);
+    return true;
+}
+
+bool WideRideLeg(int moverIdx) {
+    return moverIdx >= 0 && moverIdx < MAX_MOVERS && wtRideOwn[moverIdx] && wtRideState[moverIdx] != WT_RIDE_NONE;
+}
+
+bool WideRideHolds(int moverIdx) {
+    if (moverIdx < 0 || moverIdx >= MAX_MOVERS) return false;
+    return wtRideState[moverIdx] == WT_RIDE_WAITING || wtRideState[moverIdx] == WT_RIDE_RIDING;
+}
+
+bool WideRidePathTarget(int moverIdx, int* x, int* y, int* z) {
+    if (!WideRideLeg(moverIdx) || wtRideState[moverIdx] != WT_RIDE_WALKING) return false;
+    *x = wtRidePlat[moverIdx].x; *y = wtRidePlat[moverIdx].y; *z = wtRidePlat[moverIdx].z;
     return true;
 }
 
@@ -1321,7 +1340,7 @@ void WideRideJobEnded(int moverIdx) {
     wtRideJob[moverIdx] = -1;
 }
 
-// Walk after all: back to its own goal, and not straight back to a cart
+// Walk after all: on to its goal (which it kept), and not straight back to a cart
 static void GiveUpOwnRide(int moverIdx, const char* why) {
     Mover* m = &movers[moverIdx];
     if (wtRideState[moverIdx] == WT_RIDE_WAITING && StopValid(wtRideFrom[moverIdx]))
@@ -1330,16 +1349,17 @@ static void GiveUpOwnRide(int moverIdx, const char* why) {
     wtRideOwn[moverIdx] = 0;
     wtOwnRides--;
     wtRideGaveUpAt[moverIdx] = (float)gameTime > 0.0f ? (float)gameTime : 0.001f;
-    // Its own trip: walk to where it was going. Taken over by a job or a need (its goal may still be
-    // the platform): drop the path, so that walks it where it wants (a job step sets its goal when
-    // the path is exhausted); never back to the trip it had before.
-    bool takenOver = m->currentJobId >= 0 || m->freetimeState != FREETIME_NONE || m->isDrafted;
-    if (!takenOver) m->goal = wtRideGoal[moverIdx];
+    // Its goal is where it wants to go (its own trip's, or whatever took it over): drop the path
+    // (it led to the platform) and plan there
     m->pathLength = 0;
     m->pathIndex = -1;
     m->needsRepath = true;
     wideRideGaveUp++;
     EventLog("Mover %d gives up on the wide cart (%s): walks", moverIdx, why);
+}
+
+void WideRideNoWay(int moverIdx) {
+    if (WideRideLeg(moverIdx) && wtRideState[moverIdx] == WT_RIDE_WALKING) GiveUpOwnRide(moverIdx, "no way to the platform");
 }
 
 // Own-choice riders on their way to the platform or in line: in line once there; give up when
@@ -1352,15 +1372,15 @@ static void OwnRidesTick(void) {
         int st = wtRideState[i];
         if (!m->active) { WideRideCancel(i); continue; }
         if (st == WT_RIDE_RIDING) continue;
-        bool otherJob = m->currentJobId != wtRideJob[i] || (m->currentJobId >= 0 && !RideableLeg(m));
+        bool otherJob = m->currentJobId != wtRideJob[i] || (m->currentJobId >= 0 && !JobMayRide(m));
         if (otherJob || m->freetimeState != FREETIME_NONE || m->isDrafted ||
             !StopValid(wtRideFrom[i]) || !StopValid(wtRideTo[i])) {
             GiveUpOwnRide(i, "busy with something else");
             continue;
         }
         if (st == WT_RIDE_WALKING) {
-            Point p = wtRidePlat[i];
-            if (m->goal.x != p.x || m->goal.y != p.y || m->goal.z != p.z) {   // sent elsewhere
+            Point p = wtRidePlat[i], g = wtRideGoal[i];
+            if (m->goal.x != g.x || m->goal.y != g.y || m->goal.z != g.z) {   // sent elsewhere
                 GiveUpOwnRide(i, "goal changed");
                 continue;
             }
@@ -1370,8 +1390,6 @@ static void OwnRidesTick(void) {
                 m->pathLength = 0;
                 m->pathIndex = -1;
                 m->needsRepath = false;
-            } else if (m->pathLength == 0 && !m->needsRepath && m->repathCooldown <= 0) {
-                GiveUpOwnRide(i, "no way to the platform");
             }
         } else if (st == WT_RIDE_WAITING && (float)gameTime - wtRideSince[i] > WT_WAIT_MAX * MoverPatience(m)) {
             GiveUpOwnRide(i, "waited too long");
@@ -1400,7 +1418,7 @@ static void UnseatAll(int ci) {
             c->seat[k][s] = -1;
             wtRideState[mi] = WT_RIDE_NONE;
             wtRideCart[mi] = -1;
-            if (wtRideOwn[mi]) { wtRideOwn[mi] = 0; wtOwnRides--; movers[mi].goal = wtRideGoal[mi]; }
+            if (wtRideOwn[mi]) { wtRideOwn[mi] = 0; wtOwnRides--; }
             movers[mi].needsRepath = true;
         }
 }
@@ -1520,7 +1538,7 @@ void WideTrackSave(FILE* f) {
     fwrite(fs, sizeof(float), 5, f);
     int32_t radius = wideCurveRadius;
     fwrite(&radius, sizeof(radius), 1, f);
-    uint8_t flags[2] = { wideRideChoice, wideRideHaul };
+    uint8_t flags[2] = { wideRideChoice, wideRideJobs };
     fwrite(flags, 1, 2, f);
     static WtProto pr[WT_MAX_PIECES];
     for (int li = 0; li < WT_MAX_LINES; li++) {
@@ -1558,7 +1576,7 @@ bool WideTrackLoad(FILE* f) {
         fread(flags, 1, 2, f) != 2) return false;
     wideCartSpeed = fs[0]; wideCarLength = fs[1]; wideCarWidth = fs[2]; wideCarBogies = fs[3]; wideCarGap = fs[4];
     wideCurveRadius = radius;
-    wideRideChoice = flags[0]; wideRideHaul = flags[1];
+    wideRideChoice = flags[0]; wideRideJobs = flags[1];
     static WtProto pr[WT_MAX_PIECES];
     for (int li = 0; li < WT_MAX_LINES; li++) {
         uint8_t active;
@@ -1587,6 +1605,12 @@ bool WideTrackLoad(FILE* f) {
         wtRideGaveUpAt[i] = r.gaveUpAt; wtRideChoseAt[i] = r.choseAt; wtRideExpect[i] = r.expect;
         wtRideJob[i] = r.job;
         if (r.own) wtOwnRides++;
+        // Saved before rides were legs under the goal: the goal was the platform; it is the trip's again
+        if (r.own && r.state == WT_RIDE_WALKING && i < moverCount && movers[i].goal.x == r.plat.x &&
+            movers[i].goal.y == r.plat.y && movers[i].goal.z == r.plat.z) {
+            movers[i].goal = r.goal;
+            movers[i].needsRepath = true;
+        }
     }
     // Anything on a line that did not come back goes too (riders get off where they are)
     for (int ci = 0; ci < WT_MAX_CARTS; ci++) {

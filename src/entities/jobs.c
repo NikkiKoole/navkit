@@ -58,8 +58,10 @@ static const int DIR_DX[4] = {0, 1, 0, -1};
 static const int DIR_DY[4] = {-1, 0, 1, 0};
 
 // Helper: Check if mover's path is exhausted (no path or index exhausted)
+// A mover on a 2-wide cart leg of its trip (walking to the platform, in line, riding: widetrack.h)
+// isn't done walking: no job resets its goal, calls it stuck or nudges it the last bit meanwhile.
 static inline bool IsPathExhausted(Mover* mover) {
-    return mover->pathLength == 0 || mover->pathIndex < 0;
+    return (mover->pathLength == 0 || mover->pathIndex < 0) && !WideRideLeg((int)(mover - movers));
 }
 
 // Helper: Final approach - move mover directly toward target when path exhausted but close
@@ -913,8 +915,6 @@ static JobRunResult RunPickupStep(Job* job, Mover* mover, Point nextGoal) {
         return JOBRUN_FAIL;
     }
 
-    if (WideRideOnJob((int)(mover - movers))) return JOBRUN_RUNNING;   // on its way by 2-wide cart (widetrack.h)
-
     float dx = mover->x - item->x;
     float dy = mover->y - item->y;
     float distSq = dx * dx + dy * dy;
@@ -972,9 +972,8 @@ static JobRunResult RunCarryStep(Job* job, Mover* mover, int destX, int destY, i
     int itemIdx = job->carryingItem;
     if (itemIdx < 0 || !items[itemIdx].active) return JOBRUN_FAIL;
 
-    // Transport: mover is en route via train or a 2-wide cart (to the platform, in line, riding:
-    // widetrack.h) — don't override goal or detect stuck
-    if (mover->transportState != TRANSPORT_NONE || WideRideOnJob((int)(mover - movers))) {
+    // Transport: mover is en route via train — don't override goal or detect stuck
+    if (mover->transportState != TRANSPORT_NONE) {
         // Still update carried item position
         items[itemIdx].x = mover->x;
         items[itemIdx].y = mover->y;
@@ -4011,6 +4010,19 @@ void JobsTick(void) {
             continue;
         }
 
+        // In line for a 2-wide cart or on its seat (a leg of the job's walk, widetrack.h): the job
+        // waits; what it carries comes along
+        if (WideRideHolds(i)) {
+            int carried[2] = { job->carryingItem, job->fuelItem };
+            for (int k = 0; k < 2; k++) {
+                int it = carried[k];
+                if (it < 0 || it >= MAX_ITEMS || !items[it].active || items[it].state != ITEM_CARRIED) continue;
+                items[it].x = m->x; items[it].y = m->y; items[it].z = m->z;
+                if (items[it].contentCount > 0) MoveContainer(it, m->x, m->y, m->z);
+            }
+            continue;
+        }
+
         JobDriver driver = jobDrivers[job->type];
         if (!driver) {
             // No driver for this job type - cancel and release
@@ -4553,7 +4565,7 @@ static int FindNearestIdleHauler(const Item* item, const int* excludeMovers, int
         moverIdx = ctx.bestMoverIdx;
         // Nobody near, but the item lies by a wide track stop: an idle hauler by another stop of
         // that line can ride over (widetrack.h WT_JOB_REACH). Nearest to its stop wins.
-        if (moverIdx < 0 && wideRideHaul) {
+        if (moverIdx < 0 && wideRideJobs) {
             int a = WideStopNear(item->x / CELL_SIZE, item->y / CELL_SIZE, (int)item->z);
             for (int b = 0; a >= 0 && b < WT_MAX_STOPS; b++) {
                 if (b == a || !wtStops[b].active || wtStops[b].line != wtStops[a].line) continue;
