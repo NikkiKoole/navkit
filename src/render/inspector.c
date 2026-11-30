@@ -225,9 +225,104 @@ static void StockpileContent(bool draw, float x, float* y) {
     }
 }
 
+// A person (player view): blocks instead of one long list (describe.c DescribeMoverCard).
+//   [face] Name                 Mood        who
+//          Drafted, Traits
+//   ● Now: ...  ○ Then: ...                 the plan, coloured by why
+//   Food ▮▮▮▮▯   Drink ▮▮▮▯▯   ...          needs as bars (hover: the numbers)
+//   the rest, only what there is            gear, money, home, moodlets, who it knows
+void DrawMoverFaceIcon(int i, Rectangle dest);   // rendering.c
+
+#define CARD_FACE      32
+#define CARD_BAR_ROW   18
+#define CARD_BLOCK_GAP 6
+
+static void CardSeparator(bool draw, float x, float right, float* y) {
+    *y += CARD_BLOCK_GAP / 2;
+    if (draw) DrawLine((int)x, (int)*y, (int)right, (int)*y, (Color){60, 62, 90, 255});
+    *y += CARD_BLOCK_GAP;
+}
+
+static void CardBar(const DescBar* b, bool draw, float x, float y, float w, float labelW) {
+    if (!draw) return;
+    Color tone = DescToneColor(b->tone);
+    DrawTextShadow(b->label, (int)x, (int)y + 1, 14, b->tone == DESC_GOOD ? LIGHTGRAY : tone);
+    float bx = x + labelW, bw = w - labelW - 10;
+    if (b->fill < 0.0f) {   // a word, no bar (body temperature)
+        DrawTextShadow(b->word, (int)bx, (int)y + 1, 14, tone);
+    } else {
+        float f = b->fill < 0.0f ? 0.0f : b->fill > 1.0f ? 1.0f : b->fill;
+        Rectangle back = {bx, y + 4, bw, 9};
+        DrawRectangleRec(back, (Color){40, 42, 56, 255});
+        DrawRectangleRec((Rectangle){bx, y + 4, bw * f, 9}, tone);
+        DrawRectangleLinesEx(back, 1, (Color){80, 82, 110, 255});
+    }
+    Rectangle hit = {x, y, w, CARD_BAR_ROW};
+    if (CheckCollisionPointRec(GetMousePosition(), hit)) ui_set_tooltip(b->detail);
+}
+
+static float MoverCardContent(bool draw, float x, float top, float right) {
+    static DescMoverCard c;   // big (two DescLines): not on the stack, twice a frame
+    DescribeMoverCard(selection.idx, &c);
+    if (c.title.text[0] == 0) return 0;
+    float y = top, w = right - x;
+
+    // Who
+    float tx = x + CARD_FACE + 8;
+    if (draw) {
+        DrawRectangleRec((Rectangle){x, y, CARD_FACE, CARD_FACE}, (Color){40, 42, 56, 255});
+        DrawMoverFaceIcon(selection.idx, (Rectangle){x + 2, y + 2, CARD_FACE - 4, CARD_FACE - 4});
+        DrawTextShadow(c.title.text, (int)tx, (int)y, 16, DescToneColor(c.title.tone));
+        if (c.mood.text[0]) {
+            int mw = MeasureTextUI(c.mood.text, 14);
+            DrawTextShadow(c.mood.text, (int)(right - 30 - mw), (int)y + 2, 14, DescToneColor(c.mood.tone));
+        }
+        if (c.subtitle.text[0]) DrawTextShadow(c.subtitle.text, (int)tx, (int)y + 18, 14, DescToneColor(c.subtitle.tone));
+        bool clicked = false;
+        PushButtonInline(right - 24, y, "X", &clicked);
+        if (clicked) { ClearSelection(); return 0; }
+    }
+    y += CARD_FACE;
+    CardSeparator(draw, x, right, &y);
+
+    // The plan: a dot in the colour of why, then the line
+    for (int i = 0; i < c.plan.count; i++) {
+        if (draw) {
+            Color col = DescToneColor(c.plan.lines[i].tone);
+            Vector2 dot = {x + 4, y + INSPECTOR_LINE_H * 0.5f + 2};
+            if (i == 0) DrawCircleV(dot, 4, col);
+            else DrawCircleLinesV(dot, 3.5f, col);
+            DrawTextShadow(c.plan.lines[i].text, (int)x + 14, (int)y, 14, col);
+        }
+        y += INSPECTOR_LINE_H;
+    }
+    CardSeparator(draw, x, right, &y);
+
+    // Needs: two bars per row
+    float colW = w / 2, labelW = 0;   // labels share one width: the bars line up
+    for (int i = 0; i < c.barCount; i++) {
+        float lw = (float)MeasureTextUI(c.bars[i].label, 14) + 6;
+        if (lw > labelW) labelW = lw;
+    }
+    for (int i = 0; i < c.barCount; i++) {
+        CardBar(&c.bars[i], draw, x + (i % 2) * colW, y, colW, labelW);
+        if (i % 2 == 1 || i == c.barCount - 1) y += CARD_BAR_ROW;
+    }
+
+    // The rest
+    if (c.rest.count > 0) {
+        CardSeparator(draw, x, right, &y);
+        Lines(&c.rest, 0, draw, x, &y);
+    }
+    y += 2;
+    MoverButtons(draw, x, &y);
+    return y - top;
+}
+
 // Title + body for the selection; returns the content height (from `top`)
 static float PanelContent(bool draw, float x, float top, float right) {
     if (!SelectionValid()) return 0;
+    if (selection.kind == SEL_MOVER && selection.idx != debugMoverIdx) return MoverCardContent(draw, x, top, right);
     DescLines d;
     switch (selection.kind) {
         case SEL_MOVER:     DescribeMover(selection.idx, selection.idx == debugMoverIdx ? DESC_DEBUG : DESC_PLAYER, &d); break;

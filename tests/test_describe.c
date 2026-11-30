@@ -121,6 +121,36 @@ describe(describe_mover) {
         bladderEnabled = false;
     }
 
+    it("lays a person out as a card: who, need bars, plan, and only what there is") {
+        SetupFlat();
+        int m = SpawnTestMover();
+        movers[m].thirst = 0.2f;
+        static DescMoverCard c;
+        DescribeMoverCard(m, &c);
+        expect(c.title.text[0] != 0);
+        expect(c.mood.text[0] != 0);                 // mood is on in SetupFlat
+        expect(c.barCount >= 4);                     // food, drink, energy, body (no bladder)
+        const DescBar* drink = NULL;
+        for (int i = 0; i < c.barCount; i++) if (strcmp(c.bars[i].label, "Drink") == 0) drink = &c.bars[i];
+        expect(drink != NULL);
+        if (drink) {
+            expect(drink->tone == DESC_WARN);
+            expect(strcmp(drink->word, "Thirsty") == 0);
+            expect(strncmp(drink->detail, "Thirst: 20% (Thirsty)", 21) == 0);   // the tooltip = the text view's line
+        }
+        expect(FindLine(&c.plan, "Now: Idle") != NULL);
+        // the rest: no empty "none" lines, nothing the bars or the plan already say
+        for (int i = 0; i < c.rest.count; i++) {
+            if (test_verbose) printf("    rest: %s\n", c.rest.lines[i].text);
+            expect(strstr(c.rest.lines[i].text, "none") == NULL);
+            expect(strstr(c.rest.lines[i].text, "free") == NULL);
+            expect(strncmp(c.rest.lines[i].text, "Thirst", 6) != 0);
+            expect(strncmp(c.rest.lines[i].text, "Now:", 4) != 0);
+        }
+        DescribeMoverCard(-1, &c);
+        expect(c.title.text[0] == 0 && c.barCount == 0);
+    }
+
     it("returns no lines for an inactive or out-of-range mover") {
         SetupFlat();
         DescLines d;

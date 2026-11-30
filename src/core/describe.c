@@ -135,81 +135,31 @@ static bool ValidFurniture(int idx) {
     return idx >= 0 && idx < MAX_FURNITURE && furniture[idx].active;
 }
 
-static void DescribeMoverNeeds(const Mover* m, DescLines* d) {
-    DescTone tone;
+// The needs as bars (DescBar): the card shows them as bars, the text view as their `detail` lines.
+enum { NEEDBAR_HUNGER, NEEDBAR_THIRST, NEEDBAR_ENERGY, NEEDBAR_BLADDER, NEEDBAR_SOCIAL, NEEDBAR_TEMP };
 
-    // Hunger
+static int MoverNeedBars(const Mover* m, DescBar* bars, int* kinds) {
+    int n = 0, idx = (int)(m - movers);
+    DescBar* b;
+
+    b = &bars[n]; kinds[n++] = NEEDBAR_HUNGER;   // Hunger
     {
-        const char* label = HungerLabel(m->hunger, &tone);
-        float hungerPerGH = MoverHungerDrainPerGH((int)(m - movers));
-        float hoursToStarve = (hungerPerGH > 0) ? m->hunger / hungerPerGH : 999.0f;
-        DescAdd(d, tone, "Hunger: %.0f%% (%s) — starving in %.1fh", m->hunger * 100.0f, label, hoursToStarve);
-        if (m->freetimeState == FREETIME_SEEKING_FOOD) DescAdd(d, DESC_WARN, "  Seeking food...");
-        else if (m->freetimeState == FREETIME_SEEKING_FORAGE) DescAdd(d, DESC_WARN, "  Going to pick berries...");
-        else if (m->freetimeState == FREETIME_FORAGING) DescAdd(d, DESC_GOOD, "  Picking berries");
-        else if (m->freetimeState == FREETIME_SEEKING_SCROUNGE) DescAdd(d, DESC_WARN, "  Going to search a bin...");
-        else if (m->freetimeState == FREETIME_SCROUNGING) DescAdd(d, DESC_MILD, "  Searching a bin");
-        if (m->freetimeState == FREETIME_FETCHING_OWN && m->needTarget >= 0 && m->needTarget < MAX_ITEMS)
-            DescAdd(d, DESC_INFO, "  Going back for its %s", ItemName(items[m->needTarget].type));
-        else if (m->freetimeState == FREETIME_EATING)
-            DescAdd(d, DESC_GOOD, "  Eating (%.0f%%)", (m->needProgress / 2.0f) * 100.0f);
+        float perGH = MoverHungerDrainPerGH(idx);
+        float hours = (perGH > 0) ? m->hunger / perGH : 999.0f;
+        b->label = "Food"; b->fill = m->hunger; b->word = HungerLabel(m->hunger, &b->tone);
+        snprintf(b->detail, DESC_LINE_LEN, "Hunger: %.0f%% (%s) — starving in %.1fh", m->hunger * 100.0f, b->word, hours);
     }
 
-    // Thirst
+    b = &bars[n]; kinds[n++] = NEEDBAR_THIRST;   // Thirst
     {
-        const char* label = ThirstLabel(m->thirst, &tone);
-        float thirstPerGH = MoverThirstDrainPerGH((int)(m - movers));
-        float hoursToDehydrate = (thirstPerGH > 0) ? m->thirst / thirstPerGH : 999.0f;
-        DescAdd(d, tone, "Thirst: %.0f%% (%s) — dehydrating in %.1fh", m->thirst * 100.0f, label, hoursToDehydrate);
-        if (m->freetimeState == FREETIME_SEEKING_DRINK) DescAdd(d, DESC_WARN, "  Seeking drink...");
-        else if (m->freetimeState == FREETIME_DRINKING)
-            DescAdd(d, DESC_WATER, "  Drinking (%.0f%%)",
-                    (m->needProgress / GameHoursToGameSeconds(balance.drinkingDurationGH)) * 100.0f);
-        else if (m->freetimeState == FREETIME_SEEKING_TAP) DescAdd(d, DESC_WARN, "  Going to the tap...");
-        else if (m->freetimeState == FREETIME_DRINKING_TAP)
-            DescAdd(d, DESC_WATER, "  Drinking at the tap (%.0f%%)",
-                    (m->needProgress / GameHoursToGameSeconds(balance.drinkingDurationGH)) * 100.0f);
-        else if (m->freetimeState == FREETIME_SEEKING_NATURAL_WATER) DescAdd(d, DESC_WARN, "  Seeking natural water...");
-        else if (m->freetimeState == FREETIME_DRINKING_NATURAL)
-            DescAdd(d, DESC_WATER, "  Drinking from water (%.0f%%)",
-                    (m->needProgress / GameHoursToGameSeconds(balance.naturalDrinkDurationGH)) * 100.0f);
+        float perGH = MoverThirstDrainPerGH(idx);
+        float hours = (perGH > 0) ? m->thirst / perGH : 999.0f;
+        b->label = "Drink"; b->fill = m->thirst; b->word = ThirstLabel(m->thirst, &b->tone);
+        snprintf(b->detail, DESC_LINE_LEN, "Thirst: %.0f%% (%s) — dehydrating in %.1fh", m->thirst * 100.0f, b->word, hours);
     }
 
-    // Bladder
-    if (bladderEnabled) {
-        const char* label = BladderLabel(m->bladder, &tone);
-        float hoursLeft = (balance.bladderDrainPerGH > 0) ? m->bladder / balance.bladderDrainPerGH : 999.0f;
-        DescAdd(d, tone, "Bladder: %.0f%% (%s) — %.1fh", m->bladder * 100.0f, label, hoursLeft);
-        if (m->freetimeState == FREETIME_SEEKING_TOILET) DescAdd(d, DESC_WARN, "  Seeking toilet...");
-        else if (m->freetimeState == FREETIME_USING_TOILET) DescAdd(d, DESC_GOOD, "  Using toilet");
-        else if (m->freetimeState == FREETIME_SEEKING_BUSH) DescAdd(d, DESC_WARN, "  Seeking bush...");
-        else if (m->freetimeState == FREETIME_USING_BUSH) DescAdd(d, DESC_MILD, "  Behind a bush...");
-    }
-
-    // Company (social.h): only where people have a social life
-    if (SocialActive()) {
-        int idx = (int)(m - movers), with[16];
-        const char* label = SocialLabel(moverSocial[idx], &tone);
-        DescAdd(d, tone, "Social: %.0f%% (%s)", moverSocial[idx] * 100.0f, label);
-        int n = SocialCompany(idx, with, 16);
-        if (n > 0) {
-            bool wanted = SocialCompanyScale(idx, with, n) > 0.0f;
-            char who[32];
-            if (n == 1) snprintf(who, sizeof(who), "%s", movers[with[0]].name[0] ? movers[with[0]].name : "someone");
-            else snprintf(who, sizeof(who), "%d others", n);
-            DescAdd(d, wanted ? DESC_GOOD : DESC_MUTED, "  In company (with %s)%s", who, wanted ? "" : ": not the company it wants");
-        }
-    }
-
-    // Trash in hand (what the last snack or drink left)
-    if (m->heldTrash > ITEM_NONE && m->heldTrash < ITEM_TYPE_COUNT) {
-        DescAdd(d, DESC_MUTED, "Holding: %s%s", ItemName(m->heldTrash),
-                m->freetimeState == FREETIME_SEEKING_BIN ? " (taking it to a bin)" : "");
-    }
-
-    // Energy, with a projection: time until rested (resting) or until tired (awake)
+    b = &bars[n]; kinds[n++] = NEEDBAR_ENERGY;   // Energy, with a projection: until rested (resting) or tired (awake)
     {
-        const char* label = EnergyLabel(m->energy, &tone);
         char proj[48] = "";
         if (m->freetimeState == FREETIME_RESTING) {
             float recoveryPerGH = balance.groundRecoveryPerGH;
@@ -222,16 +172,99 @@ static void DescribeMoverNeeds(const Mover* m, DescLines* d) {
                 float hoursToRested = (balance.energyWakeThreshold - m->energy) / recoveryPerGH;
                 if (hoursToRested > 0) snprintf(proj, sizeof(proj), " — rested in %.1fh (%s)", hoursToRested, restOn);
             }
-            if (MoverLyingIn((int)(m - movers))) snprintf(proj, sizeof(proj), " — lying in until it gets light");
+            if (MoverLyingIn(idx)) snprintf(proj, sizeof(proj), " — lying in until it gets light");
         } else {
-            float drainPerGH = MoverEnergyDrainPerGH((int)(m - movers));
+            float drainPerGH = MoverEnergyDrainPerGH(idx);
             if (drainPerGH > 0) {
                 float hoursToTired = (m->energy - balance.energyTiredThreshold) / drainPerGH;
                 if (hoursToTired > 0) snprintf(proj, sizeof(proj), " — tired in %.1fh", hoursToTired);
             }
         }
-        DescAdd(d, tone, "Energy: %.0f%% (%s)%s", m->energy * 100.0f, label, proj);
+        b->label = "Energy"; b->fill = m->energy; b->word = EnergyLabel(m->energy, &b->tone);
+        snprintf(b->detail, DESC_LINE_LEN, "Energy: %.0f%% (%s)%s", m->energy * 100.0f, b->word, proj);
+    }
 
+    if (bladderEnabled) {   // Bladder
+        float hours = (balance.bladderDrainPerGH > 0) ? m->bladder / balance.bladderDrainPerGH : 999.0f;
+        b = &bars[n]; kinds[n++] = NEEDBAR_BLADDER;
+        b->label = "Bladder"; b->fill = m->bladder; b->word = BladderLabel(m->bladder, &b->tone);
+        snprintf(b->detail, DESC_LINE_LEN, "Bladder: %.0f%% (%s) — %.1fh", m->bladder * 100.0f, b->word, hours);
+    }
+
+    if (SocialActive()) {   // Company (social.h): only where people have a social life
+        b = &bars[n]; kinds[n++] = NEEDBAR_SOCIAL;
+        b->label = "Company"; b->fill = moverSocial[idx]; b->word = SocialLabel(moverSocial[idx], &b->tone);
+        snprintf(b->detail, DESC_LINE_LEN, "Social: %.0f%% (%s)", moverSocial[idx] * 100.0f, b->word);
+    }
+
+    b = &bars[n]; kinds[n++] = NEEDBAR_TEMP;   // Body temperature: a word, no bar
+    b->label = "Body"; b->fill = -1.0f; b->word = BodyTempLabel(m->bodyTemp, &b->tone);
+    snprintf(b->detail, DESC_LINE_LEN, "Body Temp: %.1fC (%s)", m->bodyTemp, b->word);
+    return n;
+}
+
+// Who it is with (the social need's company), or no line
+static void DescribeMoverCompany(const Mover* m, DescLines* d) {
+    if (!SocialActive()) return;
+    int idx = (int)(m - movers), with[16];
+    int n = SocialCompany(idx, with, 16);
+    if (n <= 0) return;
+    bool wanted = SocialCompanyScale(idx, with, n) > 0.0f;
+    char who[32];
+    if (n == 1) snprintf(who, sizeof(who), "%s", movers[with[0]].name[0] ? movers[with[0]].name : "someone");
+    else snprintf(who, sizeof(who), "%d others", n);
+    DescAdd(d, wanted ? DESC_GOOD : DESC_MUTED, "In company (with %s)%s", who, wanted ? "" : ": not the company it wants");
+}
+
+// Trash in hand (what the last snack or drink left)
+static void DescribeMoverTrash(const Mover* m, DescLines* d) {
+    if (m->heldTrash > ITEM_NONE && m->heldTrash < ITEM_TYPE_COUNT) {
+        DescAdd(d, DESC_MUTED, "Holding: %s%s", ItemName(m->heldTrash),
+                m->freetimeState == FREETIME_SEEKING_BIN ? " (taking it to a bin)" : "");
+    }
+}
+
+// What it is doing about one need, under that need's line (text view; the card's plan says it)
+static void DescribeMoverNeedDoing(const Mover* m, int kind, DescLines* d) {
+    switch (kind) {
+    case NEEDBAR_HUNGER:
+        if (m->freetimeState == FREETIME_SEEKING_FOOD) DescAdd(d, DESC_WARN, "  Seeking food...");
+        else if (m->freetimeState == FREETIME_SEEKING_FORAGE) DescAdd(d, DESC_WARN, "  Going to pick berries...");
+        else if (m->freetimeState == FREETIME_FORAGING) DescAdd(d, DESC_GOOD, "  Picking berries");
+        else if (m->freetimeState == FREETIME_SEEKING_SCROUNGE) DescAdd(d, DESC_WARN, "  Going to search a bin...");
+        else if (m->freetimeState == FREETIME_SCROUNGING) DescAdd(d, DESC_MILD, "  Searching a bin");
+        if (m->freetimeState == FREETIME_FETCHING_OWN && m->needTarget >= 0 && m->needTarget < MAX_ITEMS)
+            DescAdd(d, DESC_INFO, "  Going back for its %s", ItemName(items[m->needTarget].type));
+        else if (m->freetimeState == FREETIME_EATING)
+            DescAdd(d, DESC_GOOD, "  Eating (%.0f%%)", (m->needProgress / 2.0f) * 100.0f);
+        break;
+    case NEEDBAR_THIRST:
+        if (m->freetimeState == FREETIME_SEEKING_DRINK) DescAdd(d, DESC_WARN, "  Seeking drink...");
+        else if (m->freetimeState == FREETIME_DRINKING)
+            DescAdd(d, DESC_WATER, "  Drinking (%.0f%%)",
+                    (m->needProgress / GameHoursToGameSeconds(balance.drinkingDurationGH)) * 100.0f);
+        else if (m->freetimeState == FREETIME_SEEKING_TAP) DescAdd(d, DESC_WARN, "  Going to the tap...");
+        else if (m->freetimeState == FREETIME_DRINKING_TAP)
+            DescAdd(d, DESC_WATER, "  Drinking at the tap (%.0f%%)",
+                    (m->needProgress / GameHoursToGameSeconds(balance.drinkingDurationGH)) * 100.0f);
+        else if (m->freetimeState == FREETIME_SEEKING_NATURAL_WATER) DescAdd(d, DESC_WARN, "  Seeking natural water...");
+        else if (m->freetimeState == FREETIME_DRINKING_NATURAL)
+            DescAdd(d, DESC_WATER, "  Drinking from water (%.0f%%)",
+                    (m->needProgress / GameHoursToGameSeconds(balance.naturalDrinkDurationGH)) * 100.0f);
+        break;
+    case NEEDBAR_BLADDER:
+        if (m->freetimeState == FREETIME_SEEKING_TOILET) DescAdd(d, DESC_WARN, "  Seeking toilet...");
+        else if (m->freetimeState == FREETIME_USING_TOILET) DescAdd(d, DESC_GOOD, "  Using toilet");
+        else if (m->freetimeState == FREETIME_SEEKING_BUSH) DescAdd(d, DESC_WARN, "  Seeking bush...");
+        else if (m->freetimeState == FREETIME_USING_BUSH) DescAdd(d, DESC_MILD, "  Behind a bush...");
+        break;
+    case NEEDBAR_SOCIAL: {
+        DescLines c = {0};
+        DescribeMoverCompany(m, &c);
+        if (c.count) DescAdd(d, c.lines[0].tone, "  %s", c.lines[0].text);
+        break;
+    }
+    case NEEDBAR_ENERGY:
         if (m->freetimeState == FREETIME_SEEKING_REST) {
             if (ValidFurniture(m->needTarget))
                 DescAdd(d, DESC_WARN, "  Seeking %s...", GetFurnitureDef(furniture[m->needTarget].type)->name);
@@ -247,13 +280,20 @@ static void DescribeMoverNeeds(const Mover* m, DescLines* d) {
         } else if (m->freetimeState == FREETIME_WARMING) {
             DescAdd(d, DESC_MILD, "  Warming up");
         }
+        break;
+    default: break;
     }
+}
 
-    // Body temperature
-    {
-        const char* label = BodyTempLabel(m->bodyTemp, &tone);
-        DescAdd(d, tone, "Body Temp: %.1fC (%s)", m->bodyTemp, label);
+static void DescribeMoverNeeds(const Mover* m, DescLines* d) {
+    DescBar bars[DESC_MAX_BARS];
+    int kinds[DESC_MAX_BARS];
+    int n = MoverNeedBars(m, bars, kinds);
+    for (int i = 0; i < n; i++) {
+        DescAdd(d, bars[i].tone, "%s", bars[i].detail);
+        DescribeMoverNeedDoing(m, kinds[i], d);
     }
+    DescribeMoverTrash(m, d);
 }
 
 static void DescribeMoverMood(const Mover* m, DescLines* d) {
@@ -280,10 +320,12 @@ static void DescribeMoverMood(const Mover* m, DescLines* d) {
     }
 }
 
-static void DescribeMoverGear(const Mover* m, const Job* job, DescLines* d) {
+// compact (the card): no "none" lines, and no Carrying line (the hands say "hauling")
+static void DescribeMoverGear(const Mover* m, const Job* job, bool compact, DescLines* d) {
     char name[64];
     int carrying = job ? job->carryingItem : -1;
-    if (carrying >= 0 && items[carrying].active) {
+    if (compact) {
+    } else if (carrying >= 0 && items[carrying].active) {
         DescItemName(&items[carrying], name, sizeof(name));
         DescAdd(d, DESC_WARN, "Carrying: #%d (%s)", carrying, name);
     } else {
@@ -293,7 +335,7 @@ static void DescribeMoverGear(const Mover* m, const Job* job, DescLines* d) {
     if (m->equippedTool >= 0 && m->equippedTool < MAX_ITEMS && items[m->equippedTool].active) {
         DescItemName(&items[m->equippedTool], name, sizeof(name));
         DescAdd(d, DESC_INFO, "Equipped: %s", name);
-    } else {
+    } else if (!compact) {
         DescAdd(d, DESC_MUTED, "Equipped: none");
     }
 
@@ -306,7 +348,7 @@ static void DescribeMoverGear(const Mover* m, const Job* job, DescLines* d) {
                     ContainerContentsVolume(m->equippedClothing), pockets->capacityL);
         else
             DescAdd(d, DESC_INFO, "Clothing: %s (%.0f%% insulation)", name, reduction * 100.0f);
-    } else {
+    } else if (!compact) {
         DescAdd(d, DESC_MUTED, "Clothing: none");
     }
 
@@ -330,7 +372,7 @@ static void DescribeMoverGear(const Mover* m, const Job* job, DescLines* d) {
         if (both) DescAdd(d, DESC_INFO, "Hands: %s (both)", hand[0]);
         else DescAdd(d, DESC_INFO, "Hands: %s / %s", hand[0], hand[1]);
     } else if (m->hands[0] >= 0 && m->hands[0] == m->hands[1]) DescAdd(d, DESC_INFO, "Hands: %s (both)", hand[0]);
-    else if (m->hands[0] < 0 && m->hands[1] < 0) DescAdd(d, DESC_MUTED, "Hands: free");
+    else if (m->hands[0] < 0 && m->hands[1] < 0) { if (!compact) DescAdd(d, DESC_MUTED, "Hands: free"); }
     else DescAdd(d, DESC_INFO, "Hands: %s / %s", hand[0], hand[1]);
     if (m->wornBack >= 0 && m->wornBack < MAX_ITEMS && items[m->wornBack].active) {
         DescItemName(&items[m->wornBack], name, sizeof(name));
@@ -478,49 +520,23 @@ void DescribeMoverPlan(int idx, DescLines* out) {
         DescAdd(out, DESC_MUTED, "  ... %d more", plan.count - DESC_PLAN_MAX_LINES);
 }
 
-void DescribeMover(int idx, DescDetail detail, DescLines* out) {
-    out->count = 0;
-    if (idx < 0 || idx >= moverCount || !movers[idx].active) return;
-    const Mover* m = &movers[idx];
-    const Job* job = (m->currentJobId >= 0) ? GetJob(m->currentJobId) : NULL;
+// Town: where they live and work
+static void DescribeMoverTown(int idx, DescLines* out) {
+    if (townLotHighWater <= 0) return;
+    int home = TownHomeOf(idx);
+    if (home >= 0) DescAdd(out, DESC_INFO, "Lives in home #%d (%d living there)", home, TownResidents(home));
+    else DescAdd(out, DESC_WARN, "Homeless");
+    int job = TownJobOf(idx);
+    if (job >= 0 && townOpenHour == 0 && townCloseHour == 24)
+        DescAdd(out, DESC_INFO, "Works at the %s #%d", townLots[job].kind == LOT_MILL ? "mill" : townLots[job].kind == LOT_FARM ? "farm" : "bakery", job);
+    else if (job >= 0) DescAdd(out, DESC_INFO, "Works at the %s #%d (%s, %d-%d h)",
+                          townLots[job].kind == LOT_MILL ? "mill" : townLots[job].kind == LOT_FARM ? "farm" : "bakery", job,
+                          TownLotOpen(job) ? "open" : "closed", townOpenHour, townCloseHour);
+    else if (home >= 0) DescAdd(out, DESC_MUTED, "No job");
+}
 
-    // Title: index + name, or "Mover #N"
-    DescTone header = (m->gender == GENDER_FEMALE) ? DESC_HEADER_FEMALE : DESC_HEADER_MALE;
-    const char* drafted = m->isDrafted ? " [DRAFTED]" : "";
-    if (m->name[0]) DescAdd(out, header, "#%d %s%s", idx, m->name, drafted);
-    else DescAdd(out, header, "Mover #%d%s", idx, drafted);
-
-    if (detail == DESC_DEBUG) {
-        DescAdd(out, DESC_NORMAL, "Pos: (%.1f, %.1f, z%.0f) cell (%d,%d)",
-                m->x, m->y, m->z, (int)(m->x / CELL_SIZE), (int)(m->y / CELL_SIZE));
-    }
-
-    if (townLotHighWater > 0) {   // town: where they live
-        int home = TownHomeOf(idx);
-        if (home >= 0) DescAdd(out, DESC_INFO, "Lives in home #%d (%d living there)", home, TownResidents(home));
-        else DescAdd(out, DESC_WARN, "Homeless");
-        int job = TownJobOf(idx);
-        if (job >= 0 && townOpenHour == 0 && townCloseHour == 24)
-            DescAdd(out, DESC_INFO, "Works at the %s #%d", townLots[job].kind == LOT_MILL ? "mill" : townLots[job].kind == LOT_FARM ? "farm" : "bakery", job);
-        else if (job >= 0) DescAdd(out, DESC_INFO, "Works at the %s #%d (%s, %d-%d h)",
-                              townLots[job].kind == LOT_MILL ? "mill" : townLots[job].kind == LOT_FARM ? "farm" : "bakery", job,
-                              TownLotOpen(job) ? "open" : "closed", townOpenHour, townCloseHour);
-        else if (home >= 0) DescAdd(out, DESC_MUTED, "No job");
-    }
-    DescribeMoverNeeds(m, out);
-    DescribeMoverMood(m, out);
-
-    DescribeMoverPlan(idx, out);
-    if (detail == DESC_DEBUG) {
-        DescAdd(out, job ? DESC_GOOD : DESC_MUTED, "Job: %s (step %d)",
-                job ? JobTypeName(job->type) : "IDLE", job ? job->step : 0);
-        if (QueueBusy(idx)) {   // the action queue (action_queue.h): what it will do, in order
-            char q[200];
-            QueueDescribe(idx, q, sizeof(q));
-            DescAdd(out, DESC_INFO, "Queue: %s", q);
-        }
-    }
-    DescribeMoverGear(m, job, out);
+// Money, home and guest grant, who it knows, a talk / gathering / walk, free time, a train trip
+static void DescribeMoverSocialAndTrips(int idx, DescDetail detail, DescLines* out) {
     if (MoverCoins(idx) > 0) { char mb[24]; DescAdd(out, DESC_INFO, "Money: %s", MoneyFormat(MoverCoins(idx), mb, sizeof mb)); }
     {   // Ownership (places.h): where it lives, whose guest it is
         int hh = MoverHousehold(idx);
@@ -575,11 +591,92 @@ void DescribeMover(int idx, DescDetail detail, DescLines* out) {
         if (routeCount > 1) DescAdd(out, DESC_INFO, "By train: %s (%d change%s)", route, routeCount - 1, routeCount > 2 ? "s" : "");
         else DescAdd(out, DESC_INFO, "By train: %s line", route);
     }
+}
+
+void DescribeMover(int idx, DescDetail detail, DescLines* out) {
+    out->count = 0;
+    if (idx < 0 || idx >= moverCount || !movers[idx].active) return;
+    const Mover* m = &movers[idx];
+    const Job* job = (m->currentJobId >= 0) ? GetJob(m->currentJobId) : NULL;
+
+    // Title: index + name, or "Mover #N"
+    DescTone header = (m->gender == GENDER_FEMALE) ? DESC_HEADER_FEMALE : DESC_HEADER_MALE;
+    const char* drafted = m->isDrafted ? " [DRAFTED]" : "";
+    if (m->name[0]) DescAdd(out, header, "#%d %s%s", idx, m->name, drafted);
+    else DescAdd(out, header, "Mover #%d%s", idx, drafted);
+
+    if (detail == DESC_DEBUG) {
+        DescAdd(out, DESC_NORMAL, "Pos: (%.1f, %.1f, z%.0f) cell (%d,%d)",
+                m->x, m->y, m->z, (int)(m->x / CELL_SIZE), (int)(m->y / CELL_SIZE));
+    }
+
+    DescribeMoverTown(idx, out);
+    DescribeMoverNeeds(m, out);
+    DescribeMoverMood(m, out);
+
+    DescribeMoverPlan(idx, out);
+    if (detail == DESC_DEBUG) {
+        DescAdd(out, job ? DESC_GOOD : DESC_MUTED, "Job: %s (step %d)",
+                job ? JobTypeName(job->type) : "IDLE", job ? job->step : 0);
+        if (QueueBusy(idx)) {   // the action queue (action_queue.h): what it will do, in order
+            char q[200];
+            QueueDescribe(idx, q, sizeof(q));
+            DescAdd(out, DESC_INFO, "Queue: %s", q);
+        }
+    }
+    DescribeMoverGear(m, job, false, out);
+    DescribeMoverSocialAndTrips(idx, detail, out);
 
     if (detail == DESC_DEBUG) {
         DescribeMoverDebug(m, job, out);
         DescribeMoverNotices(idx, out);
     }
+}
+
+void DescribeMoverCard(int idx, DescMoverCard* out) {
+    memset(out, 0, sizeof(*out));
+    if (idx < 0 || idx >= moverCount || !movers[idx].active) return;
+    const Mover* m = &movers[idx];
+    const Job* job = (m->currentJobId >= 0) ? GetJob(m->currentJobId) : NULL;
+
+    // Who: name, mood word, drafted + traits
+    out->title.tone = (m->gender == GENDER_FEMALE) ? DESC_HEADER_FEMALE : DESC_HEADER_MALE;
+    if (m->name[0]) snprintf(out->title.text, DESC_LINE_LEN, "%s", m->name);
+    else snprintf(out->title.text, DESC_LINE_LEN, "Mover #%d", idx);
+    if (moodEnabled) {
+        out->mood.tone = MoodTone(m->mood);
+        snprintf(out->mood.text, DESC_LINE_LEN, "%s", MoodLevelName(m->mood));
+    }
+    out->subtitle.tone = DESC_INFO;
+    {
+        char* s = out->subtitle.text;
+        size_t len = 0;
+        if (m->isDrafted) len += (size_t)snprintf(s + len, DESC_LINE_LEN - len, "Drafted");
+        for (int t = 0; t < 2 && len < DESC_LINE_LEN; t++) {
+            if (m->traits[t] == TRAIT_NONE) continue;
+            len += (size_t)snprintf(s + len, DESC_LINE_LEN - len, "%s%s", len ? ", " : "", traitDefs[m->traits[t]].name);
+        }
+    }
+
+    // Needs as bars, then the plan
+    int kinds[DESC_MAX_BARS];
+    out->barCount = MoverNeedBars(m, out->bars, kinds);
+    DescribeMoverPlan(idx, &out->plan);
+
+    // The rest: only what there is
+    DescLines* r = &out->rest;
+    DescribeMoverTown(idx, r);
+    DescribeMoverGear(m, job, true, r);
+    DescribeMoverTrash(m, r);
+    DescribeMoverCompany(m, r);
+    if (moodEnabled) {
+        for (int mi = 0; mi < m->moodletCount; mi++) {
+            if (m->moodlets[mi].remainingTime <= 0.0f) continue;
+            DescAdd(r, m->moodlets[mi].value >= 0 ? DESC_GOOD : DESC_WARN, "%s %+.0f",
+                    moodletDefs[m->moodlets[mi].type].name, m->moodlets[mi].value);
+        }
+    }
+    DescribeMoverSocialAndTrips(idx, DESC_PLAYER, r);
 }
 
 // ---------------------------------------------------------------------------

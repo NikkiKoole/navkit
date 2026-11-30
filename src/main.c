@@ -1674,6 +1674,15 @@ int main(int argc, char** argv) {
         offset.x = (GetScreenWidth() - gridWidth * CELL_SIZE * zoom) / 2.0f;
         offset.y = (GetScreenHeight() - gridHeight * CELL_SIZE * zoom) / 2.0f;
     }
+    // --screenshot-ui <file.png> [--screenshot-ui-frame N]: the whole window, UI included (panels,
+    // HUD), at frame N (default 10) of a normal run, then quit. For checking UI changes: pair it
+    // with --exec "select 0" to open a mover's panel.
+    const char* screenshotUiPath = NULL;
+    int screenshotUiFrame = 10, uiFrame = 0;
+    for (int i = 1; i + 1 < argc; i++) {
+        if (strcmp(argv[i], "--screenshot-ui") == 0) screenshotUiPath = argv[i + 1];
+        if (strcmp(argv[i], "--screenshot-ui-frame") == 0) screenshotUiFrame = atoi(argv[i + 1]);
+    }
     if (lookAtX >= 0) {
         offset.x = GetScreenWidth() / 2.0f - (lookAtX + 0.5f) * CELL_SIZE * zoom;
         offset.y = GetScreenHeight() / 2.0f - (lookAtY + 0.5f) * CELL_SIZE * zoom;
@@ -2732,6 +2741,14 @@ int main(int argc, char** argv) {
         offset.x -= shakeOffset.x;
         offset.y -= shakeOffset.y;
 
+        if (screenshotUiPath && ++uiFrame == screenshotUiFrame) {
+            rlDrawRenderBatchActive();
+            Image shot = LoadImageFromScreen();
+            ExportImage(shot, screenshotUiPath);
+            UnloadImage(shot);
+            printf("screenshot-ui: %s (frame %d)\n", screenshotUiPath, uiFrame);
+            shouldQuit = true;
+        }
         PROFILE_BEGIN(EndDraw);
         EndDrawing();
         PROFILE_END(EndDraw);

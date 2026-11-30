@@ -328,6 +328,9 @@ and quits. Use a fixed `--seed` (the world scenario is random otherwise):
     --exec "set zoom 0.25" --exec "set forceDaylight 1" --screenshot before.png
 ```
 
+For UI changes, `--screenshot-ui file.png [--screenshot-ui-frame N]` saves the whole window with
+the UI at frame N (default 10) of a normal run and quits; console `select <mover>` opens a
+mover's panel (`--game dollhouse --exec "select 0" --screenshot-ui panel.png`).
 `--look-at X,Y` centres the camera on a cell (also in the normal GUI), `--screenshot-frames N`
 times N frames. Shader effects (setting `shaderEffects`, off by default) are an experiment in
 `src/render/world_batch.c`: with them off the image must stay byte-identical.

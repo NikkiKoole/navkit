@@ -74,6 +74,32 @@ DescTone MoodTone(float mood);
 // Mover `idx` from the live game state (movers[], jobs, items[], furniture[]).
 void DescribeMover(int idx, DescDetail detail, DescLines* out);
 void DescribeMoverPlan(int idx, DescLines* out);   // "Now: Going to a tap (Parched)", "Then: ..." (plan.h)
+
+// A need as a bar for a panel: short label, its word ("Parched"), fill 0..1 (< 0: no bar, just
+// the word, e.g. body temperature), tone, and the full line ("Thirst: 58% (Hydrated) —
+// dehydrating in 9.3h") for a tooltip. The text lines of DescribeMover use the same `detail`.
+typedef struct {
+    const char* label;
+    const char* word;
+    float fill;
+    DescTone tone;
+    char detail[DESC_LINE_LEN];
+} DescBar;
+#define DESC_MAX_BARS 8
+
+// A person as a panel shows them (the inspector's player view), in blocks:
+// who (name, mood word, drafted + traits), the needs as bars, the plan, and the rest: only
+// what there is (no "none" lines) and nothing the bars or the plan already say.
+typedef struct {
+    DescLine title;       // name
+    DescLine mood;        // "Neutral" in the mood's tone (empty when mood is off)
+    DescLine subtitle;    // "Drafted, Swimmer" (may be empty)
+    DescBar bars[DESC_MAX_BARS];
+    int barCount;
+    DescLines plan;       // DescribeMoverPlan
+    DescLines rest;       // home / work, holding, money, moodlets, company, who it knows, talk, trip
+} DescMoverCard;
+void DescribeMoverCard(int idx, DescMoverCard* out);
 DescTone PlanSourceTone(int source);              // a PlanSource's tone: need, you asked, work, own idea
 
 // Animal `idx`: type, behavior, state, grazing/walking/hunting detail, hunt marks.

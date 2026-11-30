@@ -2073,6 +2073,13 @@ static int MoverMouth(int i, const Mover* m) {
     return MOUTH_GRIN;
 }
 
+// Mover i's face in a panel (the inspector's header): looking at you, with the mouth it has now
+void DrawMoverFaceIcon(int i, Rectangle dest) {
+    if (i < 0 || i >= moverCount || !movers[i].active) return;
+    if (moverFaces) DrawMoverFace(dest, FACE_FRONT, MoverMouth(i, &movers[i]), WHITE);
+    else FastSprite(atlas, SpriteGetRect(SPRITE_head), dest, WHITE);
+}
+
 static void DrawMovers(void) {
     float size = CELL_SIZE * zoom;
     int viewZ = currentViewZ;

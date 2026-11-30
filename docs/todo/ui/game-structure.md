@@ -114,7 +114,14 @@ from the selected mover through each step's place, a ring on each, in the source
 (`DrawMoverPlanLine` in `inspector.c`). The old "Job:" and "Queue:" lines are debug-only now.
 Tests: `mover_plan` in `tests/test_action_queue.c`.
 
-**Next, in order:**
+**The person panel as blocks (built 2026-11-30).** The inspector's player view of a person was one
+long list (~20 lines, "none" rows, needs said twice). Now `DescribeMoverCard` (describe.c) gives it
+in blocks and `MoverCardContent` (inspector.c) draws them: who (face, name, mood word, drafted +
+traits), the plan (a filled dot for now, rings for later steps, in the source's colour), the needs
+as bars two per row (body temperature as a word; hover a bar for its full line), then the rest,
+only what there is. The Debug verb still gives the full text list. Next for the panel: the rest
+behind small tabs (Mood / People / Gear) so its height stays put.
+
 1. The user plays with it (dollhouse, island, `island-colony`) and says whether the wording and
    colours read.
 2. Labels: some job names read badly ("Deliver To Ws Carcass"); a `JobPlanLabel` per job type.
