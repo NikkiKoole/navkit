@@ -50,7 +50,8 @@ void DrawMoverFaceIcon(int i, Rectangle dest);   // rendering.c
 #define HUD_BUTTON_H 28
 #define HUD_GAP      4
 #define HUD_FONT     16
-#define HUD_PAD      12
+#define HUD_PAD      9
+#define HUD_TEXT_DY  (-2)   // the UI font draws low in its box: lift the text a little
 #define HUD_RIGHT_KEEP 380   // keep the bottom right free for the inspector panel
 #define HUD_MAX_ROSTER 40
 #define HUD_MAX_ANIMALS 12   // wild herds can be big: show the first few
@@ -61,7 +62,6 @@ void DrawMoverFaceIcon(int i, Rectangle dest);   // rendering.c
 static int openTab = -1;              // ToolTab, or -1 when all tabs are closed
 static const char* openGroup = NULL;  // the open tab's group (a registry group string, NULL = "Other")
 static bool openGroupSet = false;     // false: the tab's first group
-static int choiceScroll = 0;          // first choice shown when the choices don't fit
 
 static const char* const tabTips[TOOLTAB_COUNT] = {
     "",
@@ -72,6 +72,16 @@ static const char* const tabTips[TOOLTAB_COUNT] = {
     "Dev tools: water, fire, sculpt, soil, ...",
 };
 
+// Colours: one panel behind the open tab's rows; selected = filled (tab, group, tool, choice)
+#define BAR_PANEL       (Color){40, 44, 60, 235}
+#define BAR_BTN         (Color){28, 28, 34, 225}
+#define BAR_BTN_HOVER   (Color){58, 60, 74, 235}
+#define BAR_BTN_LINE    (Color){80, 80, 96, 255}
+#define BAR_SEL         (Color){80, 100, 165, 255}
+#define BAR_SEL_LINE    (Color){135, 155, 220, 255}
+#define BAR_TEXT_DIM    (Color){165, 165, 175, 255}
+#define BAR_PANEL_PAD   6
+
 static float ButtonWidth(const char* label) {
     return (float)MeasureTextUI(label, HUD_FONT) + HUD_PAD * 2;
 }
@@ -80,11 +90,10 @@ static float ButtonWidth(const char* label) {
 static bool HudButton(Rectangle r, const char* label, bool selected, const char* tip, bool draw) {
     if (!draw) return false;
     bool hovered = CheckCollisionPointRec(GetMousePosition(), r);
-    Color bg = selected ? (Color){60, 60, 80, 230} : hovered ? (Color){60, 60, 60, 230} : (Color){30, 30, 30, 220};
+    Color bg = selected ? BAR_SEL : hovered ? BAR_BTN_HOVER : BAR_BTN;
     DrawRectangleRec(r, bg);
-    DrawRectangleLinesEx(r, 1, hovered ? WHITE : selected ? (Color){150, 150, 200, 255} : GRAY);
-    DrawTextShadow(label, (int)(r.x + HUD_PAD), (int)(r.y + (HUD_BUTTON_H - HUD_FONT) / 2.0f), HUD_FONT,
-                   selected ? YELLOW : WHITE);
+    DrawRectangleLinesEx(r, 1, selected ? BAR_SEL_LINE : hovered ? WHITE : BAR_BTN_LINE);
+    DrawTextShadow(label, (int)(r.x + HUD_PAD), (int)(r.y + (HUD_BUTTON_H - HUD_FONT) / 2.0f + HUD_TEXT_DY), HUD_FONT, WHITE);
     if (!hovered) return false;
     ui_set_hovered();
     if (tip) ui_set_tooltip(tip);
@@ -294,7 +303,6 @@ static void PickTool(const BarTool* t) {
     InputAction a = devUI ? InputMode_HowOf(t->action) : t->action;
     InputMode_SelectAction(a);
     if (a == ACTION_DRAW_WALL || a == ACTION_DRAW_FLOOR || a == ACTION_DRAW_LADDER) selectedMaterial = 1;
-    choiceScroll = 0;
 }
 
 // Keep the open tab / group where the keys (W, B, ...) or the palette went
@@ -317,7 +325,6 @@ static void SyncOpenTab(void) {
         else { tab = TOOLTAB_ORDERS; set = false; }
         openTab = tab; openGroup = group; openGroupSet = set;
     }
-    if (picked != lastAction) choiceScroll = 0;
     lastAction = picked; lastMode = inputMode; lastSub = workSubMode;
 }
 
@@ -327,9 +334,10 @@ static bool TextButton(float x, float y, const char* label, bool current, bool d
     if (!draw) return false;
     Rectangle r = {x, y, *w, HUD_BUTTON_H};
     bool hover = CheckCollisionPointRec(GetMousePosition(), r);
-    Color c = current ? YELLOW : hover ? WHITE : (Color){170, 170, 170, 255};
-    DrawTextShadow(label, (int)x + 4, (int)(y + (HUD_BUTTON_H - HUD_FONT) / 2.0f), HUD_FONT, c);
-    if (current) DrawRectangle((int)x + 4, (int)(y + HUD_BUTTON_H - 4), (int)*w - 8, 2, YELLOW);
+    if (current) DrawRectangleRec((Rectangle){x, y + 3, *w, HUD_BUTTON_H - 6}, BAR_SEL);
+    else if (hover) DrawRectangleRec((Rectangle){x, y + 3, *w, HUD_BUTTON_H - 6}, BAR_BTN_HOVER);
+    Color c = current || hover ? WHITE : BAR_TEXT_DIM;
+    DrawTextShadow(label, (int)x + 4, (int)(y + (HUD_BUTTON_H - HUD_FONT) / 2.0f + HUD_TEXT_DY), HUD_FONT, c);
     if (!hover) return false;
     ui_set_hovered();
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { ui_consume_click(); return true; }
@@ -342,7 +350,7 @@ static bool ToolButton(Rectangle r, const char* label, bool selected, bool locke
     if (!draw) return false;
     DrawRectangleRec(r, (Color){25, 25, 25, 200});
     DrawRectangleLinesEx(r, 1, (Color){70, 70, 70, 255});
-    DrawTextShadow(label, (int)(r.x + HUD_PAD), (int)(r.y + (HUD_BUTTON_H - HUD_FONT) / 2.0f), HUD_FONT, (Color){110, 110, 110, 255});
+    DrawTextShadow(label, (int)(r.x + HUD_PAD), (int)(r.y + (HUD_BUTTON_H - HUD_FONT) / 2.0f + HUD_TEXT_DY), HUD_FONT, (Color){110, 110, 110, 255});
     if (CheckCollisionPointRec(GetMousePosition(), r)) { ui_set_hovered(); if (tip) ui_set_tooltip(tip); }
     return false;
 }
@@ -363,41 +371,36 @@ static void KeyUnderline(Rectangle r, const char* label, char key, Color c) {
     before[len] = 0;
     char ch[2] = {key, 0};
     float x = r.x + HUD_PAD + MeasureTextUI(before, HUD_FONT);
-    DrawRectangle((int)x, (int)(r.y + HUD_BUTTON_H - 3), MeasureTextUI(ch, HUD_FONT), 2, c);
+    DrawRectangle((int)x, (int)(r.y + HUD_BUTTON_H - 5), MeasureTextUI(ch, HUD_FONT), 2, c);
 }
 
-// One row of buttons from x0 to xMax that scrolls with < > when it doesn't fit; keys (may be
-// NULL) are underlined. Returns the index clicked, or -1.
+// Buttons from x0 to xMax, wrapping onto more rows when they don't fit (the last row at y, the
+// rows above it); keys (may be NULL) are underlined. Returns the index clicked, or -1; *top is
+// the first row's y.
 static int ChoiceRow(float x0, float xMax, float y, int count, const char* const* labels, const bool* selected,
-                     const bool* locked, const char* const* tips, const char* keys, bool draw, float* right) {
-    float total = 0;
-    for (int i = 0; i < count; i++) total += ButtonWidth(labels[i]) + HUD_GAP;
-    bool scrolls = x0 + total > xMax;
-    if (!scrolls) choiceScroll = 0;
-    if (choiceScroll >= count) choiceScroll = count > 0 ? count - 1 : 0;
+                     const bool* locked, const char* const* tips, const char* keys, bool draw, float* right, float* top) {
+    float rowH = HUD_BUTTON_H + HUD_GAP;
+    int rows = 1;
     float x = x0;
-    int clicked = -1;
-    float arrowW = ButtonWidth("<");
-    if (scrolls && choiceScroll > 0) {
-        if (HudButton((Rectangle){x, y, arrowW, HUD_BUTTON_H}, "<", false, NULL, draw)) choiceScroll--;
-        x += arrowW + HUD_GAP;
-    }
-    int last = choiceScroll;
-    for (int i = choiceScroll; i < count; i++) {
+    for (int i = 0; i < count; i++) {
         float w = ButtonWidth(labels[i]);
-        if (scrolls && x + w > xMax - arrowW - HUD_GAP) break;
-        Rectangle r = {x, y, w, HUD_BUTTON_H};
-        if (ToolButton(r, labels[i], selected[i], locked[i], tips[i], draw)) clicked = i;
-        if (draw && keys && keys[i]) KeyUnderline(r, labels[i], keys[i], locked[i] ? (Color){110, 110, 110, 255} : selected[i] ? YELLOW : WHITE);
+        if (x > x0 && x + w > xMax) { rows++; x = x0; }
         x += w + HUD_GAP;
-        last = i;
     }
-    if (scrolls) {
-        bool more = last < count - 1;
-        if (HudButton((Rectangle){x, y, arrowW, HUD_BUTTON_H}, ">", false, NULL, draw && more) && more) choiceScroll++;
-        x += arrowW + HUD_GAP;
+    float rowY = y - (rows - 1) * rowH;
+    *top = rowY;
+    *right = x0;
+    x = x0;
+    int clicked = -1;
+    for (int i = 0; i < count; i++) {
+        float w = ButtonWidth(labels[i]);
+        if (x > x0 && x + w > xMax) { x = x0; rowY += rowH; }
+        Rectangle r = {x, rowY, w, HUD_BUTTON_H};
+        if (ToolButton(r, labels[i], selected[i], locked[i], tips[i], draw)) clicked = i;
+        if (draw && keys && keys[i]) KeyUnderline(r, labels[i], keys[i], locked[i] ? (Color){110, 110, 110, 255} : WHITE);
+        x += w + HUD_GAP;
+        if (x > *right) *right = x;
     }
-    *right = x;
     return clicked;
 }
 
@@ -417,8 +420,8 @@ static float NowOrderSwitch(float x, float y, bool draw) {
         Rectangle r = {hx, y, w, h};
         bool on = (k == 0) == buildNow;
         bool hover = CheckCollisionPointRec(GetMousePosition(), r);
-        DrawRectangleRec(r, on ? (Color){70, 70, 110, 240} : hover ? (Color){55, 55, 55, 230} : (Color){30, 30, 30, 220});
-        DrawTextShadow(halves[k], (int)(hx + 8), (int)(y + (h - (HUD_FONT - 2)) / 2), HUD_FONT - 2, on ? YELLOW : (Color){150, 150, 150, 255});
+        DrawRectangleRec(r, on ? BAR_SEL : hover ? BAR_BTN_HOVER : BAR_BTN);
+        DrawTextShadow(halves[k], (int)(hx + 8), (int)(y + (h - (HUD_FONT - 2)) / 2), HUD_FONT - 2, on ? WHITE : BAR_TEXT_DIM);
         if (hover) {
             ui_set_hovered();
             ui_set_tooltip(k == 0 ? "Build tools work at once (dev)" : "Build tools make orders the workers carry out");
@@ -426,7 +429,7 @@ static float NowOrderSwitch(float x, float y, bool draw) {
         }
         hx += w;
     }
-    DrawRectangleLinesEx((Rectangle){x, y, total, h}, 1, (Color){120, 120, 160, 255});
+    DrawRectangleLinesEx((Rectangle){x, y, total, h}, 1, BAR_BTN_LINE);
     return total;
 }
 
@@ -441,7 +444,7 @@ static float ToolPanel(float x0, float xMax, float rowsBase, const GameToolConte
     static char tipText[BAR_MAX_TOOLS][64];
     char keys[BAR_MAX_TOOLS];
     BarTool tools[BAR_MAX_TOOLS];
-    float right = x0;
+    float right = x0, rowsTop = y;
 
     const char* groups[BAR_MAX_GROUPS];
     int groupCount = TabGroups(openTab, ctx, groups);
@@ -480,7 +483,7 @@ static float ToolPanel(float x0, float xMax, float rowsBase, const GameToolConte
             tips[n] = locked[n] ? tipText[n] : NULL;
             index[n++] = i;
         }
-        int c = ChoiceRow(x, xMax, y, n, labels, selected, locked, tips, NULL, draw, &right);
+        int c = ChoiceRow(x, xMax, y, n, labels, selected, locked, tips, NULL, draw, &right, &rowsTop);
         if (c >= 0) o->set(o->ctx, index[c]);
     } else {
         // The group's tools (the picked one marked)
@@ -494,14 +497,14 @@ static float ToolPanel(float x0, float xMax, float rowsBase, const GameToolConte
             tips[i] = locked[i] ? tipText[i] : NULL;
             keys[i] = tools[i].key;
         }
-        int c = ChoiceRow(x0, xMax, y, n, labels, selected, locked, tips, keys, draw, &right);
+        int c = ChoiceRow(x0, xMax, y, n, labels, selected, locked, tips, keys, draw, &right, &rowsTop);
         if (c >= 0) {
             if (selected[c]) InputMode_ExitToNormal();   // click the picked tool again: put it down
             else PickTool(&tools[c]);
         }
     }
     if (right > *rightmost) *rightmost = right;
-    y -= rowH;
+    y = rowsTop - rowH;
 
     // The groups (the same row whether a tool is picked or not), the now / order switch
     float x = x0;
@@ -509,8 +512,7 @@ static float ToolPanel(float x0, float xMax, float rowsBase, const GameToolConte
         float w;
         if (TextButton(x, y, BarLower(groups[g] ? groups[g] : "Other"), SameGroup(groups[g], openGroup), draw, &w)) {
             if (inputAction != ACTION_NONE) InputMode_ExitToNormal();
-            openGroup = groups[g]; openGroupSet = true; choiceScroll = 0;
-        }
+            openGroup = groups[g]; openGroupSet = true;        }
         x += w + HUD_PAD;
     }
     if (devUI) {   // how build tools work: now (instant) or by order
@@ -567,7 +569,7 @@ static void DrawToolHints(void) {
 
 // Open a tab (-1: close); a tool from another tab stops
 static void SetOpenTab(int t) {
-    if (t != openTab) { openTab = t; openGroupSet = false; choiceScroll = 0; }
+    if (t != openTab) { openTab = t; openGroupSet = false; }
     ToolPlace p = ActionPlace(PickedTool());
     if (inputAction != ACTION_NONE && (int)p.tab != openTab) InputMode_ExitToNormal();
 }
@@ -611,7 +613,6 @@ bool PlayHudKeys(void) {
             if (inputAction != ACTION_NONE) InputMode_ExitToNormal();
             openGroup = groups[(cur + 1) % groupCount];
             openGroupSet = true;
-            choiceScroll = 0;
         }
         return true;
     }
@@ -623,6 +624,11 @@ bool PlayHudCloseTab(void) {
     openTab = -1;
     return true;
 }
+
+// The panel behind the open tab's rows (set by DrawPlayHudTabs before drawing the bar)
+static bool panelOpen = false;
+static float panelBottom = 0;
+static float lastRowsBase = 0;
 
 // Returns the screen area the HUD covers
 static Rectangle Layout(bool draw) {
@@ -645,8 +651,19 @@ static Rectangle Layout(bool draw) {
         const char* label = count > 0 ? TextFormat("%s (%d)", name, count) : name;
         float w = ButtonWidth(label);
         Rectangle tr = {x, tabsY, w, HUD_BUTTON_H};
-        if (HudButton(tr, label, openTab == t, tabTips[t], draw)) SetOpenTab(openTab == t ? -1 : t);
-        if (draw) KeyUnderline(tr, label, ToolTabKey((ToolTab)t), openTab == t ? YELLOW : WHITE);
+        if (openTab == t && panelOpen) {
+            // The open tab: in the panel's colour, reaching up into it (a folder tab)
+            if (draw) {
+                DrawRectangleRec((Rectangle){tr.x, panelBottom, tr.width, tr.y + tr.height - panelBottom}, BAR_PANEL);
+                DrawTextShadow(label, (int)(tr.x + HUD_PAD), (int)(tr.y + (HUD_BUTTON_H - HUD_FONT) / 2.0f + HUD_TEXT_DY), HUD_FONT, WHITE);
+                if (CheckCollisionPointRec(GetMousePosition(), tr)) {
+                    ui_set_hovered();
+                    ui_set_tooltip(tabTips[t]);
+                    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { ui_consume_click(); SetOpenTab(-1); }
+                }
+            }
+        } else if (HudButton(tr, label, openTab == t, tabTips[t], draw)) SetOpenTab(openTab == t ? -1 : t);
+        if (draw) KeyUnderline(tr, label, ToolTabKey((ToolTab)t), WHITE);
         x += w + HUD_GAP;
     }
     // Faces, right of the tabs, bottoms lined up
@@ -663,6 +680,7 @@ static Rectangle Layout(bool draw) {
         }
         if (fy < rowsBase) rowsBase = fy;
     }
+    lastRowsBase = rowsBase;
     float stripRight = x;
     Rectangle area = {HUD_MARGIN, rowsBase, stripRight - HUD_MARGIN, screenH - HUD_MARGIN - rowsBase};
     if (openTab < 0) return area;
@@ -732,7 +750,11 @@ static Rectangle Layout(bool draw) {
 }
 
 Rectangle PlayHudRect(void) {
-    return Layout(false);
+    Rectangle a = Layout(false);
+    if (openTab >= 0 && a.y < lastRowsBase) {   // the panel's padding blocks clicks too
+        a.x -= BAR_PANEL_PAD; a.y -= BAR_PANEL_PAD; a.width += BAR_PANEL_PAD * 2; a.height += BAR_PANEL_PAD;
+    }
+    return a;
 }
 
 // The town at a glance, top centre: people, homeless, jobless, food in store, imports
@@ -755,7 +777,6 @@ bool PlayHudOpen(const char* tab, const char* group) {
         if (inputAction != ACTION_NONE) InputMode_ExitToNormal();
         openTab = t;
         openGroupSet = false;
-        choiceScroll = 0;
         if (group && group[0]) {
             GameToolContext ctx = GameToolContextNow();
             const char* groups[BAR_MAX_GROUPS];
@@ -770,6 +791,16 @@ bool PlayHudOpen(const char* tab, const char* group) {
 }
 
 void DrawPlayHudTabs(void) {
+    SyncOpenTab();
+    // Lay the bar out once without drawing for the panel's size, draw the panel, then the bar on it
+    Rectangle a = Layout(false);
+    panelOpen = openTab >= 0 && a.y < lastRowsBase;
+    if (panelOpen) {
+        panelBottom = lastRowsBase;
+        Rectangle p = {a.x - BAR_PANEL_PAD, a.y - BAR_PANEL_PAD, a.width + BAR_PANEL_PAD * 2,
+                       panelBottom - (a.y - BAR_PANEL_PAD)};
+        DrawRectangleRec(p, BAR_PANEL);
+    }
     Layout(true);
     DrawToolHints();
 }
