@@ -157,6 +157,32 @@ describe(tool_places) {
         expect(wrong == 0);
     }
 
+    it("gives every tool a key of its own in its group, never a tab's key") {
+        int bad = 0;
+        for (int tab = TOOLTAB_BUILD; tab < TOOLTAB_COUNT; tab++) {
+            const char* groups[16];
+            int gc = ToolTabGroups((ToolTab)tab, groups, 16);
+            for (int g = 0; g < gc; g++) {
+                InputAction tools[64];
+                int n = ToolsInGroup((ToolTab)tab, groups[g], tools, 64);
+                for (int i = 0; i < n; i++) {
+                    char k = ToolKey(tools[i]);
+                    bool clash = !k && n <= 18;   // 26 letters less 8 kept for tabs and e f i
+                    for (int t = TOOLTAB_BUILD; t < TOOLTAB_COUNT; t++) if (k == ToolTabKey((ToolTab)t)) clash = true;
+                    for (int j = 0; j < i; j++) if (ToolKey(tools[j]) == k) clash = true;
+                    if (clash) {
+                        printf("  %s / %s: %s has key '%c'\n", ToolTabName((ToolTab)tab), groups[g] ? groups[g] : "Other",
+                               GetActionDef(tools[i])->name, k ? k : '-');
+                        bad++;
+                    }
+                }
+            }
+        }
+        expect(bad == 0);
+        expect(ToolKey(ACTION_WORK_CONSTRUCT) == 'w');   // wall
+        expect(ToolKey(ACTION_DRAW_WALL) == 'w');        // the now side: the same tool
+    }
+
     it("places the user's picks: make / objects / orders, soil as dev, farm a zone") {
         ToolPlace soil = ActionPlace(ACTION_DRAW_SOIL_DIRT);
         expect(soil.tab == TOOLTAB_DEV && soil.devOnly && soil.category == ACTION_DRAW_SOIL);

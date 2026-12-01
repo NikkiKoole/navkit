@@ -196,7 +196,6 @@ extern bool shouldQuit;
 
 // Mode management
 void InputMode_Reset(void);
-void InputMode_Back(void);           // Go back one level (ESC / right-click)
 void InputMode_ExitToNormal(void);   // Go directly to normal (re-tap mode key)
 // Select an action the way its menu would: mode and submode come from the action registry.
 void InputMode_SelectAction(InputAction action);
@@ -222,33 +221,11 @@ int GetSelectedFurnitureRecipe(void);
 // Get display strings for input bar
 const char* InputMode_GetModeName(void);
 
-// Individual bar item for separate button rendering
-typedef struct {
-    char text[32];      // Display text like "Wall"
-    int key;            // Raylib key code to trigger (0 if not clickable)
-    int underlinePos;   // Character index to underline (-1 for none)
-    bool isHeader;      // True if this is a mode header like "DRAW:"
-    bool isHint;        // True if this is a hint like "L-drag place"
-    bool isSelected;    // True if this option is currently selected
-    bool isExit;        // True if this key exits the current mode (show in red)
-    int backSteps;      // >0: clicking calls InputMode_Back() this many times (for headers)
-} BarItem;
-
-#define MAX_BAR_ITEMS 24
-int InputMode_GetBarItems(BarItem* items);  // Returns count of items
-
 // Recipe selection (defined in input.c)
 const char* GetSelectedWallRecipeName(void);
 const char* GetSelectedFloorRecipeName(void);
 const char* GetSelectedLadderRecipeName(void);
 const char* GetSelectedFurnitureRecipeName(void);
 const char* GetSelectedDoorRecipeName(void);
-
-// Trigger a bar item action (called when button clicked)
-void InputMode_TriggerKey(int key);
-int InputMode_GetPendingKey(void);  // Returns and clears pending key
-
-// Check if a key would conflict with current mode
-bool InputMode_IsReservedKey(int key);
 
 #endif

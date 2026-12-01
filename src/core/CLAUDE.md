@@ -56,15 +56,18 @@ Save files use hex markers for readability: `MARKER_GRIDS` (0x47524944), `MARKER
 
 ## Input System
 
-- Action registry: hierarchical mode/submode/parent system in `ACTION_REGISTRY[]`
+- Action registry: one row per tool in `ACTION_REGISTRY[]` (mode/submode/parent still say what
+  kind of tool it is: the handlers and the twin pairs use them). Where it sits in the bottom bar
+  and its key: `ActionPlace` / `ToolKey` (tab, group, letter; docs/todo/ui-redesign.md). The old
+  key chains (W B W ...) and the Draw/Work/Sandbox bar are gone (2026-11-30).
 - Tool options (draw material 1-9, recipe R, ramp/belt direction, brush, torch, crop, tree T):
   one `ActionOption` per tool in `input.c` `actionOptions[]`; the option bar and the keys are
   made from it. Draw materials: the `drawMaterials` table (`DrawMaterialFor`). Mouse hints per
   tool: `ActionDef.hints` in the registry. See docs/todo/ui/find-palette.md.
-- Build tools with a Draw/Work twin (`ActionDef.twin`) are one tool with a "how": picked in the
-  Work bar, done now (Draw) or by order (Work) per `buildNow`; `InputMode_HowOf` picks the
-  side, I flips it (`InputMode_FlipHow`). Games set it (`GameDef.buildNow`). The Draw bar leaves
-  the twinned tools out (`GetActionsForContext`).
+- Build tools with a Draw/Work twin (`ActionDef.twin`) are one tool with a "how": the bar lists
+  the Work side, done now (Draw) or by order (Work) per `buildNow` with the dev UI on (player
+  bars always order); `InputMode_HowOf` picks the side, I or the bar's now/order switch flips it
+  (`InputMode_FlipHow`). Games set it (`GameDef.buildNow`).
 
 ## Time System
 

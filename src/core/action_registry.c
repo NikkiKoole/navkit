@@ -1,4 +1,5 @@
 #include "action_registry.h"
+#include <string.h>
 
 // Centralized registry for all InputAction metadata.
 // This is the single source of truth for action names, keys, bar display text,
@@ -1597,4 +1598,117 @@ ToolPlace ActionPlace(InputAction action) {
         default: break;
     }
     return p;
+}
+
+// ---- Keys in the bottom bar (action_registry.h) ----
+
+char ToolTabKey(ToolTab tab) {
+    switch (tab) {
+        case TOOLTAB_BUILD:   return 'b';
+        case TOOLTAB_OBJECTS: return 'o';
+        case TOOLTAB_ORDERS:  return 'r';
+        case TOOLTAB_PEOPLE:  return 'p';
+        case TOOLTAB_DEV:     return 'd';
+        default:              return 0;
+    }
+}
+
+void ToolBarLabel(const char* text, char* out, int size) {
+    int n = 0;
+    for (int i = 0; text && text[i] && n < size - 1; i++) {
+        if (text[i] == '(') break;
+        char c = text[i];
+        out[n++] = (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
+    }
+    while (n > 0 && out[n - 1] == ' ') n--;
+    out[n] = 0;
+}
+
+bool IsBarTool(const ActionDef* d) {
+    if (d->action == ACTION_NONE || !d->barDisplayText) return false;
+    if (d->requiredMode == MODE_DRAW && d->twin != ACTION_NONE) return false;
+    for (int k = 0; k < ACTION_REGISTRY_COUNT; k++)
+        if (ACTION_REGISTRY[k].parentAction == d->action) return false;   // a category
+    return true;
+}
+
+static bool SameToolGroup(const char* a, const char* b) {
+    return (a == NULL) == (b == NULL) && (!a || strcmp(a, b) == 0);
+}
+
+int ToolsInGroup(ToolTab tab, const char* group, InputAction* out, int maxOut) {
+    int n = 0;
+    for (int i = 0; i < ACTION_REGISTRY_COUNT && n < maxOut; i++) {
+        const ActionDef* d = &ACTION_REGISTRY[i];
+        if (!IsBarTool(d)) continue;
+        ToolPlace p = ActionPlace(d->action);
+        if (p.tab == tab && SameToolGroup(p.group, group)) out[n++] = d->action;
+    }
+    return n;
+}
+
+void AssignToolKeys(const char* const* labels, int n, char* keys) {
+    bool taken[26] = {false};
+    const char* reserved = "efi";
+    for (int t = TOOLTAB_BUILD; t < TOOLTAB_COUNT; t++) taken[ToolTabKey((ToolTab)t) - 'a'] = true;
+    for (int r = 0; reserved[r]; r++) taken[reserved[r] - 'a'] = true;
+    for (int i = 0; i < n; i++) {
+        keys[i] = 0;
+        for (int c = 0; labels[i] && labels[i][c] && !keys[i]; c++) {
+            char ch = labels[i][c];
+            if (ch >= 'A' && ch <= 'Z') ch = (char)(ch - 'A' + 'a');
+            if (ch >= 'a' && ch <= 'z' && !taken[ch - 'a']) keys[i] = ch;
+        }
+        if (keys[i]) taken[keys[i] - 'a'] = true;
+    }
+    // Who found no letter of its own label gets any free one (the bar shows it in a corner)
+    for (int i = 0; i < n; i++) {
+        for (int c = 0; c < 26 && !keys[i]; c++)
+            if (!taken[c]) { keys[i] = (char)('a' + c); taken[c] = true; }
+    }
+}
+
+char ToolKey(InputAction action) {
+    const ActionDef* d = GetActionDef(action);
+    if (d->requiredMode == MODE_DRAW && d->twin != ACTION_NONE) d = GetActionDef(d->twin);
+    ToolPlace p = ActionPlace(d->action);
+    InputAction tools[64];
+    int n = ToolsInGroup(p.tab, p.group, tools, 64);
+    char labelBuf[64][40];
+    const char* labels[64];
+    char keys[64];
+    for (int i = 0; i < n; i++) {
+        ToolBarLabel(GetActionDef(tools[i])->barDisplayText, labelBuf[i], sizeof(labelBuf[i]));
+        labels[i] = labelBuf[i];
+    }
+    AssignToolKeys(labels, n, keys);
+    for (int i = 0; i < n; i++) if (tools[i] == d->action) return keys[i];
+    return 0;
+}
+
+int ToolTabGroups(ToolTab tab, const char** out, int maxOut) {
+    static const char* const order[] = {"Structure", "Zones", "Furniture", "Workshops", "Dig", "Nature", NULL,
+                                        "Transport", "Town", "Soil"};
+    const int orderCount = (int)(sizeof(order) / sizeof(order[0]));
+    const char* found[16];
+    int foundCount = 0;
+    for (int i = 0; i < ACTION_REGISTRY_COUNT; i++) {
+        const ActionDef* d = &ACTION_REGISTRY[i];
+        if (!IsBarTool(d)) continue;
+        ToolPlace p = ActionPlace(d->action);
+        if (p.tab != tab) continue;
+        bool seen = false;
+        for (int g = 0; g < foundCount; g++) if (SameToolGroup(found[g], p.group)) seen = true;
+        if (!seen && foundCount < 16) found[foundCount++] = p.group;
+    }
+    int n = 0;
+    for (int k = 0; k <= orderCount; k++) {   // the fixed order, then any other group
+        for (int g = 0; g < foundCount && n < maxOut; g++) {
+            bool inOrder = false;
+            for (int o = 0; o < orderCount; o++) if (SameToolGroup(found[g], order[o])) inOrder = true;
+            if (k < orderCount ? !SameToolGroup(found[g], order[k]) : inOrder) continue;
+            out[n++] = found[g];
+        }
+    }
+    return n;
 }

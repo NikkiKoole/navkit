@@ -180,8 +180,9 @@ grass, trees, ground moisture, flat or gentle, ponds or a stream: `src/world/fie
   (`gameMode`, `hungerEnabled`, ...): it may not assume what the previous game left.
 - `gameMode` (`GAME_MODE_SANDBOX` / `GAME_MODE_SURVIVAL`) is the rules switch for death and
   fog of war; dollhouse runs on `GAME_MODE_SANDBOX` rules.
-- `GameDef.buildNow`: whether the dev build tools (Work bar: wall, floor, workshop, ...) work
-  instantly or as orders the workers carry out (I flips it in game). Player toolbars always order.
+- `GameDef.buildNow`: whether the build tools (wall, floor, workshop, ...) work instantly or as
+  orders the workers carry out with the dev UI on (I or the bar's now/order switch flips it).
+  With the dev UI off the bar always orders.
 - **The dev UI (TAB) is an overlay over any game**: toggling it does not change the game
   or its rules. Use it to inspect/cheat inside survival without leaving survival.
 - Scenarios (below) are dev/test setups; games are player-facing.
@@ -270,8 +271,9 @@ Build / Objects / Orders / People and, with the dev UI,
 Dev. A tab says what a tool is, the game says how (now, by order, bought). Tools are placed by
 `ActionPlace()` (action_registry.c: tab, group, dev flag; a new registry row lands by its mode,
 or set `.tab` / `.group`); games offer them with `GameDef.allTools` or their tool list
-(`GameToolStateOf`: offered / locked = greyed / hidden). Console `tooltree [all]`, `bar <tab>
-[group]`. Bottom right: the view strip (Z, idle, front view, help). Plan: `docs/todo/ui-redesign.md`.
+(`GameToolStateOf`: offered / locked = greyed / hidden). Keys: b o r p d open a tab (again: next
+group), a tool's letter is underlined (`ToolKey`, fixed per tool), 1-9 its choice, Esc puts it
+down then closes. Console `tooltree [all]`, `bar <tab> [group]`. Bottom right: the view strip (Z, idle, front view, help). Plan: `docs/todo/ui-redesign.md`.
 
 ## Scenarios
 

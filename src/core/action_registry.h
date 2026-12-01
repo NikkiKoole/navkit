@@ -90,6 +90,18 @@ const ActionDef* GetActionDef(InputAction action);
 ToolPlace ActionPlace(InputAction action);
 const char* ToolTabName(ToolTab tab);   // "Build", "Objects", "Orders", "People", "Dev"
 
+// Keys in the bottom bar: a letter per tab (b o r p d; again = next group) and per tool in its
+// group: the first letter of its label that no tab, no other tool before it in the group and no
+// always-on key (e queue, f follow, i now/order) has, else any free letter; none once all 26 are
+// used (only a group of more than 18 tools). Fixed per tool, the same in every game.
+char ToolTabKey(ToolTab tab);
+void ToolBarLabel(const char* text, char* out, int size);   // "cHannel" -> "channel", "remove ramp(Z)" -> "remove ramp"
+bool IsBarTool(const ActionDef* d);   // listed in the bar: not the now side of a pair, not a category
+int ToolsInGroup(ToolTab tab, const char* group, InputAction* out, int maxOut);   // registry order
+void AssignToolKeys(const char* const* labels, int n, char* keys);   // keys[i] = 'a'..'z' or 0
+char ToolKey(InputAction action);   // its key in its group (0 = none)
+int ToolTabGroups(ToolTab tab, const char** out, int maxOut);   // its groups in the bar's order (NULL = "Other")
+
 // Convert barKey char to raylib KEY_* constant
 static inline int KeyFromChar(char c) {
     if (c >= 'a' && c <= 'z') return KEY_A + (c - 'a');

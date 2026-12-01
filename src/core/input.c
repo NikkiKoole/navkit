@@ -24,6 +24,7 @@
 #include "../entities/belts.h"
 #include "../world/pipes.h"
 #include "../world/mechanisms.h"
+#include "../render/play_hud.h"   // the bottom bar's keys
 
 // Forward declaration
 void HandleInput(void);
@@ -2583,7 +2584,7 @@ const ActionOption* GetActionOption(InputAction action) {
     return actionOptions[action];
 }
 
-static bool CheckKey(int key);   // below: a key press, or the bar's pending key
+static bool CheckKey(int key);   // below: a key press
 
 // The current tool's option keys; true = a key was used
 static bool HandleToolOptionKeys(void) {
@@ -2614,22 +2615,9 @@ static bool HandleToolOptionKeys(void) {
 // Main Input Handler
 // ============================================================================
 
-// Helper to check key press OR pending key from mouse click
-static int currentPendingKey = 0;
-static bool CheckKey(int key) {
-    if (IsKeyPressed(key)) return true;
-    if (currentPendingKey == key) {
-        currentPendingKey = 0;  // Consume it
-        return true;
-    }
-    return false;
-}
+static bool CheckKey(int key) { return IsKeyPressed(key); }
 
 void HandleInput(void) {
-    // Check for pending key from UI button clicks
-    int pending = InputMode_GetPendingKey();
-    if (pending != 0) currentPendingKey = pending;
-    
     int gx, gy, gz;  // grid coords for hover detection (gy=worldY, gz=worldZ)
     if (frontViewMode) {
         FrontViewPickCell(GetMousePosition(), &gx, &gy, &gz);
@@ -3023,9 +3011,9 @@ void HandleInput(void) {
             shouldQuit = true;
             return;
         } else if (inputAction != ACTION_NONE || inputMode != MODE_NORMAL) {
-            // Back out of menus (player mode: go straight to normal)
-            if (devUI) InputMode_Back();
-            else InputMode_ExitToNormal();
+            InputMode_ExitToNormal();   // put the tool down (its tab stays open)
+            return;
+        } else if (PlayHudCloseTab()) {   // then close the bottom bar's tab
             return;
         } else if (selection.kind != SEL_NONE) {
             // At root with something selected: deselect first
@@ -3046,10 +3034,23 @@ void HandleInput(void) {
 
 
 
-    // Re-tap mode key exits to normal (only at top level, not when in submode/action)
-    if (inputMode == MODE_DRAW && inputAction == ACTION_NONE && CheckKey(KEY_D)) { InputMode_ExitToNormal(); return; }
-    if (inputMode == MODE_WORK && workSubMode == SUBMODE_NONE && inputAction == ACTION_NONE && CheckKey(KEY_W)) { InputMode_ExitToNormal(); return; }
-    if (inputMode == MODE_SANDBOX && inputAction == ACTION_NONE && CheckKey(KEY_S)) { InputMode_ExitToNormal(); return; }
+    // ========================================================================
+    // Keys: the picked tool's own keys (I now/order, its option: 1-9, R, directions ...) first,
+    // a hovered mover's verbs (D draft), then the bottom bar's letters (play_hud.c: a tool in
+    // the open group, a tab; docs/todo/ui-redesign.md "Plan 2026-11-30")
+    // ========================================================================
+    if (inputAction != ACTION_NONE) {
+        if (GetActionDef(inputAction)->twin != ACTION_NONE && CheckKey(KEY_I)) {
+            InputMode_FlipHow();   // also flips how the next picked tool builds
+            return;
+        }
+        if (HandleToolOptionKeys()) return;
+    } else if (devUI && inputMode == MODE_NORMAL && CheckKey(KEY_I)) {
+        InputMode_FlipHow();
+        return;
+    }
+    if (inputMode == MODE_NORMAL && hoveredMover >= 0 && hoveredMover < moverCount && RunSelectionVerbKeys(SEL_MOVER, hoveredMover)) return;
+    if (PlayHudKeys()) return;
 
     // ========================================================================
     // Mode selection (only in normal mode)
@@ -3066,11 +3067,6 @@ void HandleInput(void) {
             else AddMessage(said[0] ? said : "Nothing to do there", GRAY);
             return;
         }
-        // D while hovering a mover drafts/undrafts (before D = draw mode): the mover verbs (selection.c)
-        if (hoveredMover >= 0 && hoveredMover < moverCount && RunSelectionVerbKeys(SEL_MOVER, hoveredMover)) return;
-        if (devUI && CheckKey(KEY_D)) { inputMode = MODE_DRAW; return; }
-        if (devUI && CheckKey(KEY_W)) { inputMode = MODE_WORK; return; }
-        if (devUI && CheckKey(KEY_S)) { inputMode = MODE_SANDBOX; return; }
 
         // Skip grid interactions if UI wants mouse
         if (ui_wants_mouse()) return;
@@ -3154,116 +3150,8 @@ void HandleInput(void) {
         return;
     }
 
-    // ========================================================================
-    // Action selection (in a mode, no action selected)
-    // ========================================================================
-    
-    if (inputAction == ACTION_NONE) {
-        // I in the Work bar flips how builds are done (now / order)
-        if (inputMode == MODE_WORK && CheckKey(KEY_I)) { InputMode_FlipHow(); return; }
-        // Re-tap submode key to go back (e.g. WORK > DIG -> press D -> WORK)
-        if (inputMode == MODE_WORK && workSubMode != SUBMODE_NONE) {
-            bool backFromSubmode = false;
-            switch (workSubMode) {
-                case SUBMODE_DIG:     backFromSubmode = CheckKey(KEY_D); break;
-                case SUBMODE_BUILD:   backFromSubmode = CheckKey(KEY_B); break;
-                case SUBMODE_HARVEST: backFromSubmode = CheckKey(KEY_H); break;
-                default: break;
-            }
-            if (backFromSubmode) {
-                workSubMode = SUBMODE_NONE;
-                return;
-            }
-        }
-
-        // Action selection — data-driven from registry
-        if (inputMode == MODE_WORK && workSubMode == SUBMODE_NONE) {
-            // Submodes are hardcoded (not actions)
-            if (CheckKey(KEY_D)) { workSubMode = SUBMODE_DIG; }
-            if (CheckKey(KEY_B)) { workSubMode = SUBMODE_BUILD; }
-            if (CheckKey(KEY_H)) { workSubMode = SUBMODE_HARVEST; }
-        }
-        // Select action from registry for current mode/submode
-        const ActionDef* defs[MAX_BAR_ITEMS];
-        int count = GetActionsForContext(inputMode, workSubMode, ACTION_NONE, defs, MAX_BAR_ITEMS);
-        for (int i = 0; i < count; i++) {
-            if (CheckKey(KeyFromChar(defs[i]->barKey))) {
-                InputMode_SelectAction(InputMode_HowOf(defs[i]->action));   // now or order
-                // Reset material for draw actions that need it
-                if (inputAction == ACTION_DRAW_WALL || inputAction == ACTION_DRAW_FLOOR ||
-                    inputAction == ACTION_DRAW_LADDER) {
-                    selectedMaterial = 1;
-                }
-                break;
-            }
-        }
-        return;
-    }
-    
-    // ========================================================================
-    // I flips the tool between now (Draw: instant) and order (Work: the workers build it)
-    // when it has a twin in the registry (docs/todo/ui/find-palette.md step 3)
-    // ========================================================================
-    {
-        const ActionDef* curDef = GetActionDef(inputAction);
-        if (curDef->twin != ACTION_NONE && CheckKey(KEY_I)) {
-            InputMode_FlipHow();   // also flips how the next picked tool builds
-            return;
-        }
-    }
-
-    // ========================================================================
-    // Category child selection — data-driven from registry
-    // ========================================================================
-    {
-        // A now category (Draw with a Work twin) picks from its twin's kinds, like its bar shows
-        const ActionDef* curDef = GetActionDef(inputAction);
-        if (curDef->requiredMode == MODE_DRAW && curDef->twin != ACTION_NONE) curDef = GetActionDef(curDef->twin);
-        const ActionDef* children[MAX_BAR_ITEMS];
-        int childCount = GetActionsForContext(curDef->requiredMode, curDef->requiredSubMode, curDef->action, children, MAX_BAR_ITEMS);
-        if (childCount > 0) {
-            for (int i = 0; i < childCount; i++) {
-                if (CheckKey(KeyFromChar(children[i]->barKey))) {
-                    InputMode_SelectAction(InputMode_HowOf(children[i]->action));   // now or order
-                    return;
-                }
-            }
-        }
-    }
-
-    // ========================================================================
-    // Re-tap action key to go back one level
-    // ========================================================================
-    
-    // Back-one-level — data-driven from registry
-    const ActionDef* backDef = GetActionDef(inputAction);
-    if (backDef->barKey != 0 && CheckKey(KeyFromChar(backDef->barKey))) {
-        InputMode_Back();
-        return;
-    }
-    
-    // Re-tap submode key to go back to submode selection
-    // (e.g., pressing D while in WORK > DIG > MINE goes back to WORK > DIG)
-    if (inputMode == MODE_WORK && workSubMode != SUBMODE_NONE && inputAction != ACTION_NONE) {
-        bool backToSubmode = false;
-        switch (workSubMode) {
-            case SUBMODE_DIG:     backToSubmode = CheckKey(KEY_D); break;
-            case SUBMODE_BUILD:   backToSubmode = CheckKey(KEY_B); break;
-            case SUBMODE_HARVEST: backToSubmode = CheckKey(KEY_H); break;
-            default: break;
-        }
-        if (backToSubmode) {
-            inputAction = ACTION_NONE;
-            selectedMaterial = 1;
-            return;
-        }
-    }
-
-    // ========================================================================
-    // The tool's option: material 1-9, recipe (R), ramp / belt direction, brush size, torch
-    // colour, crop, tree type. All from the tool's ActionOption (see "Tool options" above).
-    // ========================================================================
-    if (HandleToolOptionKeys()) return;
+    // In a mode without a tool (linking a workshop or mechanism): nothing to do with keys here
+    if (inputAction == ACTION_NONE) return;
 
     // ========================================================================
     // Action execution (drag handling)
@@ -3431,6 +3319,17 @@ int InputHelpLines(char lines[][64], int max) {
         if (gk->label) snprintf(lines[n++], 64, "%-13s %s", gk->label, gk->help);
         else snprintf(lines[n++], 64, "%s", gk->help);
     }
+    // The bottom bar (play_hud.c): keys from the tool tree (action_registry.h)
+    static const char* const barLines[] = {
+        "--- Bottom bar ---",
+        "B O R P D     Open a tab (again: its next group)",
+        "a letter      The tool with it underlined",
+        "1-9           The picked tool's choice",
+        "I             Now / by order (dev UI)",
+        "Esc           Put the tool down, then close",
+    };
+    for (int i = 0; i < (int)(sizeof(barLines) / sizeof(barLines[0])) && n < max; i++)
+        snprintf(lines[n++], 64, "%s", barLines[i]);
     static const struct { SelectionKind kind; const char* title; } kinds[] = {
         { SEL_MOVER, "--- Hovering a mover ---" },
         { SEL_WORKSHOP, "--- Hovering a workshop ---" },

@@ -196,6 +196,7 @@ typedef struct {
     InputAction action;   // the tool (the order side of a now/order pair)
     int recipe;           // a recipe piece (Furniture's beds, chairs ...), else -1
     char label[40];
+    char key;             // its key letter in the group (AssignToolKeys), 0 = none
     GameToolState state;
     const char* needs;    // LOCKED: what it waits for
 } BarTool;
@@ -216,108 +217,59 @@ static const char* BarLower(const char* text) {
     return b;
 }
 
-// "cHannel" -> "channel", "remove ramp(Z)" -> "remove ramp" (the old bar showed its key in the text)
-static void ToolLabel(const char* text, char* out, int size) {
-    int n = 0;
-    for (int i = 0; text && text[i] && n < size - 1; i++) {
-        if (text[i] == '(') break;
-        char c = (char)tolower((unsigned char)text[i]);
-        out[n] = c;
-        n++;
-    }
-    while (n > 0 && out[n - 1] == ' ') n--;
-    out[n] = 0;
-}
-
 static GameToolState ToolStateNow(InputAction a, int recipe, const GameToolContext* ctx, const char** needs) {
     if (needs) *needs = NULL;
     if (devUI) return TOOL_OFFERED;
     return GameToolStateOf(GameActive(), (int)a, recipe, ctx, needs);
 }
 
-static bool IsCategory(InputAction a) {
-    for (int k = 0; k < ACTION_REGISTRY_COUNT; k++)
-        if (ACTION_REGISTRY[k].parentAction == a) return true;
-    return false;
-}
-
-// A tool the bar lists: not ACTION_NONE, not the now side of a pair, not a category
-static bool IsBarTool(const ActionDef* d) {
-    if (d->action == ACTION_NONE || !d->barDisplayText) return false;
-    if (d->requiredMode == MODE_DRAW && d->twin != ACTION_NONE) return false;
-    return !IsCategory(d->action);
-}
-
 static bool SameGroup(const char* a, const char* b) {
     return (a == NULL) == (b == NULL) && (!a || strcmp(a, b) == 0);
 }
 
-// The tools of a tab's group, hidden ones left out
+// The tools of a tab's group, hidden ones left out. Keys are given over the whole group
+// first, so a tool keeps its key whatever the game shows.
 static int GroupTools(int tab, const char* group, const GameToolContext* ctx, BarTool* out) {
-    int n = 0, firstTool = -1, toolCount = 0;
-    for (int i = 0; i < ACTION_REGISTRY_COUNT; i++) {
-        const ActionDef* d = &ACTION_REGISTRY[i];
-        if (!IsBarTool(d)) continue;
-        ToolPlace p = ActionPlace(d->action);
-        if ((int)p.tab != tab || !SameGroup(p.group, group)) continue;
-        toolCount++;
-        if (firstTool < 0) firstTool = i;
-        if (n >= BAR_MAX_TOOLS) continue;
-        BarTool* t = &out[n];
-        t->action = d->action;
-        t->recipe = -1;
-        t->state = ToolStateNow(d->action, -1, ctx, &t->needs);
-        if (t->state == TOOL_HIDDEN) continue;
-        ToolLabel(d->barDisplayText, t->label, sizeof(t->label));
-        n++;
-    }
-    // One tool with recipes in its group (Furniture): the recipes are the group's tools
-    if (toolCount == 1) {
-        const ActionDef* d = &ACTION_REGISTRY[firstTool];
-        const ActionOption* o = GetActionOption(d->action);
-        if (o && o->recipeAt) {
-            n = 0;
-            int count = o->count(o->ctx);
-            for (int i = 0; i < count && n < BAR_MAX_TOOLS; i++) {
-                BarTool* t = &out[n];
-                t->action = d->action;
-                t->recipe = o->recipeAt(o->ctx, i);
-                t->state = ToolStateNow(d->action, t->recipe, ctx, &t->needs);
-                if (t->state == TOOL_HIDDEN) continue;
-                snprintf(t->label, sizeof(t->label), "%s", BarLower(o->nameAt(o->ctx, i)));
-                n++;
-            }
+    BarTool all[BAR_MAX_TOOLS];
+    int count = 0;
+    InputAction acts[BAR_MAX_TOOLS];
+    int toolCount = ToolsInGroup((ToolTab)tab, group, acts, BAR_MAX_TOOLS);
+    const ActionOption* o = toolCount == 1 ? GetActionOption(acts[0]) : NULL;
+    if (o && o->recipeAt) {
+        // One tool with recipes in its group (Furniture): the recipes are the group's tools
+        int n = o->count(o->ctx);
+        for (int i = 0; i < n && count < BAR_MAX_TOOLS; i++, count++) {
+            all[count].action = acts[0];
+            all[count].recipe = o->recipeAt(o->ctx, i);
+            snprintf(all[count].label, sizeof(all[count].label), "%s", BarLower(o->nameAt(o->ctx, i)));
         }
+    } else {
+        for (int i = 0; i < toolCount; i++, count++) {
+            all[count].action = acts[i];
+            all[count].recipe = -1;
+            ToolBarLabel(GetActionDef(acts[i])->barDisplayText, all[count].label, sizeof(all[count].label));
+        }
+    }
+    const char* labels[BAR_MAX_TOOLS];
+    char keys[BAR_MAX_TOOLS];
+    for (int i = 0; i < count; i++) labels[i] = all[i].label;
+    AssignToolKeys(labels, count, keys);
+    int n = 0;
+    for (int i = 0; i < count; i++) {
+        all[i].key = keys[i];
+        all[i].state = ToolStateNow(all[i].action, all[i].recipe, ctx, &all[i].needs);
+        if (all[i].state != TOOL_HIDDEN) out[n++] = all[i];
     }
     return n;
 }
 
-// The groups of a tab that have tools to show, in a fixed order
+// The groups of a tab that have tools to show, in the registry's order (ToolTabGroups)
 static int TabGroups(int tab, const GameToolContext* ctx, const char** out) {
-    static const char* const order[] = {"Structure", "Zones", "Furniture", "Workshops", "Dig", "Nature", NULL,
-                                        "Transport", "Town", "Soil"};
-    const int orderCount = (int)(sizeof(order) / sizeof(order[0]));
-    const char* found[BAR_MAX_GROUPS];
-    int foundCount = 0;
-    for (int i = 0; i < ACTION_REGISTRY_COUNT; i++) {
-        const ActionDef* d = &ACTION_REGISTRY[i];
-        if (!IsBarTool(d)) continue;
-        ToolPlace p = ActionPlace(d->action);
-        if ((int)p.tab != tab) continue;
-        bool seen = false;
-        for (int g = 0; g < foundCount; g++) if (SameGroup(found[g], p.group)) seen = true;
-        if (!seen && foundCount < BAR_MAX_GROUPS) found[foundCount++] = p.group;
-    }
-    int n = 0;
+    const char* all[BAR_MAX_GROUPS];
+    int count = ToolTabGroups((ToolTab)tab, all, BAR_MAX_GROUPS), n = 0;
     BarTool tools[BAR_MAX_TOOLS];
-    for (int k = 0; k <= orderCount; k++) {   // the fixed order, then any other group
-        for (int g = 0; g < foundCount; g++) {
-            bool inOrder = false;
-            for (int o = 0; o < orderCount; o++) if (SameGroup(found[g], order[o])) inOrder = true;
-            if (k < orderCount ? !SameGroup(found[g], order[k]) : inOrder) continue;
-            if (GroupTools(tab, found[g], ctx, tools) > 0) out[n++] = found[g];
-        }
-    }
+    for (int g = 0; g < count; g++)
+        if (GroupTools(tab, all[g], ctx, tools) > 0) out[n++] = all[g];
     return n;
 }
 
@@ -395,10 +347,29 @@ static bool ToolButton(Rectangle r, const char* label, bool selected, bool locke
     return false;
 }
 
-// One row of buttons from x0 to xMax that scrolls with < > when it doesn't fit.
-// Returns the index clicked, or -1.
+// The key letter of a button, underlined under its first place in the label
+static void KeyUnderline(Rectangle r, const char* label, char key, Color c) {
+    if (!key) return;
+    const char* at = strchr(label, key);
+    if (!at) {   // a key that isn't in the label: a small letter in the corner
+        char ch[2] = {key, 0};
+        DrawTextShadow(ch, (int)(r.x + r.width - 10), (int)r.y + 1, 10, c);
+        return;
+    }
+    char before[64];
+    int len = (int)(at - label);
+    if (len >= (int)sizeof(before)) return;
+    memcpy(before, label, (size_t)len);
+    before[len] = 0;
+    char ch[2] = {key, 0};
+    float x = r.x + HUD_PAD + MeasureTextUI(before, HUD_FONT);
+    DrawRectangle((int)x, (int)(r.y + HUD_BUTTON_H - 3), MeasureTextUI(ch, HUD_FONT), 2, c);
+}
+
+// One row of buttons from x0 to xMax that scrolls with < > when it doesn't fit; keys (may be
+// NULL) are underlined. Returns the index clicked, or -1.
 static int ChoiceRow(float x0, float xMax, float y, int count, const char* const* labels, const bool* selected,
-                     const bool* locked, const char* const* tips, bool draw, float* right) {
+                     const bool* locked, const char* const* tips, const char* keys, bool draw, float* right) {
     float total = 0;
     for (int i = 0; i < count; i++) total += ButtonWidth(labels[i]) + HUD_GAP;
     bool scrolls = x0 + total > xMax;
@@ -415,7 +386,9 @@ static int ChoiceRow(float x0, float xMax, float y, int count, const char* const
     for (int i = choiceScroll; i < count; i++) {
         float w = ButtonWidth(labels[i]);
         if (scrolls && x + w > xMax - arrowW - HUD_GAP) break;
-        if (ToolButton((Rectangle){x, y, w, HUD_BUTTON_H}, labels[i], selected[i], locked[i], tips[i], draw)) clicked = i;
+        Rectangle r = {x, y, w, HUD_BUTTON_H};
+        if (ToolButton(r, labels[i], selected[i], locked[i], tips[i], draw)) clicked = i;
+        if (draw && keys && keys[i]) KeyUnderline(r, labels[i], keys[i], locked[i] ? (Color){110, 110, 110, 255} : selected[i] ? YELLOW : WHITE);
         x += w + HUD_GAP;
         last = i;
     }
@@ -466,6 +439,7 @@ static float ToolPanel(float x0, float xMax, float rowsBase, const GameToolConte
     bool selected[BAR_MAX_TOOLS], locked[BAR_MAX_TOOLS];
     const char* tips[BAR_MAX_TOOLS];
     static char tipText[BAR_MAX_TOOLS][64];
+    char keys[BAR_MAX_TOOLS];
     BarTool tools[BAR_MAX_TOOLS];
     float right = x0;
 
@@ -487,7 +461,7 @@ static float ToolPanel(float x0, float xMax, float rowsBase, const GameToolConte
         // A picked tool with an option: its name, then its choices
         float x = x0, w;
         char toolName[40];
-        ToolLabel(GetActionDef(picked)->barDisplayText, toolName, sizeof(toolName));
+        ToolBarLabel(GetActionDef(picked)->barDisplayText, toolName, sizeof(toolName));
         if (TextButton(x, y, TextFormat("%s:", toolName), true, draw, &w)) InputMode_ExitToNormal();   // back to the tools
         x += w + HUD_GAP;
         int count = o->count(o->ctx), cur = o->get(o->ctx), n = 0;
@@ -506,7 +480,7 @@ static float ToolPanel(float x0, float xMax, float rowsBase, const GameToolConte
             tips[n] = locked[n] ? tipText[n] : NULL;
             index[n++] = i;
         }
-        int c = ChoiceRow(x, xMax, y, n, labels, selected, locked, tips, draw, &right);
+        int c = ChoiceRow(x, xMax, y, n, labels, selected, locked, tips, NULL, draw, &right);
         if (c >= 0) o->set(o->ctx, index[c]);
     } else {
         // The group's tools (the picked one marked)
@@ -518,8 +492,9 @@ static float ToolPanel(float x0, float xMax, float rowsBase, const GameToolConte
             locked[i] = tools[i].state == TOOL_LOCKED;
             snprintf(tipText[i], sizeof(tipText[i]), "Needs %s", tools[i].needs ? tools[i].needs : "more");
             tips[i] = locked[i] ? tipText[i] : NULL;
+            keys[i] = tools[i].key;
         }
-        int c = ChoiceRow(x0, xMax, y, n, labels, selected, locked, tips, draw, &right);
+        int c = ChoiceRow(x0, xMax, y, n, labels, selected, locked, tips, keys, draw, &right);
         if (c >= 0) {
             if (selected[c]) InputMode_ExitToNormal();   // click the picked tool again: put it down
             else PickTool(&tools[c]);
@@ -590,6 +565,65 @@ static void DrawToolHints(void) {
         DrawSoilPileRadius(GetScreenWidth() - 260.0f, y - 24);
 }
 
+// Open a tab (-1: close); a tool from another tab stops
+static void SetOpenTab(int t) {
+    if (t != openTab) { openTab = t; openGroupSet = false; choiceScroll = 0; }
+    ToolPlace p = ActionPlace(PickedTool());
+    if (inputAction != ACTION_NONE && (int)p.tab != openTab) InputMode_ExitToNormal();
+}
+
+bool PlayHudKeys(void) {
+    if (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL) || IsKeyDown(KEY_LEFT_SUPER) ||
+        IsKeyDown(KEY_RIGHT_SUPER) || IsKeyDown(KEY_LEFT_ALT) || IsKeyDown(KEY_RIGHT_ALT)) return false;
+    GameToolContext ctx = GameToolContextNow();
+    // A tool in the open group
+    if (openTab >= 0 && openTab != TOOLTAB_PEOPLE) {
+        const char* groups[BAR_MAX_GROUPS];
+        int groupCount = TabGroups(openTab, &ctx, groups);
+        bool groupOk = false;
+        for (int g = 0; g < groupCount; g++) if (openGroupSet && SameGroup(groups[g], openGroup)) groupOk = true;
+        if (groupOk) {
+            BarTool tools[BAR_MAX_TOOLS];
+            int n = GroupTools(openTab, openGroup, &ctx, tools);
+            InputAction picked = PickedTool();
+            for (int i = 0; i < n; i++) {
+                if (!tools[i].key || !IsKeyPressed(KEY_A + (tools[i].key - 'a'))) continue;
+                if (tools[i].state == TOOL_LOCKED) {
+                    AddMessage(TextFormat("%s: needs %s", tools[i].label, tools[i].needs ? tools[i].needs : "more"), GRAY);
+                } else if (tools[i].action == picked && (tools[i].recipe < 0 || IsBuildRecipeSelected(tools[i].recipe))) {
+                    InputMode_ExitToNormal();   // its key again: put it down
+                } else {
+                    PickTool(&tools[i]);
+                }
+                return true;
+            }
+        }
+    }
+    // A tab; its key again steps to its next group
+    for (int t = TOOLTAB_BUILD; t < TOOLTAB_COUNT; t++) {
+        if (!TabVisible(t, &ctx) || !IsKeyPressed(KEY_A + (ToolTabKey((ToolTab)t) - 'a'))) continue;
+        if (openTab != t) { SetOpenTab(t); return true; }
+        const char* groups[BAR_MAX_GROUPS];
+        int groupCount = TabGroups(t, &ctx, groups);
+        int cur = 0;
+        for (int g = 0; g < groupCount; g++) if (openGroupSet && SameGroup(groups[g], openGroup)) cur = g;
+        if (groupCount > 0) {
+            if (inputAction != ACTION_NONE) InputMode_ExitToNormal();
+            openGroup = groups[(cur + 1) % groupCount];
+            openGroupSet = true;
+            choiceScroll = 0;
+        }
+        return true;
+    }
+    return false;
+}
+
+bool PlayHudCloseTab(void) {
+    if (openTab < 0) return false;
+    openTab = -1;
+    return true;
+}
+
 // Returns the screen area the HUD covers
 static Rectangle Layout(bool draw) {
     float screenW = (float)GetScreenWidth();
@@ -610,13 +644,9 @@ static Rectangle Layout(bool draw) {
         const char* name = BarLower(ToolTabName((ToolTab)t));
         const char* label = count > 0 ? TextFormat("%s (%d)", name, count) : name;
         float w = ButtonWidth(label);
-        if (HudButton((Rectangle){x, tabsY, w, HUD_BUTTON_H}, label, openTab == t, tabTips[t], draw)) {
-            if (openTab == t) openTab = -1;
-            else { openTab = t; openGroupSet = false; choiceScroll = 0; }
-            // a tool from another tab stops when its tab closes or another opens
-            ToolPlace p = ActionPlace(PickedTool());
-            if (inputAction != ACTION_NONE && (int)p.tab != openTab) InputMode_ExitToNormal();
-        }
+        Rectangle tr = {x, tabsY, w, HUD_BUTTON_H};
+        if (HudButton(tr, label, openTab == t, tabTips[t], draw)) SetOpenTab(openTab == t ? -1 : t);
+        if (draw) KeyUnderline(tr, label, ToolTabKey((ToolTab)t), openTab == t ? YELLOW : WHITE);
         x += w + HUD_GAP;
     }
     // Faces, right of the tabs, bottoms lined up

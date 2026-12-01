@@ -23,29 +23,6 @@ static void LabelFromName(const char* name, char* out, int len) {
     out[i] = '\0';
 }
 
-static const char* ModeLabel(InputMode m) {
-    switch (m) {
-        case MODE_DRAW:    return "Draw";
-        case MODE_WORK:    return "Work";
-        case MODE_SANDBOX: return "Sandbox";
-        default:           return NULL;
-    }
-}
-static char ModeKey(InputMode m) {
-    return m == MODE_DRAW ? 'D' : m == MODE_WORK ? 'W' : m == MODE_SANDBOX ? 'S' : 0;
-}
-static const char* SubLabel(WorkSubMode s) {
-    switch (s) {
-        case SUBMODE_DIG:     return "Dig";
-        case SUBMODE_BUILD:   return "Build";
-        case SUBMODE_HARVEST: return "Harvest";
-        default:              return NULL;
-    }
-}
-static char SubKey(WorkSubMode s) {
-    return s == SUBMODE_DIG ? 'D' : s == SUBMODE_BUILD ? 'B' : s == SUBMODE_HARVEST ? 'H' : 0;
-}
-
 static void AddKey(char* keys, int len, char k) {
     if (!k) return;
     int n = (int)strlen(keys);
@@ -55,39 +32,23 @@ static void AddKey(char* keys, int len, char k) {
     keys[n] = '\0';
 }
 
-static bool HasChildren(const ActionDef* d) {
-    const ActionDef* kids[2];
-    return GetActionsForContext(d->requiredMode, d->requiredSubMode, d->action, kids, 2) > 0;
-}
-
-// A Draw tool with a Work twin is reached through the Work tool (now or by order, I flips it),
-// so it gets no row of its own; the same goes for the Draw kinds under a twinned category.
-static bool ReachedByTwin(const ActionDef* d) {
-    if (d->requiredMode != MODE_DRAW) return false;
-    if (d->twin != ACTION_NONE) return true;
-    return d->parentAction != ACTION_NONE && GetActionDef(d->parentAction)->twin != ACTION_NONE;
-}
-
+// Tools as the bottom bar has them (docs/todo/ui-redesign.md "Plan 2026-11-30"): path
+// Tools/<tab>/<group>, keys = the tab's key (again for each later group) then the tool's key
 static void AddTools(void) {
     for (int i = 0; i < ACTION_REGISTRY_COUNT; i++) {
         const ActionDef* d = &ACTION_REGISTRY[i];
-        const char* mode = ModeLabel(d->requiredMode);
-        if (!mode || d->barKey == 0 || d->action == ACTION_NONE) continue;
-        if (ReachedByTwin(d) || HasChildren(d)) continue;   // categories are branches
+        if (!IsBarTool(d)) continue;
+        ToolPlace p = ActionPlace(d->action);
+        if (p.tab == TOOLTAB_NONE) continue;
         char path[FIND_PATH_LEN], label[FIND_LABEL_LEN], keys[FIND_KEY_LEN] = "";
-        int n = snprintf(path, sizeof(path), "Tools/%s", mode);
-        AddKey(keys, sizeof(keys), ModeKey(d->requiredMode));
-        const char* sub = SubLabel(d->requiredSubMode);
-        if (sub) n += snprintf(path + n, sizeof(path) - (size_t)n, "/%s", sub);
-        AddKey(keys, sizeof(keys), SubKey(d->requiredSubMode));
-        if (d->parentAction != ACTION_NONE) {
-            const ActionDef* p = GetActionDef(d->parentAction);
-            char plabel[FIND_LABEL_LEN];
-            LabelFromName(p->name, plabel, sizeof(plabel));
-            snprintf(path + n, sizeof(path) - (size_t)n, "/%s", plabel);
-            AddKey(keys, sizeof(keys), p->barKey);
+        snprintf(path, sizeof(path), "Tools/%s/%s", ToolTabName(p.tab), p.group ? p.group : "Other");
+        const char* groups[16];
+        int groupCount = ToolTabGroups(p.tab, groups, 16);
+        for (int g = 0; g < groupCount; g++) {
+            AddKey(keys, sizeof(keys), ToolTabKey(p.tab));
+            if ((groups[g] == NULL) == (p.group == NULL) && (!p.group || strcmp(groups[g], p.group) == 0)) break;
         }
-        AddKey(keys, sizeof(keys), d->barKey);
+        AddKey(keys, sizeof(keys), ToolKey(d->action));
         LabelFromName(d->name, label, sizeof(label));
         FindAdd(FIND_TOOL, d->action, path, label, NULL, keys,
                 d->twin != ACTION_NONE ? "Builds now or by order (I flips)" : NULL);

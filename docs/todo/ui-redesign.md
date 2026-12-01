@@ -65,8 +65,13 @@ readouts (Idle, Z) sit under the Huisje tab.
    "Needs ..."), a picked tool's path / choices (its option, filtered by the game's recipes) /
    hints; a one-tool group with recipes (Furniture) lists the recipes; the now/order switch with
    the dev UI. The old keys (W, B, ...) still work and the bar opens where they lead.
-   **3b next**: keys that follow the tree (letter = tool in the open group, a key per tab),
-   then remove `InputMode_GetBarItems` (no caller now) and the old menu-key code. Was open: a game list entry with a recipe (survival's
+   **3b done**: keys follow the tree: b o r p d open a tab (again: its next group), a tool's
+   letter in its group is underlined (`ToolKey`: first free letter of its label, else a free
+   letter shown in the corner; fixed per tool, every game), 1-9 the picked tool's choice, I
+   now/order, Esc puts the tool down then closes the tab. The old key chains (W B W ...),
+   `InputMode_GetBarItems`, `InputMode_Back`, the pending-key path are gone (user: mostly
+   clicks, OK to drop). The find palette lists tools as Tools/<tab>/<group> with the new keys;
+   the `?` panel has a "Bottom bar" section. Next: icons (step 4). Was open: a game list entry with a recipe (survival's
    "Build Railing" = Wall + railing) must limit the tool's option to that recipe (done in 3a);
    town puts its Farm lot in Boompje (GameTool.tab) while the tree says Huisje / Town: the tree
    wins, `GameTool.tab` is no longer read.
