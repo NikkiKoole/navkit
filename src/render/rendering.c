@@ -202,6 +202,63 @@ static Color FurnitureTint(FurnitureType type) {
     }
 }
 
+// The bottom bar's small picture before a tool's label (play_hud.c): the sprite of what the tool
+// places, where one says something. False: no picture (the label alone).
+bool BarToolSprite(InputAction a, int recipe, int* sprite, Color* tint) {
+    *tint = WHITE;
+    if (recipe >= 0) {
+        FurnitureType ft = FURNITURE_NONE;
+        switch (recipe) {
+            case CONSTRUCTION_LEAF_PILE:      ft = FURNITURE_LEAF_PILE; break;
+            case CONSTRUCTION_GRASS_PILE:     ft = FURNITURE_GRASS_PILE; break;
+            case CONSTRUCTION_PLANK_BED:      ft = FURNITURE_PLANK_BED; break;
+            case CONSTRUCTION_CHAIR:          ft = FURNITURE_CHAIR; break;
+            case CONSTRUCTION_TABLE:          ft = FURNITURE_TABLE; break;
+            case CONSTRUCTION_PIT_LATRINE:    ft = FURNITURE_PIT_LATRINE; break;
+            case CONSTRUCTION_TOILET:         ft = FURNITURE_TOILET; break;
+            case CONSTRUCTION_FIRE_BARREL:    ft = FURNITURE_FIRE_BARREL; break;
+            case CONSTRUCTION_LEVER:          *sprite = SPRITE_lever_on; return true;
+            case CONSTRUCTION_PRESSURE_PLATE: *sprite = SPRITE_plate_up; return true;
+            default: return false;
+        }
+        *sprite = FurnitureSprite(ft);
+        *tint = FurnitureTint(ft);
+        return true;
+    }
+    switch (a) {
+        case ACTION_DRAW_WALL:   case ACTION_WORK_CONSTRUCT: *sprite = SPRITE_wall; return true;
+        case ACTION_DRAW_FLOOR:  case ACTION_WORK_FLOOR:     *sprite = SPRITE_floor_wood; return true;
+        case ACTION_DRAW_LADDER: case ACTION_WORK_LADDER:    *sprite = SPRITE_ladder; return true;
+        case ACTION_DRAW_RAMP:   case ACTION_WORK_RAMP:      *sprite = SPRITE_ramp_n; return true;
+        case ACTION_WORK_DOOR:            *sprite = SPRITE_door; return true;
+        case ACTION_WORK_OPERATE_DOOR:    *sprite = SPRITE_door_open_ew; return true;
+        case ACTION_DRAW_STOCKPILE:       *sprite = SPRITE_stockpile; return true;
+        case ACTION_DRAW_TRACK:           *sprite = SPRITE_track_ew; return true;
+        case ACTION_DRAW_TRAIN:           *sprite = SPRITE_train_loc; return true;
+        case ACTION_DRAW_WIDETRACK:       *sprite = SPRITE_wtrack_ew; return true;
+        case ACTION_WORK_BELT:            *sprite = SPRITE_belt_ew1; return true;
+        case ACTION_WORK_DRAIN:           *sprite = SPRITE_pipe_ew; return true;
+        case ACTION_WORK_DRAIN_OUTLET:    *sprite = SPRITE_pipe_stack; return true;
+        case ACTION_DRAW_WORKSHOP_STOVE:   case ACTION_WORK_WORKSHOP_STOVE:   *sprite = SPRITE_stove; return true;
+        case ACTION_DRAW_WORKSHOP_COUNTER: case ACTION_WORK_WORKSHOP_COUNTER: *sprite = SPRITE_counter; return true;
+        case ACTION_DRAW_SOIL_DIRT:       *sprite = SPRITE_full_block; *tint = (Color){125, 90, 60, 255}; return true;   // the dirt sprite reads near black
+        case ACTION_DRAW_SOIL_CLAY:       *sprite = SPRITE_clay; return true;
+        case ACTION_DRAW_SOIL_GRAVEL:     *sprite = SPRITE_gravel; return true;
+        case ACTION_DRAW_SOIL_SAND:       *sprite = SPRITE_sand; return true;
+        case ACTION_DRAW_SOIL_PEAT:       *sprite = SPRITE_peat; return true;
+        case ACTION_DRAW_SOIL_ROCK:       *sprite = SPRITE_granite; return true;
+        case ACTION_WORK_CHOP:            *sprite = SPRITE_tree_leaves_oak; return true;
+        case ACTION_WORK_GATHER_SAPLING:
+        case ACTION_WORK_PLANT_SAPLING:   *sprite = SPRITE_tree_sapling_oak; return true;
+        case ACTION_WORK_GATHER_GRASS:    *sprite = SPRITE_grass_tall; return true;
+        case ACTION_WORK_FARM:            *sprite = SPRITE_tilled; return true;
+        case ACTION_SANDBOX_GRASS:        *sprite = SPRITE_grass; return true;
+        case ACTION_SANDBOX_TREE:         *sprite = SPRITE_tree_sapling_oak; return true;
+        case ACTION_SANDBOX_BUSH:         *sprite = SPRITE_bush; return true;
+        default: return false;
+    }
+}
+
 static int MaterialFloorSprite(MaterialType mat) {
     if (IsWoodMaterial(mat)) return SPRITE_floor_wood;
     int sprite = MaterialSprite(mat);

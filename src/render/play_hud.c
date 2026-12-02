@@ -45,6 +45,8 @@
 
 Color DescToneColor(DescTone tone);   // tooltips.c
 void DrawMoverFaceIcon(int i, Rectangle dest);   // rendering.c
+bool BarToolSprite(InputAction a, int recipe, int* sprite, Color* tint);   // rendering.c
+#define HUD_ICON     24   // a tool's sprite before its label (8x8 at 3x)
 
 #define HUD_MARGIN   10
 #define HUD_BUTTON_H 28
@@ -345,7 +347,25 @@ static bool TextButton(float x, float y, const char* label, bool current, bool d
 }
 
 // A tool / choice button; locked ones greyed with what they need
-static bool ToolButton(Rectangle r, const char* label, bool selected, bool locked, const char* tip, bool draw) {
+static bool ToolButton(Rectangle r, const char* label, bool selected, bool locked, const char* tip, bool draw,
+                       int sprite, Color tint) {
+    float textX = r.x + HUD_PAD;
+    if (sprite >= 0 && draw) {   // the picture, then the label after it
+        textX += HUD_ICON + 4;
+        bool clicked = false;
+        if (!locked) clicked = HudButton(r, "", selected, tip, draw);
+        else {
+            DrawRectangleRec(r, (Color){25, 25, 25, 200});
+            DrawRectangleLinesEx(r, 1, (Color){70, 70, 70, 255});
+            tint = (Color){90, 90, 90, 255};
+            if (CheckCollisionPointRec(GetMousePosition(), r)) { ui_set_hovered(); if (tip) ui_set_tooltip(tip); }
+        }
+        Rectangle dest = {r.x + HUD_PAD - 3, r.y + (HUD_BUTTON_H - HUD_ICON) / 2.0f, HUD_ICON, HUD_ICON};
+        DrawTexturePro(atlas, SpriteGetRect(sprite), dest, (Vector2){0, 0}, 0, tint);
+        DrawTextShadow(label, (int)textX, (int)(r.y + (HUD_BUTTON_H - HUD_FONT) / 2.0f + HUD_TEXT_DY), HUD_FONT,
+                       locked ? (Color){110, 110, 110, 255} : WHITE);
+        return clicked;
+    }
     if (!locked) return HudButton(r, label, selected, tip, draw);
     if (!draw) return false;
     DrawRectangleRec(r, (Color){25, 25, 25, 200});
@@ -356,7 +376,7 @@ static bool ToolButton(Rectangle r, const char* label, bool selected, bool locke
 }
 
 // The key letter of a button, underlined under its first place in the label
-static void KeyUnderline(Rectangle r, const char* label, char key, Color c) {
+static void KeyUnderline(Rectangle r, const char* label, char key, Color c, float shift) {
     if (!key) return;
     const char* at = strchr(label, key);
     if (!at) {   // a key that isn't in the label: a small letter in the corner
@@ -370,7 +390,7 @@ static void KeyUnderline(Rectangle r, const char* label, char key, Color c) {
     memcpy(before, label, (size_t)len);
     before[len] = 0;
     char ch[2] = {key, 0};
-    float x = r.x + HUD_PAD + MeasureTextUI(before, HUD_FONT);
+    float x = r.x + HUD_PAD + shift + MeasureTextUI(before, HUD_FONT);
     DrawRectangle((int)x, (int)(r.y + HUD_BUTTON_H - 5), MeasureTextUI(ch, HUD_FONT), 2, c);
 }
 
@@ -378,12 +398,13 @@ static void KeyUnderline(Rectangle r, const char* label, char key, Color c) {
 // rows above it); keys (may be NULL) are underlined. Returns the index clicked, or -1; *top is
 // the first row's y.
 static int ChoiceRow(float x0, float xMax, float y, int count, const char* const* labels, const bool* selected,
-                     const bool* locked, const char* const* tips, const char* keys, bool draw, float* right, float* top) {
+                     const bool* locked, const char* const* tips, const char* keys, const int* sprites,
+                     const Color* tints, bool draw, float* right, float* top) {
     float rowH = HUD_BUTTON_H + HUD_GAP;
     int rows = 1;
     float x = x0;
     for (int i = 0; i < count; i++) {
-        float w = ButtonWidth(labels[i]);
+        float w = ButtonWidth(labels[i]) + (sprites && sprites[i] >= 0 ? HUD_ICON + 4 : 0);
         if (x > x0 && x + w > xMax) { rows++; x = x0; }
         x += w + HUD_GAP;
     }
@@ -393,11 +414,13 @@ static int ChoiceRow(float x0, float xMax, float y, int count, const char* const
     x = x0;
     int clicked = -1;
     for (int i = 0; i < count; i++) {
-        float w = ButtonWidth(labels[i]);
+        int sprite = sprites ? sprites[i] : -1;
+        float shift = sprite >= 0 ? HUD_ICON + 4 : 0;
+        float w = ButtonWidth(labels[i]) + shift;
         if (x > x0 && x + w > xMax) { x = x0; rowY += rowH; }
         Rectangle r = {x, rowY, w, HUD_BUTTON_H};
-        if (ToolButton(r, labels[i], selected[i], locked[i], tips[i], draw)) clicked = i;
-        if (draw && keys && keys[i]) KeyUnderline(r, labels[i], keys[i], locked[i] ? (Color){110, 110, 110, 255} : WHITE);
+        if (ToolButton(r, labels[i], selected[i], locked[i], tips[i], draw, sprite, tints ? tints[i] : WHITE)) clicked = i;
+        if (draw && keys && keys[i]) KeyUnderline(r, labels[i], keys[i], locked[i] ? (Color){110, 110, 110, 255} : WHITE, shift);
         x += w + HUD_GAP;
         if (x > *right) *right = x;
     }
@@ -483,11 +506,13 @@ static float ToolPanel(float x0, float xMax, float rowsBase, const GameToolConte
             tips[n] = locked[n] ? tipText[n] : NULL;
             index[n++] = i;
         }
-        int c = ChoiceRow(x, xMax, y, n, labels, selected, locked, tips, NULL, draw, &right, &rowsTop);
+        int c = ChoiceRow(x, xMax, y, n, labels, selected, locked, tips, NULL, NULL, NULL, draw, &right, &rowsTop);
         if (c >= 0) o->set(o->ctx, index[c]);
     } else {
         // The group's tools (the picked one marked)
         int n = GroupTools(openTab, openGroup, ctx, tools);
+        int sprites[BAR_MAX_TOOLS];
+        Color tints[BAR_MAX_TOOLS];
         for (int i = 0; i < n; i++) {
             labels[i] = tools[i].label;
             selected[i] = showPicked && tools[i].action == picked &&
@@ -496,8 +521,9 @@ static float ToolPanel(float x0, float xMax, float rowsBase, const GameToolConte
             snprintf(tipText[i], sizeof(tipText[i]), "Needs %s", tools[i].needs ? tools[i].needs : "more");
             tips[i] = locked[i] ? tipText[i] : NULL;
             keys[i] = tools[i].key;
+            if (!BarToolSprite(tools[i].action, tools[i].recipe, &sprites[i], &tints[i])) sprites[i] = -1;
         }
-        int c = ChoiceRow(x0, xMax, y, n, labels, selected, locked, tips, keys, draw, &right, &rowsTop);
+        int c = ChoiceRow(x0, xMax, y, n, labels, selected, locked, tips, keys, sprites, tints, draw, &right, &rowsTop);
         if (c >= 0) {
             if (selected[c]) InputMode_ExitToNormal();   // click the picked tool again: put it down
             else PickTool(&tools[c]);
@@ -663,7 +689,7 @@ static Rectangle Layout(bool draw) {
                 }
             }
         } else if (HudButton(tr, label, openTab == t, tabTips[t], draw)) SetOpenTab(openTab == t ? -1 : t);
-        if (draw) KeyUnderline(tr, label, ToolTabKey((ToolTab)t), WHITE);
+        if (draw) KeyUnderline(tr, label, ToolTabKey((ToolTab)t), WHITE, 0);
         x += w + HUD_GAP;
     }
     // Faces, right of the tabs, bottoms lined up
