@@ -1020,19 +1020,25 @@ void DrawProfilerPanel(float rightEdge, float y) {
             size_t navWorldSize = NavMemoryUsage(NavGame());
             size_t pathSize = sizeof(Point) * MAX_PATH;  // Global debug path buffer
 
-            // Entities
-            size_t moversSize = sizeof(Mover) * MAX_MOVERS;
-            size_t moverPathsSize = sizeof(Point) * MAX_MOVER_PATH * MAX_MOVERS;
-            size_t moverRenderSize = sizeof(MoverRenderData) * MAX_MOVERS;
-            size_t itemsSize = sizeof(Item) * MAX_ITEMS;
-            size_t jobsSize = sizeof(Job) * MAX_JOBS;
-            size_t stockpilesSize = sizeof(Stockpile) * MAX_STOCKPILES;   // headers, plus each one's cells:
+            // Entities: fixed arrays sized for the most there can be (MAX_*), but the OS only
+            // gives memory to the pages that get written, so count the slots in use (up to the
+            // high-water mark); the capacity is shown behind it
+            size_t moverPathRow = sizeof(Point) * MAX_MOVER_PATH;   // one mover's path: 12 KB
+            size_t moversSize = sizeof(Mover) * moverCount;
+            size_t moverPathsSize = moverPathRow * moverCount;
+            size_t moverRenderSize = sizeof(MoverRenderData) * moverCount;
+            size_t itemsSize = sizeof(Item) * itemHighWaterMark;
+            size_t jobsSize = sizeof(Job) * jobHighWaterMark;
+            size_t stockpilesSize = sizeof(Stockpile) * stockpileHighWater;   // headers, plus each one's cells:
             for (int i = 0; i < stockpileHighWater; i++)
                 if (stockpiles[i].active) stockpilesSize += (size_t)(stockpiles[i].width * stockpiles[i].height) *
                     (4 * sizeof(int) + sizeof(ItemType) + sizeof(uint8_t) + 2 * sizeof(bool));
-            size_t blueprintsSize = sizeof(Blueprint) * MAX_BLUEPRINTS;
-            size_t gatherZonesSize = sizeof(GatherZone) * MAX_GATHER_ZONES;
-            size_t workshopsSize = sizeof(Workshop) * MAX_WORKSHOPS;
+            size_t blueprintsSize = sizeof(Blueprint) * blueprintCount;
+            size_t gatherZonesSize = sizeof(GatherZone) * gatherZoneCount;
+            size_t workshopsSize = sizeof(Workshop) * workshopCount;
+            size_t entitiesCapacity = (sizeof(Mover) + moverPathRow + sizeof(MoverRenderData)) * MAX_MOVERS +
+                sizeof(Item) * MAX_ITEMS + sizeof(Job) * MAX_JOBS + sizeof(Stockpile) * MAX_STOCKPILES +
+                sizeof(Blueprint) * MAX_BLUEPRINTS + sizeof(GatherZone) * MAX_GATHER_ZONES + sizeof(Workshop) * MAX_WORKSHOPS;
 
             // Spatial grids (heap allocated)
             size_t moverSpatialGrid = (moverGrid.cellCount + 1) * sizeof(int) * 2 + MAX_MOVERS * sizeof(int);
@@ -1080,11 +1086,12 @@ void DrawProfilerPanel(float rightEdge, float y) {
             // Entities subsection
             MEM_SUBSECTION("Entities", totalEntities, sectionMemEntities);
             if (sectionMemEntities) {
-                DrawTextShadow(TextFormat("  Movers:       %5.1f MB", moversSize / (1024.0f * 1024.0f)), x, y, 14, WHITE); y += 16;
-                DrawTextShadow(TextFormat("  MoverPaths:   %5.1f MB", moverPathsSize / (1024.0f * 1024.0f)), x, y, 14, WHITE); y += 16;
+                DrawTextShadow(TextFormat("  (in use; room for all: %.0f MB)", entitiesCapacity / (1024.0f * 1024.0f)), x, y, 14, GRAY); y += 16;
+                DrawTextShadow(TextFormat("  Movers:       %5.1f KB", moversSize / 1024.0f), x, y, 14, WHITE); y += 16;
+                DrawTextShadow(TextFormat("  MoverPaths:   %5.1f KB", moverPathsSize / 1024.0f), x, y, 14, WHITE); y += 16;
                 DrawTextShadow(TextFormat("  MoverRender:  %5.1f KB", moverRenderSize / 1024.0f), x, y, 14, WHITE); y += 16;
-                DrawTextShadow(TextFormat("  Items:        %5.1f MB", itemsSize / (1024.0f * 1024.0f)), x, y, 14, WHITE); y += 16;
-                DrawTextShadow(TextFormat("  Jobs:         %5.1f MB", jobsSize / (1024.0f * 1024.0f)), x, y, 14, WHITE); y += 16;
+                DrawTextShadow(TextFormat("  Items:        %5.1f KB", itemsSize / 1024.0f), x, y, 14, WHITE); y += 16;
+                DrawTextShadow(TextFormat("  Jobs:         %5.1f KB", jobsSize / 1024.0f), x, y, 14, WHITE); y += 16;
                 DrawTextShadow(TextFormat("  Workshops:    %5.1f KB", workshopsSize / 1024.0f), x, y, 14, WHITE); y += 16;
                 DrawTextShadow(TextFormat("  Stockpiles:   %5.1f KB", stockpilesSize / 1024.0f), x, y, 14, WHITE); y += 16;
                 DrawTextShadow(TextFormat("  Blueprints:   %5.1f KB", blueprintsSize / 1024.0f), x, y, 14, WHITE); y += 16;
