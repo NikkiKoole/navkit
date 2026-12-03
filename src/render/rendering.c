@@ -2137,6 +2137,23 @@ void DrawMoverFaceIcon(int i, Rectangle dest) {
     else FastSprite(atlas, SpriteGetRect(SPRITE_head), dest, WHITE);
 }
 
+// Smoke or steam on the cell where a mover or animal stands is in front of it: the colour and
+// alpha to draw over its sprite (alpha 0: clear air). As thick as the gas there, capped by the
+// setting smokeOverPeople so people stay visible. The gas pass itself draws under the sprites.
+static Color GasOverSprite(int x, int y, int z) {
+    if (smokeOverPeople <= 0 || x < 0 || y < 0 || z < 0 || x >= gridWidth || y >= gridHeight || z >= gridDepth)
+        return (Color){0, 0, 0, 0};
+    int smoke = smokeActiveCells > 0 ? GetSmokeLevel(x, y, z) : 0;
+    int steam = steamActiveCells > 0 ? GetSteamLevel(x, y, z) : 0;
+    if (smoke <= 0 && steam <= 0) return (Color){0, 0, 0, 0};
+    int a = smoke >= steam ? 30 + smoke * 25 : 40 + steam * 20;   // the gas passes' own alpha
+    if (a > smokeOverPeople) a = smokeOverPeople;
+    Color c = smoke >= steam ? (Color){80, 80, 90, 255} : (Color){220, 220, 230, 255};
+    if (z < currentViewZ) c = FloorDarkenTint(c);
+    c.a = (unsigned char)a;
+    return c;
+}
+
 static void DrawMovers(void) {
     float size = CELL_SIZE * zoom;
     int viewZ = currentViewZ;
@@ -2293,6 +2310,8 @@ static void DrawMovers(void) {
 
         if (moverFaces) DrawMoverFace(dest, MoverFaceView(i, m), MoverMouth(i, m), moverColor);
         else FastSprite(atlas, src, dest, moverColor);
+        Color haze = GasOverSprite((int)(m->x / CELL_SIZE), (int)(m->y / CELL_SIZE), moverZ);
+        if (haze.a > 0) FastSprite(atlas, src, dest, haze);   // its silhouette in the gas's colour
 
         DrawCarriedItem(m, sx, sy, viewZ, skyColor);
     }
@@ -2414,6 +2433,8 @@ static void DrawAnimals(void) {
         Rectangle headSrc = SpriteGetRect(headSprite);
         Rectangle headDest = { headX, headY, headSize, headSize };
         FastSprite(atlas, headSrc, headDest, animalColor);
+        Color haze = GasOverSprite((int)(a->x / CELL_SIZE), (int)(a->y / CELL_SIZE), az);
+        if (haze.a > 0) { FastSprite(atlas, bodySrc, bodyDest, haze); FastSprite(atlas, headSrc, headDest, haze); }
 
         // Hunt designation overlay: red X mark
         if (a->markedForHunt) {

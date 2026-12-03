@@ -68,6 +68,7 @@ bool showEntrances = false;
 bool showChunkBoundaries = false;
 bool showMovers = true;
 bool moverFaces = true;
+int smokeOverPeople = 140;   // most a mover or animal standing in smoke / steam is hidden by it (alpha 0-255)
 bool usePixelPerfectMovers = true;
 bool showMoverPaths = false;
 bool showJobLines = false;
