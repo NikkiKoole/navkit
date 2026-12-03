@@ -786,6 +786,9 @@ static void WebSizeCanvas(int cssWidth, int cssHeight)
     int w = (int)(cssWidth*dpr + 0.5), h = (int)(cssHeight*dpr + 0.5);
     emscripten_set_canvas_element_size("#canvas", w, h);
     emscripten_set_element_css_size("#canvas", w/dpr, h/dpr);
+    // GLFW turns mouse positions into window units with its window size: keep it the CSS size
+    EM_ASM({ if (typeof GLFW != 'undefined' && GLFW.active) { GLFW.active.width = $0; GLFW.active.height = $1; } },
+           cssWidth, cssHeight);
 }
 
 // Set clipboard text content
@@ -1571,10 +1574,10 @@ static void MouseCursorPosCallback(GLFWwindow *window, double x, double y)
     // If the pointer is not locked, follow the position
     if (!CORE.Input.Mouse.cursorHidden)
     {
-        // NavKit patch: the browser gives canvas (device) pixels, the screen is in CSS pixels
-        Vector2 dpi = GetWindowScaleDPI();
-        CORE.Input.Mouse.currentPosition.x = (float)x/dpi.x;
-        CORE.Input.Mouse.currentPosition.y = (float)y/dpi.y;
+        // (emscripten's GLFW gives CSS pixels: it scales by its window size over the canvas's
+        // CSS size, which WebSizeCanvas keeps in step)
+        CORE.Input.Mouse.currentPosition.x = (float)x;
+        CORE.Input.Mouse.currentPosition.y = (float)y;
         CORE.Input.Touch.position[0] = CORE.Input.Mouse.currentPosition;
     }
 
