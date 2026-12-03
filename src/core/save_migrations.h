@@ -71,7 +71,9 @@
 #define V104_TRASH 104
 #define V103_ITEM_TYPE_COUNT 73
 #define MOVER_V103_SIZE 344   // sizeof(Mover) in v93-v103 (ends with bladder)
+#if UINTPTR_MAX > 0xFFFFFFFFu   // byte sizes measured on 64-bit (the web build is 32-bit)
 _Static_assert(offsetof(Mover, heldTrash) == MOVER_V103_SIZE, "Mover v103 layout must be a prefix of Mover");
+#endif
 // v105: MAT_CONCRETE (stockpile allowedMaterials grows from V104_MAT_COUNT). CELL_RAILING is
 // appended to CellType too, but nothing saved is sized by the cell count. Older saves: old
 // stockpiles allow the new material.
@@ -87,7 +89,9 @@ _Static_assert(MAT_CONCRETE == V104_MAT_COUNT, "v104 materials end where MAT_CON
 #define V105_MAT_COUNT 20
 #define MOVER_V105_RECORD 352   // sizeof(Mover) in v104-v105 (heldTrash + 4 bytes padding)
 #define MOVER_V105_DATA   348   // the part of it that holds fields (up to and with heldTrash)
+#if UINTPTR_MAX > 0xFFFFFFFFu   // byte sizes measured on 64-bit (the web build is 32-bit)
 _Static_assert(offsetof(Mover, hands) == MOVER_V105_DATA, "Mover v105 layout must be a prefix of Mover");
+#endif
 _Static_assert(MAT_COUNT == V105_MAT_COUNT, "v106 changes no materials: add a migration if MAT_COUNT grew");
 // v107: scrounging. Two item types (burger, leftovers: stockpile allowedTypes grows from
 // V106_ITEM_TYPE_COUNT). New FreetimeState values and a trait are appended (no size change).
@@ -179,7 +183,9 @@ _Static_assert(ITEM_SALTPETER == V113_ITEM_TYPE_COUNT, "v114 item types start wh
 _Static_assert(ITEM_COIN == V118_ITEM_TYPE_COUNT, "v119 item types start where v118's ended");
 _Static_assert(ITEM_STRAW == V127_ITEM_TYPE_COUNT, "v128 item types start where v127's ended");
 #define MOVER_V108_SIZE 360   // sizeof(Mover) in v106-v108 (ends with wornBack)
+#if UINTPTR_MAX > 0xFFFFFFFFu   // byte sizes measured on 64-bit (the web build is 32-bit)
 _Static_assert(offsetof(Mover, setAside) == MOVER_V108_SIZE, "Mover v108 layout must be a prefix of Mover");
+#endif
 static inline void FreadLegacyIntsAsU8(uint8_t* dst, size_t n, FILE* f) {
     int32_t buf[256];
     while (n > 0) {

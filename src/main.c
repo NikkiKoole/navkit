@@ -3,6 +3,9 @@
 // Contains global state definitions, helper functions, and the main game loop.
 // Included by unity.c - do not compile separately.
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #include "game_state.h"
 #include "world/cell_defs.h"
 #include "world/designations.h"
@@ -1556,7 +1559,15 @@ int main(int argc, char** argv) {
     printf("World seed: %llu\n", (unsigned long long)worldSeed);
 
     int screenWidth = 1280, screenHeight = 800;
+#ifdef __EMSCRIPTEN__
+    // Web: the canvas fills the browser window (raylib's resize callback keeps it so),
+    // one canvas pixel per CSS pixel (HIGHDPI scaling isn't supported there)
+    screenWidth = EM_ASM_INT(return window.innerWidth;);
+    screenHeight = EM_ASM_INT(return window.innerHeight;);
+    SetConfigFlags(FLAG_WINDOW_RESIZABLE);
+#else
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_HIGHDPI);
+#endif
     InitWindow(screenWidth, screenHeight, "HPA* Pathfinding");
     SetExitKey(0);  // Disable ESC closing the window - we use ESC for input navigation
     atlas = AtlasLoadEmbedded();

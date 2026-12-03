@@ -864,3 +864,47 @@ nav: tags cscope
 	@echo "Updated tags + cscope.out"
 
 .PHONY: all clean clean-raylib clean-atlas nav test test_pipes test_links test_inventory test_commands test_find test_action_queue test_money test_places test_reset_failures test_layer_access test_nav_standalone test_nav_fuzz test-tap test-legacy test-both daw-fast test_pathing test_mover test_steering test_jobs test_water test_groundwear test_fire test_temperature test_steam test_materials test_time test_time_specs test_high_speed test_soundsystem test_floordirt test_lighting test_weather test_wind test_hunger test_balance test_fog test_thirst test_mud_cob test_reeds test_loop_closers test_namegen test_action_registry test_describe test_biome_presets test_trains test_widetrack test_tide test_mood test_rooms test_toilet test_notice test_explosion test_throwing test_support test_town path steer crowd flow flow-big flow3d mechanisms sound-phrase-wav asan debug fast release slices atlas embed_font embed scw_embed chop-flip path8 path16 path-sound bench bench_jobs bench_items bench_pathfinding bench_astar_heap bench_nav_terrains bench_nav_update bench_places scenarios-check windows
+
+# ---------------------------------------------------------------------------
+# Web build (emscripten): make web -> build/web/index.html (+ .js, .wasm)
+# Serve it: make web-serve, then open http://localhost:8080
+# Maps up to WEB_GRID x WEB_GRID (a browser page gets a few GB at most; the native
+# 2048 limit needs far more). Pathfinding runs on one thread (no pthreads on the web
+# without special server headers). The frame loop is unchanged: ASYNCIFY lets
+# raylib's WindowShouldClose() hand control back to the browser each frame.
+# ---------------------------------------------------------------------------
+EMCC        ?= emcc
+EMAR        ?= emar
+WEB_GRID    ?= 512
+WEB_DIR     := build/web
+WEB_RL_DIR  := $(WEB_DIR)/raylib
+WEB_RL_LIB  := $(WEB_RL_DIR)/libraylib.a
+WEB_RL_SRCS := $(RAYLIB_DIR)/rcore.c $(RAYLIB_DIR)/rshapes.c $(RAYLIB_DIR)/rtextures.c \
+               $(RAYLIB_DIR)/rtext.c $(RAYLIB_DIR)/raudio.c $(RAYLIB_DIR)/utils.c
+WEB_RL_OBJS := $(patsubst $(RAYLIB_DIR)/%.c,$(WEB_RL_DIR)/%.o,$(WEB_RL_SRCS))
+WEB_RL_CFLAGS := -std=gnu11 -O2 -I$(RAYLIB_DIR) -DPLATFORM_WEB -DGRAPHICS_API_OPENGL_ES2 -w
+WEB_CFLAGS  := -std=gnu11 -O2 -I. -Ivendor -DPLATFORM_WEB \
+               -DMAX_GRID_WIDTH=$(WEB_GRID) -DMAX_GRID_HEIGHT=$(WEB_GRID) -w
+WEB_LDFLAGS := -sUSE_GLFW=3 -sASYNCIFY -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=536870912 \
+               -sMAXIMUM_MEMORY=4294967296 -sSTACK_SIZE=16777216 -sFORCE_FILESYSTEM=1 \
+               --shell-file web/shell.html
+
+$(WEB_RL_DIR)/%.o: $(RAYLIB_DIR)/%.c | $(WEB_RL_DIR)
+	$(EMCC) $(WEB_RL_CFLAGS) -c -o $@ $<
+
+$(WEB_RL_DIR):
+	@mkdir -p $@
+
+$(WEB_RL_LIB): $(WEB_RL_OBJS)
+	$(EMAR) rcs $@ $^
+
+$(WEB_DIR)/index.html: $(WEB_RL_LIB) $(GAME_SOURCES) web/shell.html
+	$(EMCC) $(WEB_CFLAGS) -o $@ $(path_SRC) $(WEB_RL_LIB) $(WEB_LDFLAGS)
+
+web: $(WEB_DIR)/index.html
+	@ls -la $(WEB_DIR)/index.*
+
+web-serve: web
+	cd $(WEB_DIR) && python3 -m http.server 8080
+
+.PHONY: web web-serve

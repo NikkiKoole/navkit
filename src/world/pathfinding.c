@@ -44,6 +44,9 @@ static void* NavParWorker(void* p) {
 }
 
 static int NavThreadCount(void) {
+#ifdef __EMSCRIPTEN__
+    return 1;   // web build: no threads (they need special server headers)
+#endif
     if (navThreads > 0) return navThreads < NAV_MAX_THREADS ? navThreads : NAV_MAX_THREADS;
     static int cores = 0;
     if (cores == 0) {

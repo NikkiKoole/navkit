@@ -15,6 +15,9 @@ make test-tap          # run tests with machine-readable TAP output (no ANSI)
 make scenarios-check   # every scenario headless with --check (also proves the GAME builds:
                        # make test doesn't compile main.c / scenarios.c) - run before committing
 make debug             # debug build with sanitizers
+make web               # browser build (emscripten): build/web/index.html; make web-serve
+                       # then http://localhost:8080/?game=island (maps up to 512, one thread,
+                       # custom shaders fall back to raylib's batch)
 ```
 
 ## Unity Build
