@@ -1,6 +1,6 @@
 // play_hud.c - The bottom bar (dev UI on or off), the face strip and the view strip.
 //
-// docs/todo/ui-redesign.md "Plan 2026-11-30". Bottom row, left: the tabs and the faces.
+// docs/todo/ui-redesign.md "Plan 2026-11-30". Bottom row, left: the tabs. Top centre: the faces.
 //
 //    structure   zones   transport   [now|order]  <- the open tab's groups (the switch: dev UI)
 //   [Wall] [Floor] [Door] [Ladder] ...            <- the open group's tools (greyed: locked)
@@ -17,7 +17,8 @@
 // plus the Dev tab. A group holding one tool with a recipe option (Furniture) lists the
 // recipes as its tools. People is the roster: movers (click: select + follow) and animals.
 //
-// The face strip (up to HUD_MAX_FACES people): each face with a line in the colour of why it
+// The face strip, top centre (up to HUD_MAX_FACES people, HUD_FACES_ROW per row, each row
+// centred): each face with a line in the colour of why it
 // does what it does now (plan.h: own need / you asked / work / own idea), a dot when a need
 // isn't fine, a yellow frame when selected, red when drafted; hover: name, now, needs. With
 // The People tab is always there and lists the people by name, then the animals; a group of
@@ -57,7 +58,8 @@ bool BarToolSprite(InputAction a, int recipe, int* sprite, Color* tint);   // re
 #define HUD_RIGHT_KEEP 380   // keep the bottom right free for the inspector panel
 #define HUD_MAX_ROSTER 40
 #define HUD_MAX_ANIMALS 12   // wild herds can be big: show the first few
-#define HUD_MAX_FACES   16   // more people than this: names in People instead of faces
+#define HUD_FACES_ROW   16   // faces per row of the face strip
+#define HUD_MAX_FACES   32   // more people than this (two full rows): names in People instead of faces
 #define HUD_FACE        36   // a face tile
 #define HUD_FACE_GAP    4
 
@@ -692,20 +694,7 @@ static Rectangle Layout(bool draw) {
         if (draw) KeyUnderline(tr, label, ToolTabKey((ToolTab)t), WHITE, 0);
         x += w + HUD_GAP;
     }
-    // Faces, right of the tabs, bottoms lined up
     float rowsBase = tabsY;   // the tab rows open above this
-    if (faces) {
-        float fy = screenH - HUD_MARGIN - HUD_FACE;
-        x += 8;
-        int shown = 0;
-        for (int i = 0; i < moverCount && shown < HUD_MAX_FACES; i++) {
-            if (!movers[i].active) continue;
-            FaceTile(i, (Rectangle){x, fy, HUD_FACE, HUD_FACE}, draw);
-            x += HUD_FACE + HUD_FACE_GAP;
-            shown++;
-        }
-        if (fy < rowsBase) rowsBase = fy;
-    }
     lastRowsBase = rowsBase;
     float stripRight = x;
     Rectangle area = {HUD_MARGIN, rowsBase, stripRight - HUD_MARGIN, screenH - HUD_MARGIN - rowsBase};
@@ -775,6 +764,44 @@ static Rectangle Layout(bool draw) {
     return area;
 }
 
+// Width of a row of n faces
+static float FaceRowWidth(int n) { return n * HUD_FACE + (n - 1) * HUD_FACE_GAP; }
+
+// The face strip, top centre: one face per person, HUD_FACES_ROW per row (none past HUD_MAX_FACES)
+Rectangle FaceStripRect(void) {
+    int n = CountActiveMovers();
+    if (n <= 0 || n > HUD_MAX_FACES) return (Rectangle){0};
+    int rows = (n + HUD_FACES_ROW - 1) / HUD_FACES_ROW;
+    float w = FaceRowWidth(n < HUD_FACES_ROW ? n : HUD_FACES_ROW);
+    return (Rectangle){(GetScreenWidth() - w) / 2.0f, HUD_MARGIN, w, rows * HUD_FACE + (rows - 1) * HUD_FACE_GAP};
+}
+
+static void DrawFaceStrip(void) {
+    Rectangle s = FaceStripRect();
+    if (s.width <= 0) return;
+    int n = CountActiveMovers();
+    float screenMid = GetScreenWidth() / 2.0f;
+    int shown = 0;
+    float x = 0, y = s.y;
+    for (int i = 0; i < moverCount && shown < HUD_MAX_FACES; i++) {
+        if (!movers[i].active) continue;
+        if (shown % HUD_FACES_ROW == 0) {   // a new row, centred
+            int left = n - shown;
+            x = screenMid - FaceRowWidth(left < HUD_FACES_ROW ? left : HUD_FACES_ROW) / 2.0f;
+            if (shown > 0) y += HUD_FACE + HUD_FACE_GAP;
+        }
+        FaceTile(i, (Rectangle){x, y, HUD_FACE, HUD_FACE}, true);
+        x += HUD_FACE + HUD_FACE_GAP;
+        shown++;
+    }
+}
+
+// Where the top-centre lines (town, messages) start: under the faces when there are any
+float TopCentreY(void) {
+    Rectangle s = FaceStripRect();
+    return s.width > 0 ? s.y + s.height + 6 : 6;
+}
+
 Rectangle PlayHudRect(void) {
     Rectangle a = Layout(false);
     if (openTab >= 0 && a.y < lastRowsBase) {   // the panel's padding blocks clicks too
@@ -790,7 +817,7 @@ void DrawTownOverview(void) {
     char line[256];
     DescribeTownOverview(line, sizeof(line));
     int w = MeasureTextUI(line, HUD_FONT) + HUD_PAD * 2;
-    Rectangle r = {(GetScreenWidth() - w) / 2.0f, 6, (float)w, HUD_FONT + 10.0f};
+    Rectangle r = {(GetScreenWidth() - w) / 2.0f, TopCentreY(), (float)w, HUD_FONT + 10.0f};
     DrawRectangleRec(r, (Color){20, 22, 32, 220});
     DrawRectangleLinesEx(r, 1, (Color){110, 110, 160, 255});
     DrawTextShadow(line, (int)(r.x + HUD_PAD), (int)(r.y + 5), HUD_FONT, RAYWHITE);
@@ -828,6 +855,7 @@ void DrawPlayHudTabs(void) {
         DrawRectangleRec(p, BAR_PANEL);
     }
     Layout(true);
+    DrawFaceStrip();
     DrawToolHints();
 }
 

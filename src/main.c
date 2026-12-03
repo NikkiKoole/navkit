@@ -1707,6 +1707,8 @@ int main(int argc, char** argv) {
             // The bottom bar (src/render/play_hud.c), dev UI on or off
             Rectangle hud = PlayHudRect();
             if (hud.width > 0) ui_add_block_rect(hud);
+            Rectangle faces = FaceStripRect();   // top centre
+            if (faces.width > 0) ui_add_block_rect(faces);
         }
 
         // Developer console; the find palette (/, src/ui/palette.c) takes the input while open
@@ -2431,7 +2433,7 @@ int main(int argc, char** argv) {
         // Pie menu overlay
         PieMenu_Draw();
 
-        DrawMessagesTop(GetScreenWidth() / 2, 40);   // top centre, under the town line
+        DrawMessagesTop(GetScreenWidth() / 2, (int)TopCentreY() + 34);   // top centre, under the faces and the town line
 
         DrawViewStrip();   // bottom right: Z, idle, front view, help (play_hud.c)
 
