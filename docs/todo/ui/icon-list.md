@@ -86,6 +86,12 @@ The optional dev-sidebar headers (theme 14) mostly reuse these.
 
 Shared by Draw > Workshop and Work > Build > Workshop.
 
+2026-12-03: the bottom bar draws a tool's sprite before its label (`BarToolSprite` in
+rendering.c). Workshops are the biggest group still without one: they are drawn in the world as
+a tinted generic block, so the bar shows text only. A new 8x8 sprite per workshop (one row of the
+worksheet) gives both the bar picture and, if wanted, the workshop's work tile in the world: add
+the case to `BarToolSprite`.
+
 | File | Workshop | Idea | ♻ |
 |---|---|---|---|
 | icon-ws-campfire | Fire pit (HUD "Build Campfire") | ring of stones with flame | |

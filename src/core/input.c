@@ -2415,8 +2415,10 @@ static int OptMaterialCount(int ctx) { (void)ctx; return DRAW_MATERIAL_COUNT; }
 static const char* OptMaterialName(int ctx, int i) { (void)ctx; return drawMaterials[i].label; }
 static int OptMaterialGet(int ctx) { (void)ctx; return selectedMaterial - 1; }
 static void OptMaterialSet(int ctx, int i) { (void)ctx; selectedMaterial = i + 1; }
+static void OptMaterialAt(int ctx, int i, int* mat, int* item) { (void)ctx; *mat = drawMaterials[i].mat; *item = drawMaterials[i].source; }
 static const ActionOption optMaterial = { .label = "Material", .style = OPT_NUMBERED,
-    .count = OptMaterialCount, .nameAt = OptMaterialName, .get = OptMaterialGet, .set = OptMaterialSet };
+    .count = OptMaterialCount, .nameAt = OptMaterialName, .get = OptMaterialGet, .set = OptMaterialSet,
+    .materialAt = OptMaterialAt };
 
 // Farm crop, keys 1-3 (selectedMaterial: 1 wheat, 2 lentils, 3 flax)
 static const char* const cropNames[] = { "Wheat", "Lentils", "Flax" };

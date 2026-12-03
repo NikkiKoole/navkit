@@ -4593,3 +4593,34 @@ void DrawWaterFlow(void) {
         }
     }
 }
+
+// The bottom bar's swatch before a tool's choice (play_hud.c): what the choice is made of. A
+// material choice: its item (granite blocks, oak log, pine planks); a recipe choice: the input
+// that gives the result its material (or the last stage's first input). False: no swatch.
+bool BarChoiceSprite(const ActionOption* o, int i, int* sprite, Color* tint) {
+    *tint = WHITE;
+    if (o->materialAt) {
+        int mat = 0, item = 0;
+        o->materialAt(o->ctx, i, &mat, &item);
+        if (item == ITEM_DIRT) { *sprite = SPRITE_full_block; *tint = (Color){125, 90, 60, 255}; return true; }   // its sprite reads near black
+        *sprite = ItemSpriteForTypeMaterial((ItemType)item, (uint8_t)mat);
+        *tint = ItemTypeTint((ItemType)item);
+        return true;
+    }
+    if (!o->recipeAt) return false;
+    int r = o->recipeAt(o->ctx, i);
+    if (r < 0) return false;
+    if (BarToolSprite(ACTION_NONE, r, sprite, tint)) return true;   // furniture: the piece itself
+    const ConstructionRecipe* rec = GetConstructionRecipe(r);
+    if (!rec || rec->stageCount <= 0) return false;
+    int st = rec->materialFromStage >= 0 ? rec->materialFromStage : rec->stageCount - 1;
+    int slot = rec->materialFromSlot >= 0 ? rec->materialFromSlot : 0;
+    if (st >= rec->stageCount || slot >= rec->stages[st].inputCount) return false;
+    const ConstructionInput* in = &rec->stages[st].inputs[slot];
+    if (in->anyBuildingMat || in->altCount <= 0) return false;
+    ItemType it = in->alternatives[0].itemType;
+    MaterialType m = rec->resultMaterial != MAT_NONE ? rec->resultMaterial : MAT_NONE;
+    *sprite = ItemSpriteForTypeMaterial(it, (uint8_t)m);
+    *tint = ItemTypeTint(it);
+    return true;
+}

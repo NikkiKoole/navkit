@@ -77,6 +77,7 @@ typedef struct ActionOption {
     int altKeys[ACTION_OPTION_MAX_KEYED];  // OPT_KEYED: second key per choice (HJKL), 0 = none
     const char* keysHint;              // OPT_KEYED: show "Label: name" + this instead of every choice
     int  (*recipeAt)(int ctx, int i);  // recipe options: the CONSTRUCTION_* of choice i (games list recipes)
+    void (*materialAt)(int ctx, int i, int* mat, int* item);   // material options: what choice i is made of (bar swatch)
 } ActionOption;
 
 const ActionOption* GetActionOption(InputAction action);   // NULL = the tool has none (input.c)

@@ -47,6 +47,7 @@
 Color DescToneColor(DescTone tone);   // tooltips.c
 void DrawMoverFaceIcon(int i, Rectangle dest);   // rendering.c
 bool BarToolSprite(InputAction a, int recipe, int* sprite, Color* tint);   // rendering.c
+bool BarChoiceSprite(const ActionOption* o, int i, int* sprite, Color* tint);   // rendering.c
 #define HUD_ICON     24   // a tool's sprite before its label (8x8 at 3x)
 
 #define HUD_MARGIN   10
@@ -490,10 +491,13 @@ static float ToolPanel(float x0, float xMax, float rowsBase, const GameToolConte
         float x = x0, w;
         char toolName[40];
         ToolBarLabel(GetActionDef(picked)->barDisplayText, toolName, sizeof(toolName));
-        if (TextButton(x, y, TextFormat("%s:", toolName), true, draw, &w)) InputMode_ExitToNormal();   // back to the tools
+        char nameLabel[48];
+        snprintf(nameLabel, sizeof(nameLabel), "%s:", toolName);
+        TextButton(x, y, nameLabel, true, false, &w);   // its width; drawn on the first row below
         x += w + HUD_GAP;
         int count = o->count(o->ctx), cur = o->get(o->ctx), n = 0;
-        int index[BAR_MAX_TOOLS];
+        int index[BAR_MAX_TOOLS], sprites[BAR_MAX_TOOLS];
+        Color tints[BAR_MAX_TOOLS];
         static char optLabel[BAR_MAX_TOOLS][48];
         for (int i = 0; i < count && n < BAR_MAX_TOOLS; i++) {
             const char* needs = NULL;
@@ -506,10 +510,12 @@ static float ToolPanel(float x0, float xMax, float rowsBase, const GameToolConte
             locked[n] = st == TOOL_LOCKED;
             snprintf(tipText[n], sizeof(tipText[n]), "Needs %s", needs ? needs : "more");
             tips[n] = locked[n] ? tipText[n] : NULL;
+            if (!BarChoiceSprite(o, i, &sprites[n], &tints[n])) sprites[n] = -1;
             index[n++] = i;
         }
-        int c = ChoiceRow(x, xMax, y, n, labels, selected, locked, tips, NULL, NULL, NULL, draw, &right, &rowsTop);
+        int c = ChoiceRow(x, xMax, y, n, labels, selected, locked, tips, NULL, sprites, tints, draw, &right, &rowsTop);
         if (c >= 0) o->set(o->ctx, index[c]);
+        if (TextButton(x0, rowsTop, nameLabel, true, draw, &w)) InputMode_ExitToNormal();   // back to the tools
     } else {
         // The group's tools (the picked one marked)
         int n = GroupTools(openTab, openGroup, ctx, tools);
