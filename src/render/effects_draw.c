@@ -10,12 +10,13 @@
 #include "../entities/mover.h"
 #include "raylib.h"
 #include "raylib/rlgl.h"
+#include "glsl_version.h"
 #include <math.h>
 
 #define FX_PIXEL (CELL_SIZE / 8.0f)   // world units per sprite pixel
 
 static const char* fxDiscFS =
-    "#version 330\n"
+    GLSL_VERSION
     "in vec2 fragTexCoord;\n"
     "in vec4 fragColor;\n"
     "out vec4 finalColor;\n"
@@ -198,7 +199,7 @@ void DrawEffects(void) {
 // pixel grid with drifting noise (boils with FxClock).
 
 static const char* fxGasFS =
-    "#version 330\n"
+    GLSL_VERSION
     "in vec2 fragTexCoord;\n"
     "in vec4 fragColor;\n"
     "out vec4 finalColor;\n"

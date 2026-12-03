@@ -868,6 +868,7 @@ nav: tags cscope
 # ---------------------------------------------------------------------------
 # Web build (emscripten): make web -> build/web/index.html (+ .js, .wasm)
 # Serve it: make web-serve, then open http://localhost:8080
+# WebGL2 (GLES3): the same shaders as desktop, see src/render/glsl_version.h.
 # Maps up to WEB_GRID x WEB_GRID (a browser page gets a few GB at most; the native
 # 2048 limit needs far more). Pathfinding runs on one thread (no pthreads on the web
 # without special server headers). The frame loop is unchanged: ASYNCIFY lets
@@ -882,10 +883,10 @@ WEB_RL_LIB  := $(WEB_RL_DIR)/libraylib.a
 WEB_RL_SRCS := $(RAYLIB_DIR)/rcore.c $(RAYLIB_DIR)/rshapes.c $(RAYLIB_DIR)/rtextures.c \
                $(RAYLIB_DIR)/rtext.c $(RAYLIB_DIR)/raudio.c $(RAYLIB_DIR)/utils.c
 WEB_RL_OBJS := $(patsubst $(RAYLIB_DIR)/%.c,$(WEB_RL_DIR)/%.o,$(WEB_RL_SRCS))
-WEB_RL_CFLAGS := -std=gnu11 -O2 -I$(RAYLIB_DIR) -DPLATFORM_WEB -DGRAPHICS_API_OPENGL_ES2 -w
+WEB_RL_CFLAGS := -std=gnu11 -O2 -I$(RAYLIB_DIR) -DPLATFORM_WEB -DGRAPHICS_API_OPENGL_ES3 -w
 WEB_CFLAGS  := -std=gnu11 -O2 -I. -Ivendor -DPLATFORM_WEB \
                -DMAX_GRID_WIDTH=$(WEB_GRID) -DMAX_GRID_HEIGHT=$(WEB_GRID) -w
-WEB_LDFLAGS := -sUSE_GLFW=3 -sASYNCIFY -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=536870912 \
+WEB_LDFLAGS := -sUSE_GLFW=3 -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sFULL_ES3=1 -sASYNCIFY -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=536870912 \
                -sMAXIMUM_MEMORY=4294967296 -sSTACK_SIZE=16777216 -sFORCE_FILESYSTEM=1 \
                --shell-file web/shell.html
 

@@ -1,5 +1,6 @@
 // World batch: see world_batch.h
 #include "world_batch.h"
+#include "glsl_version.h"
 #include "raylib/rlgl.h"
 #include <stddef.h>
 
@@ -23,7 +24,7 @@ static bool wbReady = false, wbWarned = false;
 // instance: the corner picks x0 or x1 and u0 or u1, the values raylib would have put in the
 // vertices. Same arithmetic in the fragment shader, so the pixels are the same.
 static const char* wbVS =
-    "#version 330\n"
+    GLSL_VERSION
     "in vec2 corner;\n"            // (0 or 1, 0 or 1)
     "in vec4 rect;\n"              // x0 y0 x1 y1
     "in vec4 uvRect;\n"            // u0 v0 u1 v1
@@ -46,7 +47,7 @@ static const char* wbVS =
 // With effects off (or kind 0) the result is raylib's default shader's exactly. The effects
 // work on the 8x8 sprite pixel grid (positions snapped to 1/8 cell) so they stay pixel art.
 static const char* wbFS =
-    "#version 330\n"
+    GLSL_VERSION
     "in vec2 fragTexCoord;\n"
     "in vec4 fragColor;\n"
     "in vec2 cellPos;\n"

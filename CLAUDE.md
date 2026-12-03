@@ -17,7 +17,7 @@ make scenarios-check   # every scenario headless with --check (also proves the G
 make debug             # debug build with sanitizers
 make web               # browser build (emscripten): build/web/index.html; make web-serve
                        # then http://localhost:8080/?game=island (maps up to 512, one thread,
-                       # custom shaders fall back to raylib's batch)
+                       # WebGL2: shaders shared with desktop, src/render/glsl_version.h)
 ```
 
 ## Unity Build
