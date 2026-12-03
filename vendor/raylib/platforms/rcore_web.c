@@ -771,8 +771,21 @@ Vector2 GetWindowPosition(void)
 // Get window scale DPI factor for current monitor
 Vector2 GetWindowScaleDPI(void)
 {
-    TRACELOG(LOG_WARNING, "GetWindowScaleDPI() not implemented on target platform");
-    return (Vector2){ 1.0f, 1.0f };
+    // NavKit patch: the page's devicePixelRatio (canvas pixels per CSS pixel, see WebSizeCanvas)
+    float s = (float)EM_ASM_DOUBLE( return window.devicePixelRatio || 1; );
+    return (Vector2){ s, s };
+}
+
+// NavKit patch: the canvas holds one pixel per device pixel (no browser rescale: sharp,
+// no shimmering lines), while the screen raylib reports stays in CSS pixels. The CSS size
+// is set from the rounded backing size so the two match exactly. SetupViewport and
+// BeginScissorMode scale by GetWindowScaleDPI() as on macOS.
+static void WebSizeCanvas(int cssWidth, int cssHeight)
+{
+    double dpr = EM_ASM_DOUBLE( return window.devicePixelRatio || 1; );
+    int w = (int)(cssWidth*dpr + 0.5), h = (int)(cssHeight*dpr + 0.5);
+    emscripten_set_canvas_element_size("#canvas", w, h);
+    emscripten_set_element_css_size("#canvas", w/dpr, h/dpr);
 }
 
 // Set clipboard text content
@@ -1294,6 +1307,7 @@ int InitPlatform(void)
 
         int fbWidth = CORE.Window.screen.width;
         int fbHeight = CORE.Window.screen.height;
+        WebSizeCanvas(fbWidth, fbHeight);   // NavKit patch
 
         CORE.Window.render.width = fbWidth;
         CORE.Window.render.height = fbHeight;
@@ -1557,8 +1571,10 @@ static void MouseCursorPosCallback(GLFWwindow *window, double x, double y)
     // If the pointer is not locked, follow the position
     if (!CORE.Input.Mouse.cursorHidden)
     {
-        CORE.Input.Mouse.currentPosition.x = (float)x;
-        CORE.Input.Mouse.currentPosition.y = (float)y;
+        // NavKit patch: the browser gives canvas (device) pixels, the screen is in CSS pixels
+        Vector2 dpi = GetWindowScaleDPI();
+        CORE.Input.Mouse.currentPosition.x = (float)x/dpi.x;
+        CORE.Input.Mouse.currentPosition.y = (float)y/dpi.y;
         CORE.Input.Touch.position[0] = CORE.Input.Mouse.currentPosition;
     }
 
@@ -1656,7 +1672,7 @@ static EM_BOOL EmscriptenResizeCallback(int eventType, const EmscriptenUiEvent *
     if (height < (int)CORE.Window.screenMin.height) height = CORE.Window.screenMin.height;
     else if (height > (int)CORE.Window.screenMax.height && CORE.Window.screenMax.height > 0) height = CORE.Window.screenMax.height;
 
-    emscripten_set_canvas_element_size("#canvas", width, height);
+    WebSizeCanvas(width, height);   // NavKit patch (was: canvas = CSS size)
 
     SetupViewport(width, height); // Reset viewport and projection matrix for new size
 

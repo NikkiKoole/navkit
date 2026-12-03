@@ -1160,7 +1160,7 @@ void BeginScissorMode(int x, int y, int width, int height)
 
     rlEnableScissorTest();
 
-#if defined(__APPLE__)
+#if defined(__APPLE__) || defined(PLATFORM_WEB)   // NavKit patch: web canvas in device pixels
     if (!CORE.Window.usingFbo)
     {
         Vector2 scale = GetWindowScaleDPI();
@@ -3542,7 +3542,7 @@ void SetupViewport(int width, int height)
     // Set viewport width and height
     // NOTE: We consider render size (scaled) and offset in case black bars are required and
     // render area does not match full display area (this situation is only applicable on fullscreen mode)
-#if defined(__APPLE__)
+#if defined(__APPLE__) || defined(PLATFORM_WEB)   // NavKit patch: web canvas in device pixels
     Vector2 scale = GetWindowScaleDPI();
     rlViewport(CORE.Window.renderOffset.x/2*scale.x, CORE.Window.renderOffset.y/2*scale.y, (CORE.Window.render.width)*scale.x, (CORE.Window.render.height)*scale.y);
 #else

@@ -889,7 +889,7 @@ WEB_LDFLAGS := -sUSE_GLFW=3 -sASYNCIFY -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=
                -sMAXIMUM_MEMORY=4294967296 -sSTACK_SIZE=16777216 -sFORCE_FILESYSTEM=1 \
                --shell-file web/shell.html
 
-$(WEB_RL_DIR)/%.o: $(RAYLIB_DIR)/%.c | $(WEB_RL_DIR)
+$(WEB_RL_DIR)/%.o: $(RAYLIB_DIR)/%.c $(RAYLIB_DIR)/platforms/rcore_web.c | $(WEB_RL_DIR)
 	$(EMCC) $(WEB_RL_CFLAGS) -c -o $@ $<
 
 $(WEB_RL_DIR):
