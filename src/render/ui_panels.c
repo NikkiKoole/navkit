@@ -184,21 +184,10 @@ void SpawnStockpileWithFilters(bool allowRed, bool allowGreen, bool allowBlue);
 static void DrawPlayerHUD(void) {
     ui_begin_frame();
 
-    // Speed controls top-left, below FPS
-    float y = 30;
-    float bx = 10;
-    bx += CommandButtonInline(bx, y, paused ? ">>" : "||", "speed toggle") + 4;
-    bx += CommandButtonInline(bx, y, "1x", "speed 1") + 4;
-    bx += CommandButtonInline(bx, y, "2x", "speed 2") + 4;
-    bx += CommandButtonInline(bx, y, "3x", "speed 3") + 4;
-    bx += CommandButtonInline(bx, y, "5x", "speed 5") + 4;
-    CommandButtonInline(bx, y, "10x", "speed 10");
-    y += 22;
-
-    // The bottom bar: tools and the roster (src/render/play_hud.c)
+    // The tool column, the faces, the speed bar by the clock (src/render/play_hud.c)
+    float y = 30;   // under FPS
     DrawPlayHudTabs();
     DrawTownOverview();   // town games: the town in one line, top centre
-    y += 4;
 
     // New game: one button per game (src/core/games.c)
     for (int gi = 0; gi < GameCount(); gi++) {

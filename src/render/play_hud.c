@@ -35,6 +35,7 @@
 #include "../entities/plan.h"
 #include "../core/action_registry.h"
 #include "../ui/dock.h"
+#include "../ui/commands.h"   // the speed bar runs "speed ..." lines
 #include <ctype.h>
 #include <string.h>
 #include <strings.h>
@@ -760,6 +761,37 @@ float TopCentreY(void) {
 
 void PlayHudBlockRects(void) { DockBlockRects(); }
 
+// ---- The speed bar, top right, above the clock: pause and the speeds, every game ----
+//
+//   [||][1x][2x][3x][5x][10x]
+//         [Spring Day 1 ...]    (main.c draws the clock at y 50, under it)
+//
+// The lit one is how the game runs now (|| while paused). Space still pauses, the console's
+// "speed" sets any speed (one not in the bar lights none).
+#define SPEED_BTN_H 24
+static void DrawSpeedBar(void) {
+    static const int speeds[] = {1, 2, 3, 5, 10};
+    const int count = (int)(sizeof(speeds) / sizeof(speeds[0]));
+    const float right = GetScreenWidth() - 10.0f;   // main.c: the clock's right edge
+    float widths[6], total = 0;
+    char labels[6][8];
+    snprintf(labels[0], sizeof(labels[0]), "||");
+    for (int i = 0; i < count; i++) snprintf(labels[i + 1], sizeof(labels[i + 1]), "%dx", speeds[i]);
+    for (int i = 0; i <= count; i++) { widths[i] = (float)MeasureTextUI(labels[i], DOCK_FONT) + 12; total += widths[i]; }
+    total += count * 2;
+    Rectangle bar = {right - DOCK_PAD - total, DOCK_MARGIN, total, SPEED_BTN_H};
+    DockPanelBg(bar);
+    DockBlock((Rectangle){bar.x - DOCK_PAD, bar.y - DOCK_PAD, bar.width + DOCK_PAD * 2, bar.height + DOCK_PAD * 2});
+    float x = bar.x;
+    for (int i = 0; i <= count; i++) {
+        bool lit = i == 0 ? paused : !paused && gameSpeed == (float)speeds[i - 1];
+        const char* tip = i == 0 ? (paused ? "Paused - click or Space: go on" : "Pause (Space)") : NULL;
+        if (DockTextButton((Rectangle){x, bar.y, widths[i], SPEED_BTN_H}, labels[i], lit, tip))
+            CommandRunLine(i == 0 ? "speed toggle" : TextFormat("speed %d", speeds[i - 1]));
+        x += widths[i] + 2;
+    }
+}
+
 // The town at a glance, top centre: people, homeless, jobless, food in store, imports
 // (describe.c DescribeTownOverview). Click a building for its own panel.
 void DrawTownOverview(void) {
@@ -796,6 +828,7 @@ bool PlayHudOpen(const char* tab, const char* group) {
 void DrawPlayHudTabs(void) {
     DrawToolColumn();
     DrawFaceStrip();
+    DrawSpeedBar();
 }
 
 // ---- The view strip, bottom right, one row (docs/todo/ui-redesign.md "Plan 2026-11-30") ----

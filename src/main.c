@@ -2420,16 +2420,16 @@ int main(int argc, char** argv) {
             }
         }
 
-        // Time of day widget (top right)
+        // Time of day widget (top right, under the speed bar: play_hud.c SPEED_BAR_BOTTOM)
         {
             int widgetWidth = 140;
             int widgetX = GetScreenWidth() - widgetWidth - 10;
-            int widgetY = 10;
+            int widgetY = 50;
             DrawTimeOfDayWidget(widgetX, widgetY);
         }
 
 #if PROFILER_ENABLED
-        DrawProfilerPanel(GetScreenWidth() - 50, 95);  // Below time widget
+        DrawProfilerPanel(GetScreenWidth() - 50, 135);  // Below time widget
 #endif
 
         DrawSelectionHighlight();   // src/render/inspector.c
