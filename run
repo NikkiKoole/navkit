@@ -1,3 +1,11 @@
 #!/bin/bash
+# ./run            clang -O0 build (make fast), then the game
+# ./run tcc [...]  tcc build (make tcc: ~0.3 s instead of ~3 s; the first time it fetches and
+#                  builds tinycc into build/tinycc), then the game; arguments go to the game
 cd "$(dirname "$0")"
-make clean && make fast && ./build/bin/path
+if [ "$1" = "tcc" ]; then
+    shift
+    make tcc && DYLD_LIBRARY_PATH=build/raylib-dylib exec ./build/bin/path_tcc "$@"
+    exit 1
+fi
+make clean && make fast && ./build/bin/path "$@"

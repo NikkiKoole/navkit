@@ -819,6 +819,35 @@ fast: $(RAYLIB_LIB) | $(BINDIR)
 	$(CC) -std=c11 -O0  -fno-omit-frame-pointer  -g -I. -Ivendor -Wall -Wextra -o $(BINDIR)/path_fast $(path_SRC) $(LDFLAGS)
 	ln -sfn path_fast $(BINDIR)/path
 
+# tcc build: the game in ~0.3 s instead of ~3 s (./run tcc). For trying things out: tcc warns
+# little and its code runs about as fast as -O0, so tests, scenarios-check and timing stay on
+# clang (make path). tcc can't read Apple's object files, so it compiles all of the game and
+# links against raylib as a shared library made once from libraylib.a. tinycc "mob" (the one
+# that does Apple Silicon) is fetched once into build/tinycc at a fixed commit.
+TCC_REPO     := https://github.com/TinyCC/tinycc.git
+TCC_COMMIT   := b8f680a3b45325592c5c1270056ad6f0fb1f7e29
+TCC_DIR      := build/tinycc
+TCC          := $(TCC_DIR)/tcc
+# Its own dir: in build/raylib, -lraylib would pick the .dylib over libraylib.a for every clang
+# build too (they'd then fail to start: no rpath). That happened once (2026-12-04).
+RAYLIB_DYLIB_DIR := build/raylib-dylib
+RAYLIB_DYLIB := $(RAYLIB_DYLIB_DIR)/libraylib.dylib
+
+$(TCC):
+	@echo "Fetching and building tinycc ($(TCC_COMMIT)) into $(TCC_DIR) (once)"
+	rm -rf $(TCC_DIR)
+	git clone -q $(TCC_REPO) $(TCC_DIR)
+	cd $(TCC_DIR) && git checkout -q $(TCC_COMMIT) && ./configure > /dev/null && $(MAKE) > /dev/null
+
+$(RAYLIB_DYLIB): $(RAYLIB_LIB)
+	mkdir -p $(RAYLIB_DYLIB_DIR)
+	$(CC) -dynamiclib -o $@ -Wl,-all_load $(RAYLIB_LIB) -framework OpenGL -framework Cocoa -framework IOKit \
+	      -framework CoreAudio -framework CoreVideo -framework CoreMIDI -install_name @rpath/libraylib.dylib
+
+tcc: $(TCC) $(RAYLIB_DYLIB) | $(BINDIR)
+	$(TCC) -B$(TCC_DIR) -I$(TCC_DIR)/include -I. -Ivendor -w -o $(BINDIR)/path_tcc $(path_SRC) \
+	       -L$(RAYLIB_DYLIB_DIR) -lraylib -lm -lpthread
+
 # Debug build - no optimization, debug symbols
 debug: $(RAYLIB_LIB) | $(BINDIR)
 	$(CC) -std=c11 -O0 -g -fno-omit-frame-pointer -I. -Ivendor -Wall -Wextra -o $(BINDIR)/path_debug $(path_SRC) $(LDFLAGS)
@@ -863,7 +892,7 @@ cscope:
 nav: tags cscope
 	@echo "Updated tags + cscope.out"
 
-.PHONY: all clean clean-raylib clean-atlas nav test test_pipes test_links test_inventory test_commands test_find test_action_queue test_money test_places test_reset_failures test_layer_access test_nav_standalone test_nav_fuzz test-tap test-legacy test-both daw-fast test_pathing test_mover test_steering test_jobs test_water test_groundwear test_fire test_temperature test_steam test_materials test_time test_time_specs test_high_speed test_soundsystem test_floordirt test_lighting test_weather test_wind test_hunger test_balance test_fog test_thirst test_mud_cob test_reeds test_loop_closers test_namegen test_action_registry test_describe test_biome_presets test_trains test_widetrack test_tide test_mood test_rooms test_toilet test_notice test_explosion test_throwing test_support test_town path steer crowd flow flow-big flow3d mechanisms sound-phrase-wav asan debug fast release slices atlas embed_font embed scw_embed chop-flip path8 path16 path-sound bench bench_jobs bench_items bench_pathfinding bench_astar_heap bench_nav_terrains bench_nav_update bench_places scenarios-check windows
+.PHONY: all clean tcc clean-raylib clean-atlas nav test test_pipes test_links test_inventory test_commands test_find test_action_queue test_money test_places test_reset_failures test_layer_access test_nav_standalone test_nav_fuzz test-tap test-legacy test-both daw-fast test_pathing test_mover test_steering test_jobs test_water test_groundwear test_fire test_temperature test_steam test_materials test_time test_time_specs test_high_speed test_soundsystem test_floordirt test_lighting test_weather test_wind test_hunger test_balance test_fog test_thirst test_mud_cob test_reeds test_loop_closers test_namegen test_action_registry test_describe test_biome_presets test_trains test_widetrack test_tide test_mood test_rooms test_toilet test_notice test_explosion test_throwing test_support test_town path steer crowd flow flow-big flow3d mechanisms sound-phrase-wav asan debug fast release slices atlas embed_font embed scw_embed chop-flip path8 path16 path-sound bench bench_jobs bench_items bench_pathfinding bench_astar_heap bench_nav_terrains bench_nav_update bench_places scenarios-check windows
 
 # ---------------------------------------------------------------------------
 # Web build (emscripten): make web -> build/web/index.html (+ .js, .wasm)
