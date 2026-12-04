@@ -39,6 +39,44 @@ that a colony keeps a chain running over many days.
 5. **Small ones:** a real burger (patty + bun) as its own recipe; keeping food cold (food spoils,
    `IF_SPOILS`; there's no cooling).
 
+## Livestock (investigated 2026-12-04)
+
+**What it is:** a tame animal the colony owns. It lives in a pen or pasture, eats what you grow,
+has young, and gives meat, hides, milk / eggs and manure. Field -> animal -> kitchen -> compost ->
+field: one loop.
+
+**Already in the repo:**
+- Wild grazers and predators (`src/entities/animals.c`): steering + flocking (no A*), avoid walls.
+- Grazing eats vegetation and grass grows back (`groundwear.c`): an overstocked pen is grazed bare
+  by itself, so carrying capacity emerges from the sim.
+- Closed doors stop animals (`AnimalCellBlocked`), movers open them: already "a gate animals
+  can't open and people can".
+- Hunting (`markedForHunt`, `JOBTYPE_HUNT`) -> carcass -> butcher (3 raw meat + 1 hide).
+- Per-species butcher yield table stubbed in `butchering.c`, keyed by carcass material.
+- Straw and dried grass (hay) exist; the compost pile takes compostables.
+- Animals saved (v42+), selectable, described, drawn.
+- Design notes: `../../done/animals.md` (2-cell cows, 1-cell chickens, per-species movement:
+  cows can't climb ladders), `../world/infrastructure.md` ("gates and fences for animals").
+
+**Missing:**
+- Species (only grazer / predator); tame / owned animals (all are wild, flee, respawn at the edge,
+  on z 1 only).
+- Animal hunger, age, death (other than being killed); breeding.
+- Fences / pens; doors movers open stay open, so animals walk out.
+- Milk, eggs, wool and the jobs to collect them; straw from the wheat harvest (only Town spawns it).
+- `MAX_ANIMALS` is 256.
+
+**First version (proposed):**
+1. **A tame cow**: species + tame flag; tame animals don't flee, don't count for wild respawn.
+2. **A pen**: a fence that blocks animals; a gate that closes behind people (or a door with a
+   close-behind rule); the pen as a place (`places.c`) so the colony owns what's in it.
+3. **Hunger**: grass in the pen or hay from a trough; fed animals calve now and then, unfed ones
+   thin out and die.
+4. **Slaughter by order**: a worker walks up (no chase), yields from the species table.
+
+Then milk (clay pot), eggs (chickens), manure -> compost; then straw from the wheat harvest as
+winter feed. Estimate for 1-4: a few sessions; the gate is the trickiest (movers leave doors open).
+
 ## Proposed order
 
 1. **Livestock**: largest loop for its size, the kind of interlocking system the vision is about.
