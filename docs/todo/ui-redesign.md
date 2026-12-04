@@ -6,6 +6,33 @@
 
 ---
 
+## Plan 2026-12-04: the left tool column (built the same day)
+
+The bottom bar felt clunky (a deep tree read bottom-up, words over pictures, now/order looking
+like a tab). User decisions, in the order they came:
+
+- **Dollhouse/Sims play and sandbox on one UI**: the game decides what's offered and how
+  (now / order / buy), the interaction stays the same.
+- **Tools in a column on the left** (draw program / SimCity), always-visible icons with flyouts;
+  **orders in the same column**. Icons are **fixed per category** (not the last tool used) and
+  the flyout has the **category name** on top.
+- **The chain stays visible**: group list stays open while a tool from it is in hand, its
+  choices (material, dir, ...) open right of the tool's row. Click the lit tool or the group's
+  icon (or Esc) to put it down. Mouse hints along the bottom edge.
+- **A small UI layer**: `src/ui/dock.c` (dock to an edge, popover beside a rect, click blocking
+  from what was docked, one look: `DOCK_*` colours and widgets).
+- **Now/order for every order tool** with the dev UI (not only Draw/Work twins).
+- **The dev sidebar tree is gone**: the find palette (`/`) has every setting and command.
+- **Speed bar above the clock** in every game; **Z and idle bottom left** under the column;
+  front view is the `frontview` command; **game menu on Esc** and a button top left, as most
+  games do (pauses; new game with descriptions, save, load, keys, dev tools, quit). FPS and the
+  profiler only with the dev UI.
+
+Still to do (proposed, not decided): click the world for what fits there (the context menu);
+regroup Structure (building / floors & levels / utilities); tool shape as its own choice (line,
+rect, brush, single); real icons for the stand-ins; the inspector and clock onto the dock; a
+start screen with the game list.
+
 ## Plan 2026-11-30: one bottom bar
 
 Two bars today: the dev bar (Draw / Work / Sandbox, `InputMode_GetBarItems` in
