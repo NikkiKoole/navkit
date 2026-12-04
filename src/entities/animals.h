@@ -81,6 +81,7 @@ extern float livestockHungerHours;   // game hours for a full animal to become e
 extern float livestockStarveHours;   // game hours empty before it dies
 extern float livestockBreedDays;     // game days between young, for a fed adult with a mate
 extern float grazeRegrowHours;       // game hours a grazed grass level takes to grow back
+extern float livestockBreedGrass;    // grass levels in sight per animal (one more included) before young
 
 // A tame animal of a species at a cell, grown up (adult) or just born. Returns its index, -1
 // when the pool is full.
@@ -89,6 +90,9 @@ int SpawnLivestockAt(AnimalSpecies species, int cx, int cy, int cz, bool adult);
 void MakeLivestock(int idx, AnimalSpecies species, bool adult);
 static inline bool AnimalTame(int idx) { return idx >= 0 && idx < MAX_ANIMALS && animalLife[idx].tame; }
 bool AnimalIsYoung(int idx);
+// Can the grass in sight around tame animal idx feed its herd plus one young? Fills in the grass
+// levels counted and the herd (its kind, itself included) when the pointers aren't NULL.
+bool LivestockGrassForYoung(int idx, int* outGrass, int* outHerd);
 const char* AnimalName(int idx);   // "Cow", "Calf", "Grazer", "Predator"
 int CountWildAnimals(void);
 // Fresh life for a slot (wild, nothing else): every spawn calls it

@@ -1801,6 +1801,7 @@ int InspectSaveFile(int argc, char** argv) {
         if (insp_animalCount > 0) fread(insp_animalLife, sizeof(AnimalLife), insp_animalCount, f);
         fseek(f, (long)(4 * sizeof(float)), SEEK_CUR);   // livestock settings (not shown)
     }
+    if (version >= V132_BREED_GRASS) fseek(f, (long)sizeof(float), SEEK_CUR);   // livestockBreedGrass
 
     // Trains (v88+: Train has multi-car trail fields)
     if (version >= 88) {

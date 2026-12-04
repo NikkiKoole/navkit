@@ -121,7 +121,23 @@ winter feed. Estimate for 1-4: a few sessions; the gate is the trickiest (movers
   breeding doesn't look at how much grass is left. Worth a calmer rule (breed only when the
   grass around is plenty, or hay) before players see it.
 
-**Next**: hay from a trough
+## Calmer breeding (built 2026-12-04, save v132)
+
+- A cow has young only when the grass in sight within 8 cells (levels: short 1 .. taller 4, open
+  cells, line clear, so not past a railing) is at least `livestockBreedGrass` (60) per head of the
+  herd in that square, one more included (`LivestockGrassForYoung`, animals.c); else it looks again
+  in 12 game hours. The describe line says so ("Too little grass for young (120, wants 300 for 5)").
+  Saved after the other livestock settings (v132); older saves get 0 = as before.
+- `pasture`, 125 game days: the roomy pen (14x14, 2 cows) grows to 4 and stays there, ~90% full,
+  grass ~160 of 588 (before: boom to 8, grass bare for 80 days, the herd dead on day 93).
+- **Still seen:** a pen that starts with more than its grass feeds empties all the same: pen 2 of
+  `pasture` (8x8, 2 cows + a worker walking) loses one cow on day 17; `pengate` (10x10, 3 cows,
+  ~53000 people crossings trampling the grass) starves all three on day 7. No calves in either.
+  Carrying capacity without traffic is roughly one cow per 40-50 cells; trampling lowers it a lot.
+  The answers are hay (below) or slaughtering down; perhaps also faster regrowth
+  (`grazeRegrowHours` 48) if pens feel too big.
+
+**Next**: milk (being built), hay from a trough
 (winter: no regrowth), species in the butcher table (a cow gives more than 3 meat), cow / calf
 look (drawn like any grazer today), milk.
 

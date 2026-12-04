@@ -38,6 +38,7 @@ const SpeciesDef speciesDefs[SPECIES_COUNT] = {
 float livestockHungerHours = 24.0f;
 float livestockStarveHours = 72.0f;
 float livestockBreedDays = 6.0f;
+float livestockBreedGrass = 60.0f;
 float grazeRegrowHours = 48.0f;
 
 void AnimalLifeReset(int idx) {
@@ -1174,6 +1175,34 @@ static void AnimalRespawnTick(float dt) {
 // Main tick dispatch
 // ============================================================================
 
+// Grass around a tame animal against its herd: the grass levels (short 1 .. taller 4) on open
+// cells in sight within LIVESTOCK_GRASS_RADIUS, and the animals of its kind in that square
+// (itself included). Enough for young when grass >= livestockBreedGrass * (herd + 1).
+#define LIVESTOCK_GRASS_RADIUS 8
+bool LivestockGrassForYoung(int idx, int* outGrass, int* outHerd) {
+    if (idx < 0 || idx >= animalCount || !animals[idx].active) return false;
+    const Animal* a = &animals[idx];
+    int cx = (int)(a->x / CELL_SIZE), cy = (int)(a->y / CELL_SIZE), cz = (int)a->z;
+    int grass = 0, herd = 0;
+    for (int dy = -LIVESTOCK_GRASS_RADIUS; dy <= LIVESTOCK_GRASS_RADIUS; dy++)
+        for (int dx = -LIVESTOCK_GRASS_RADIUS; dx <= LIVESTOCK_GRASS_RADIUS; dx++) {
+            int x = cx + dx, y = cy + dy;
+            if (x < 0 || y < 0 || x >= gridWidth || y >= gridHeight) continue;
+            int veg = (int)GrassAt(x, y, cz);
+            if (veg <= 0 || !AnimalCellOpen(x, y, cz) || !AnimalLineClear(a->x, a->y, x, y, cz)) continue;
+            grass += veg;
+        }
+    float reach = CELL_SIZE * (LIVESTOCK_GRASS_RADIUS + 0.5f);
+    for (int j = 0; j < animalCount; j++) {
+        if (!animals[j].active || !animalLife[j].tame || animalLife[j].species != animalLife[idx].species) continue;
+        if ((int)animals[j].z != cz) continue;
+        if (fabsf(animals[j].x - a->x) <= reach && fabsf(animals[j].y - a->y) <= reach) herd++;
+    }
+    if (outGrass) *outGrass = grass;
+    if (outHerd) *outHerd = herd;
+    return (float)grass >= livestockBreedGrass * (float)(herd + 1);
+}
+
 // Hunger, growing up, young, starving: tame animals only (wild ones keep their old rules)
 static void LivestockLifeTick(int i, float dt) {
     AnimalLife* l = &animalLife[i];
@@ -1197,8 +1226,13 @@ static void LivestockLifeTick(int i, float dt) {
     } else if (l->fullness > 0.25f) {
         l->starveHours = 0.0f;
     }
-    // Young: a fed adult with another adult of its kind close by, every livestockBreedDays
+    // Young: a fed adult with another adult of its kind close by, every livestockBreedDays, when
+    // the grass around can feed one more (else a pen booms and its whole herd starves at once)
     if (l->breedHours > 0.0f || l->fullness < 0.6f || AnimalIsYoung(i) || livestockBreedDays <= 0.0f) return;
+    if (!LivestockGrassForYoung(i, NULL, NULL)) {
+        l->breedHours = 12.0f;   // look again in half a day
+        return;
+    }
     int mate = -1;
     float reach = CELL_SIZE * 6.0f;
     for (int j = 0; j < animalCount && mate < 0; j++) {

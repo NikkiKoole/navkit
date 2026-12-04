@@ -559,6 +559,7 @@ bool SaveWorld(const char* filename) {
     fwrite(&livestockStarveHours, sizeof(float), 1, f);
     fwrite(&livestockBreedDays, sizeof(float), 1, f);
     fwrite(&grazeRegrowHours, sizeof(float), 1, f);
+    fwrite(&livestockBreedGrass, sizeof(float), 1, f);       // v132
 
     // Trains (v88+: Train has multi-car trail fields)
     fwrite(&trainCount, sizeof(trainCount), 1, f);
@@ -1612,6 +1613,8 @@ bool LoadWorld(const char* filename) {
         fread(&livestockBreedDays, sizeof(float), 1, f);
         fread(&grazeRegrowHours, sizeof(float), 1, f);
     }
+    if (version >= V132_BREED_GRASS) fread(&livestockBreedGrass, sizeof(float), 1, f);
+    else livestockBreedGrass = 0.0f;   // older saves: young whatever the grass (as they were)
 
     // Trains (v88+: Train has multi-car trail fields; v97+: freight)
     if (version >= 88) {

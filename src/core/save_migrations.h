@@ -10,7 +10,7 @@
 #include "../entities/mover.h"
 
 // Current save version (bump when save format changes)
-#define CURRENT_SAVE_VERSION 131
+#define CURRENT_SAVE_VERSION 132
 
 // Minimum supported save version (older saves are rejected)
 #define MIN_SAVE_VERSION 82
@@ -180,6 +180,9 @@ _Static_assert(offsetof(Item, firstChild) == ITEM_V107_SIZE, "Item v107 layout m
 // recipe (CONSTRUCTION_GATE, appended). No layout change: the version keeps older builds off saves
 // that hold gates.
 #define V131_GATE 131
+// v132: livestockBreedGrass (a float after the other livestock settings): young only when the grass
+// in sight can feed the herd plus one. Older saves: 0 (grass doesn't matter, as before).
+#define V132_BREED_GRASS 132
 #define V127_ITEM_TYPE_COUNT 86
 #define V122_MAX_STOCKPILES 64
 #define V122_ITEM_TYPE_COUNT 86

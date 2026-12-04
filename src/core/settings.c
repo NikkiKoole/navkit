@@ -885,6 +885,8 @@ static const Setting settings[] = {
       "Game hours a tame animal lives on an empty stomach before it dies (leaving a carcass).", NULL),
     SET_FLOAT("livestockBreedDays", "Livestock: young every (days)", "Entities/Animals", livestockBreedDays, 0.5f, 0.0f, 60.0f,
       "Game days between young for a fed grown-up with another of its kind close by. 0: no young.", NULL),
+    SET_FLOAT("livestockBreedGrass", "Livestock: grass for young", "Entities/Animals", livestockBreedGrass, 5.0f, 0.0f, 500.0f,
+      "Grass levels (short 1 .. taller 4) in sight within 8 cells a tame animal needs per head of its herd, one more included, before it has young. 0: grass doesn't matter.", NULL),
     SET_FLOAT("grazeRegrowHours", "Grazed grass regrows (h)", "Entities/Animals", grazeRegrowHours, 1.0f, 0.0f, 480.0f,
       "Game hours a grass level an animal ate takes to grow back (slower in winter, not on dry soil).", NULL),
 

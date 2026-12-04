@@ -755,7 +755,14 @@ void DescribeAnimal(int idx, DescLines* out) {
         if (!AnimalIsYoung(idx) && livestockBreedDays > 0.0f) {
             if (life->breedHours > 0.0f) DescAdd(out, DESC_MUTED, "Next young in %.1f days at the soonest", life->breedHours / 24.0f);
             else if (life->fullness < 0.6f) DescAdd(out, DESC_MUTED, "Too hungry for young");
-            else DescAdd(out, DESC_MUTED, "Ready for young (needs another close by)");
+            else {
+                int grass = 0, herd = 0;
+                if (LivestockGrassForYoung(idx, &grass, &herd))
+                    DescAdd(out, DESC_MUTED, "Ready for young (needs another close by)");
+                else
+                    DescAdd(out, DESC_MUTED, "Too little grass for young (%d, wants %.0f for %d)", grass,
+                            livestockBreedGrass * (herd + 1), herd + 1);
+            }
         }
     }
     int cellX = (int)(a->x / CELL_SIZE), cellY = (int)(a->y / CELL_SIZE);
