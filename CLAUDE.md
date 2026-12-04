@@ -192,16 +192,15 @@ grass, trees, ground moisture, flat or gentle, ponds or a stream: `src/world/fie
 
 ## Settings (tunables)
 
-Tunable values live in one table in `src/core/settings.c` (name, label, sidebar group, type,
+Tunable values live in one table in `src/core/settings.c` (name, label, group, type,
 range, help, optional live-tooltip function). One row gives you: a console variable
-(`get`/`set`, `--set`, clamped to the range, `get` shows the help) and a row in the dev sidebar
-(`DrawSettingsGroup("Simulation/Fire", x, &y)` in `ui_panels.c` draws a whole group).
+(`get`/`set`, `--set`, clamped to the range, `get` shows the help) and a row in the find palette
+(`/`, Settings/<group>: Left / Right change it in place). The dev sidebar tree is gone
+(2026-12-04): settings, commands, scenarios and games are found with `/`.
 **Add new tunables as a row there**, not as a hand-placed widget plus a separate
-`Console_RegisterVar`. A row can have an `onChange(oldValue)` hook, run on both sidebar and
+`Console_RegisterVar`. A row can have an `onChange(oldValue)` hook, run on both palette and
 console changes (mover balance rows recalc derived rates; base speed rescales movers).
-Types: bool, int, float, choice (int index into option names). Every dev sidebar section
-draws its tunables from the table; spawn counts, editor tool/terrain pickers, buttons and
-readouts stay hand-written. Saved settings are still a separate list
+Types: bool, int, float, choice (int index into option names). Saved settings are still a separate list
 (`SETTINGS_TABLE` in `saveload.c`). The console holds `CON_MAX_VARS` variables (512,
 `src/ui/console.h`): past it rows stop being console variables (`--set` says "unknown
 variable"; at 256 the last ~60 rows were, silently) - raise it when the table nears it.
@@ -211,8 +210,8 @@ variable"; at 256 the last ~60 rows were, silently) - raise it when the table ne
 Console commands live in one table in `src/ui/commands.c` (name, group, help, typed arguments
 from `src/core/command_args.h`: int / float range, choice, item by name, name from another
 table; plus a run function). One row gives you a console command with parsing, usage text and
-error messages made from its spec. Dev sidebar buttons that do a command run the line through
-the table (`CommandButton(x, y, "Clear Water", "clear water")`). Global keys (F5-F8, Space, Tab, , . F)
+error messages made from its spec. Buttons that do a command run the line through
+the table (`CommandButton(x, y, "1x", "speed 1")`). Global keys (F5-F8, Space, Tab, , . F)
 are rows in `src/core/global_keys.c` that run a command line: add a key there, not as an
 `IsKeyPressed` block in input.c. **Add new commands as a row
 there**, not with `Console_RegisterCmd` + strcmp parsing. Every command, tool, setting, verb, item, scenario
@@ -289,7 +288,7 @@ Built-in demo/test setups live in one table in `src/core/scenarios.c` (`list` sh
 ./build/bin/path --headless --scenario ladders --ticks 3000 --set singleFileLadders 0
 ```
 
-In-game: dev UI (TAB) → terrain section → **Scenarios** buttons (hover for description), or console `scenario <name>` / `scenario list`.
+In-game: the find palette (`/`, type the scenario's name), or console `scenario <name>` / `scenario list`.
 `--set <var> <value>` sets any console variable at startup (GUI or headless).
 Load test per map size: `--headless --scenario world --set scenarioSize 512 --ticks 1200 --profile`
 (`--profile` prints CPU ms per tick per profiler section; see `docs/todo/architecture/large-worlds.md`).
