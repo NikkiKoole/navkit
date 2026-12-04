@@ -1642,15 +1642,19 @@ static bool DrawGasCloud(int slot, int (*levelAt)(int, int, int), const SparseLa
 
 // The dithered clouds draw with their own shader, so after the world batch has drawn the terrain
 // (main.c, right after WorldBatchEnd); DrawSmoke / DrawSteam inside the batch then draw nothing
+#define SMOKE_DENSE (Color){ 72, 70, 74, 255 }
+#define SMOKE_THIN  (Color){ 104, 102, 106, 255 }
+#define SMOKE_DEEP  (Color){ 92, 90, 96, 255 }
+#define STEAM_DENSE (Color){ 236, 238, 242, 255 }
+#define STEAM_THIN  (Color){ 200, 205, 214, 255 }
+#define STEAM_DEEP  (Color){ 176, 180, 190, 255 }
 void DrawGasClouds(void);
 void DrawGasClouds(void) {
     // Smoke below the viewed level: the same grey, just thinner (fewer pixels), not darkened
     if (smokeActiveCells > 0)
-        DrawGasCloud(0, GetSmokeLevel, &smokeLayer, (Color){ 72, 70, 74, 255 }, (Color){ 104, 102, 106, 255 },
-                     (Color){ 92, 90, 96, 255 });
+        DrawGasCloud(0, GetSmokeLevel, &smokeLayer, SMOKE_DENSE, SMOKE_THIN, SMOKE_DEEP);
     if (steamActiveCells > 0)
-        DrawGasCloud(1, GetSteamLevel, &steamLayer, (Color){ 236, 238, 242, 255 }, (Color){ 200, 205, 214, 255 },
-                     (Color){ 176, 180, 190, 255 });
+        DrawGasCloud(1, GetSteamLevel, &steamLayer, STEAM_DENSE, STEAM_THIN, STEAM_DEEP);
     // Fuel vapour: a faint oily shimmer (real fumes are near invisible; the player needs to see it)
     if (VapourActive()) {
         DrawGasCloud(2, GetPetrolLevel, &vapourLayer, (Color){ 176, 168, 96, 255 }, (Color){ 150, 150, 92, 255 },
@@ -1663,6 +1667,71 @@ void DrawGasClouds(void) {
 
 bool GasCloudsAvailable(void);   // render/effects_draw.c
 static bool GasCloudsDrawLater(void) { return effectsEnabled && GasCloudsAvailable(); }
+
+// The dithered clouds again, after movers and animals, only on the cells their sprites cover:
+// the gas a mover stands in lands over it in the same dither pattern as around it. As thick as
+// the gas on the mover's own level; smokeOverPeople caps the share of its pixels covered. (Without the shader the mover
+// gets a flat haze over its silhouette instead: GasOverSprite.)
+void GasDitherSetCoverMax(float c);   // effects_draw.c
+static void MarkGasOverCells(unsigned char* buf, int minX, int minY, int w, int h, float px, float py, int z,
+                             float half, int (*levelAt)(int, int, int)) {
+    int x0 = (int)floorf((px - half) / CELL_SIZE), x1 = (int)floorf((px + half) / CELL_SIZE);
+    int y0 = (int)floorf((py - half) / CELL_SIZE), y1 = (int)floorf((py + half) / CELL_SIZE);
+    for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++) {
+            if (x < minX || y < minY || x >= minX + w || y >= minY + h || x >= gridWidth || y >= gridHeight) continue;
+            int l = levelAt(x, y, z);
+            if (l <= 0) continue;
+            unsigned char* p = &buf[((y - minY) * w + (x - minX)) * 4];
+            // the real density (so the dense / thin colour matches the cloud around); the cap is on coverage
+            if (z == currentViewZ) { int v = 40 + l * 30; if (v > p[0]) p[0] = (unsigned char)v; }
+            else                   { int v = 30 + l * 25; if (v > p[1]) p[1] = (unsigned char)v; }
+            p[3] = 255;
+        }
+}
+
+static void DrawGasOverOne(int slot, int (*levelAt)(int, int, int), Color dense, Color thin, Color deep) {
+    float size = CELL_SIZE * zoom;
+    int minX, minY, maxX, maxY;
+    GetVisibleCellRange(size, &minX, &minY, &maxX, &maxY);
+    int w = maxX - minX, h = maxY - minY;
+    if (w <= 0 || h <= 0) return;
+    static unsigned char* buf = NULL;
+    static int bufCap = 0;
+    if (w * h * 4 > bufCap) { bufCap = w * h * 4; buf = realloc(buf, (size_t)bufCap); }
+    memset(buf, 0, (size_t)(w * h * 4));
+    int viewZ = currentViewZ;
+    bool any = false;
+    float moverHalf = CELL_SIZE * MOVER_SIZE / 2.0f, animalHalf = CELL_SIZE * 0.4f;
+    for (int i = 0; i < moverCount; i++) {
+        Mover* m = &movers[i];
+        if (!m->active || m->transportState == TRANSPORT_RIDING || WideTrackRiding(i)) continue;
+        int z = (int)m->z;
+        if (z > viewZ || z < viewZ - MAX_VISIBLE_DEPTH) continue;
+        if (z < viewZ && !IsCellVisibleFromAbove((int)(m->x / CELL_SIZE), (int)(m->y / CELL_SIZE), z + 1, viewZ)) continue;
+        MarkGasOverCells(buf, minX, minY, w, h, m->x, m->y, z, moverHalf, levelAt);
+        any = true;
+    }
+    for (int i = 0; i < animalCount; i++) {
+        Animal* a = &animals[i];
+        if (!a->active) continue;
+        int z = (int)a->z;
+        if (z > viewZ || z < viewZ - MAX_VISIBLE_DEPTH) continue;
+        MarkGasOverCells(buf, minX, minY, w, h, a->x, a->y, z, animalHalf, levelAt);
+        any = true;
+    }
+    if (!any) return;
+    GasDitherSetCoverMax(smokeOverPeople / 255.0f);
+    DrawGasDithered(slot, minX, minY, w, h, buf, dense, thin, deep);
+    GasDitherSetCoverMax(2.0f);
+}
+
+void DrawGasOverPeople(void);
+void DrawGasOverPeople(void) {
+    if (!GasCloudsDrawLater() || smokeOverPeople <= 0) return;
+    if (smokeActiveCells > 0) DrawGasOverOne(0, GetSmokeLevel, SMOKE_DENSE, SMOKE_THIN, SMOKE_DEEP);
+    if (steamActiveCells > 0) DrawGasOverOne(1, GetSteamLevel, STEAM_DENSE, STEAM_THIN, STEAM_DEEP);
+}
 
 static void DrawSmoke(void) {
     if (smokeActiveCells == 0) return;
@@ -2182,7 +2251,7 @@ void DrawMoverFaceIcon(int i, Rectangle dest) {
 // alpha to draw over its sprite (alpha 0: clear air). As thick as the gas there, capped by the
 // setting smokeOverPeople so people stay visible. The gas pass itself draws under the sprites.
 static Color GasOverSprite(int x, int y, int z) {
-    if (smokeOverPeople <= 0 || x < 0 || y < 0 || z < 0 || x >= gridWidth || y >= gridHeight || z >= gridDepth)
+    if (smokeOverPeople <= 0 || GasCloudsDrawLater() || x < 0 || y < 0 || z < 0 || x >= gridWidth || y >= gridHeight || z >= gridDepth)
         return (Color){0, 0, 0, 0};
     int smoke = smokeActiveCells > 0 ? GetSmokeLevel(x, y, z) : 0;
     int steam = steamActiveCells > 0 ? GetSteamLevel(x, y, z) : 0;

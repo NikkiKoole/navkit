@@ -795,6 +795,7 @@ void DrawFire(void);
 void DrawSmoke(void);
 void DrawSteam(void);
 void DrawGasClouds(void);
+void DrawGasOverPeople(void);
 void DrawTemperature(void);
 void DrawSimSources(void);
 void DrawWaterFlow(void);
@@ -2004,6 +2005,7 @@ int main(int argc, char** argv) {
         DrawTrains();
         DrawWideCarts();
         DrawElevators();
+        DrawGasOverPeople();   // the dithered smoke / steam people stand in, over them (shader clouds only)
         DrawJobLines();
         DrawEffects();   // blasts, dust, chunks, sparks (render/effects_draw.c)
 

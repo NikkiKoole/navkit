@@ -210,6 +210,7 @@ static const char* fxGasFS =
     "uniform vec3 denseCol;\n"     // thick parts on the viewed level
     "uniform vec3 thinCol;\n"      // thin parts on the viewed level
     "uniform vec3 deepCol;\n"      // seen below the viewed level
+    "uniform float coverMax;\n"     // most of the pixels it may cover (1+: no cap; the gas over people)
     "const float bayer[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0,\n"
     "                                  3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);\n"
     "float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\n"
@@ -227,14 +228,14 @@ static const char* fxGasFS =
     "    ivec2 b = ivec2(mod(world, 4.0));\n"
     "    float th = (bayer[b.x + b.y * 4] + 0.5) / 16.0;\n"
     "    float cur = d.r * 1.15 + n;\n"
-    "    if (cur > th) { finalColor = vec4(cur > 0.75 ? denseCol : thinCol, 1.0); return; }\n"
-    "    if (d.g * 0.8 + n > th) { finalColor = vec4(deepCol, 1.0); return; }\n"
+    "    if (min(cur, coverMax) > th) { finalColor = vec4(cur > 0.75 ? denseCol : thinCol, 1.0); return; }\n"
+    "    if (min(d.g * 0.8 + n, coverMax) > th) { finalColor = vec4(deepCol, 1.0); return; }\n"
     "    discard;\n"
     "}\n";
 
 static Shader gasShader;
 static bool gasReady = false, gasFailed = false;
-static int gasLocQuadPix, gasLocQuadOrigin, gasLocTime, gasLocDense, gasLocThin, gasLocDeep;
+static int gasLocQuadPix, gasLocQuadOrigin, gasLocTime, gasLocDense, gasLocThin, gasLocDeep, gasLocCover;
 static Texture2D gasTex[4];
 static int gasTexW[4], gasTexH[4];
 
@@ -249,9 +250,15 @@ static bool GasInit(void) {
     gasLocDense = GetShaderLocation(gasShader, "denseCol");
     gasLocThin = GetShaderLocation(gasShader, "thinCol");
     gasLocDeep = GetShaderLocation(gasShader, "deepCol");
+    gasLocCover = GetShaderLocation(gasShader, "coverMax");
     gasReady = true;
     return true;
 }
+
+// The next DrawGasDithered covers at most this share of the pixels (the gas over people,
+// smokeOverPeople); 2 = no cap. Set it back to 2 after.
+static float gasCoverMax = 2.0f;
+void GasDitherSetCoverMax(float c) { gasCoverMax = c; }
 
 // Can the clouds be drawn (shader built, or not tried yet)? If not, smoke and steam draw the old way
 bool GasCloudsAvailable(void) { return !gasFailed; }
@@ -283,6 +290,7 @@ bool DrawGasDithered(int slot, int minX, int minY, int w, int h, const unsigned 
     SetShaderValue(gasShader, gasLocDense, dc, SHADER_UNIFORM_VEC3);
     SetShaderValue(gasShader, gasLocThin, tc, SHADER_UNIFORM_VEC3);
     SetShaderValue(gasShader, gasLocDeep, ec, SHADER_UNIFORM_VEC3);
+    SetShaderValue(gasShader, gasLocCover, &gasCoverMax, SHADER_UNIFORM_FLOAT);
     DrawTexturePro(gasTex[slot], (Rectangle){ 0, 0, (float)w, (float)h },
                    (Rectangle){ offset.x + minX * cell, offset.y + minY * cell, w * cell, h * cell },
                    (Vector2){ 0, 0 }, 0.0f, WHITE);
