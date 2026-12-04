@@ -924,7 +924,7 @@ static void DrawGameMenu(void) {
     float y = area.y;
     DockHeader(area.x + 2, y + 2, active ? active->name : "navkit");
     y += FLY_HEADER;
-    if (DockTextButton((Rectangle){area.x, y, w, HUD_BUTTON_H}, "resume", false, "Back to the game (Esc)")) GameMenuSetOpen(false);
+    if (DockTextButton((Rectangle){area.x, y, w, HUD_BUTTON_H}, "resume", false, "Back to the game (Space)")) GameMenuSetOpen(false);
     y += row;
     DockHeader(area.x + 2, y + 2, "new game");
     y += FLY_HEADER;
@@ -957,7 +957,7 @@ static void DrawGameMenu(void) {
     y += 8;
     static const struct { const char* label; const char* tip; } actions[] = {
         {"save (F5)", "Quick save"}, {"load (F6)", "Quick load"}, {"keys (?)", "The keys"},
-        {"dev tools (Tab)", "The dev overlay: every tool, the profiler"}, {"quit", "Quit the game"},
+        {"dev tools (Tab)", "The dev overlay: every tool, the profiler"}, {"quit", "Quit the game (Esc)"},
     };
     float bx = area.x;
     for (int i = 0; i < 5; i++) {

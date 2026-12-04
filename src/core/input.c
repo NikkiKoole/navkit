@@ -2954,6 +2954,12 @@ void HandleInput(void) {
 
     // The global keys (src/core/global_keys.c): each runs a command line (src/ui/commands.c):
     // F follow (normal mode only: the tools use F), , . level, Tab overlay, Space pause, F5-F8
+    // With the game menu open, Space is "continue": the menu closes and the game runs
+    if (GameMenuIsOpen() && IsKeyPressed(KEY_SPACE)) {
+        GameMenuSetOpen(false);
+        paused = false;
+        return;
+    }
     for (int i = 0; i < GlobalKeyCount(); i++) {
         const GlobalKey* gk = GlobalKeyAt(i);
         if (!gk->key || !gk->line || (gk->normalOnly && inputMode != MODE_NORMAL)) continue;
@@ -3025,7 +3031,7 @@ void HandleInput(void) {
     
     if (CheckKey(KEY_ESCAPE)) {
         if (GameMenuIsOpen()) {
-            GameMenuSetOpen(false);   // Esc again: back to the game
+            shouldQuit = true;   // Esc on the open menu quits (user's call 2026-12-04); Space continues
             return;
         } else if (inputAction != ACTION_NONE || inputMode != MODE_NORMAL) {
             InputMode_ExitToNormal();   // put the tool down (its tab stays open)
