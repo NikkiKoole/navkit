@@ -560,6 +560,8 @@ bool SaveWorld(const char* filename) {
     fwrite(&livestockBreedDays, sizeof(float), 1, f);
     fwrite(&grazeRegrowHours, sizeof(float), 1, f);
     fwrite(&livestockBreedGrass, sizeof(float), 1, f);       // v132
+    fwrite(&livestockMilkDays, sizeof(float), 1, f);         // v133
+    fwrite(&livestockUdderHours, sizeof(float), 1, f);
 
     // Trains (v88+: Train has multi-car trail fields)
     fwrite(&trainCount, sizeof(trainCount), 1, f);
@@ -860,23 +862,26 @@ void StockpilesLoad(FILE* f, int version, Stockpile* dst, bool* forSale, int* ti
         if (hw < 0 || hw > MAX_STOCKPILES) hw = 0;   // a damaged save: no stockpiles
         for (int i = 0; i < hw; i++) {
             Stockpile* sp = &dst[i];
-            if (version >= V128_STRAW) {
-                fread(sp, sizeof(Stockpile), 1, f);
-            } else {   // v123-v127: allowedTypes one shorter
-                StockpileV127 old;
-                fread(&old, sizeof(old), 1, f);
-                memset(sp, 0, sizeof(*sp));
-                sp->x = old.x; sp->y = old.y; sp->z = old.z;
-                sp->width = old.width; sp->height = old.height;
-                sp->active = old.active;
-                memcpy(sp->allowedTypes, old.allowedTypes, sizeof(old.allowedTypes));   // newer types: not allowed
-                memcpy(sp->allowedMaterials, old.allowedMaterials, sizeof(old.allowedMaterials));
-                sp->maxStackSize = old.maxStackSize;
-                sp->priority = old.priority;
-                sp->maxContainers = old.maxContainers;
-                sp->freeSlotCount = old.freeSlotCount;
-                sp->rejectsRotten = old.rejectsRotten;
-            }
+            // An older header: allowedTypes shorter (newer types: not allowed)
+#define STOCKPILE_FROM_OLD_HEADER(OldType) do { \
+                OldType old; \
+                fread(&old, sizeof(old), 1, f); \
+                memset(sp, 0, sizeof(*sp)); \
+                sp->x = old.x; sp->y = old.y; sp->z = old.z; \
+                sp->width = old.width; sp->height = old.height; \
+                sp->active = old.active; \
+                memcpy(sp->allowedTypes, old.allowedTypes, sizeof(old.allowedTypes)); \
+                memcpy(sp->allowedMaterials, old.allowedMaterials, sizeof(old.allowedMaterials)); \
+                sp->maxStackSize = old.maxStackSize; \
+                sp->priority = old.priority; \
+                sp->maxContainers = old.maxContainers; \
+                sp->freeSlotCount = old.freeSlotCount; \
+                sp->rejectsRotten = old.rejectsRotten; \
+            } while (0)
+            if (version >= V133_MILK) fread(sp, sizeof(Stockpile), 1, f);
+            else if (version >= V128_STRAW) STOCKPILE_FROM_OLD_HEADER(StockpileV132);   // v128-v132
+            else STOCKPILE_FROM_OLD_HEADER(StockpileV127);                             // v123-v127
+#undef STOCKPILE_FROM_OLD_HEADER
             sp->cells = sp->slotIsContainer = NULL;
             sp->slots = sp->reservedBy = sp->slotCounts = sp->groundItemIdx = NULL;
             sp->slotTypes = NULL;
@@ -1607,7 +1612,18 @@ bool LoadWorld(const char* filename) {
     // Livestock (v130+); older saves: every animal wild
     for (int i = 0; i < MAX_ANIMALS; i++) AnimalLifeReset(i);
     if (version >= V130_LIVESTOCK) {
-        if (animalCount > 0) fread(animalLife, sizeof(AnimalLife), animalCount, f);
+        if (version >= V133_MILK) {
+            if (animalCount > 0) fread(animalLife, sizeof(AnimalLife), animalCount, f);
+        } else {   // v130-v132: no milk yet
+            for (int i = 0; i < animalCount; i++) {
+                AnimalLifeV132 old;
+                fread(&old, sizeof(old), 1, f);
+                AnimalLife* l = &animalLife[i];
+                l->species = old.species; l->tame = old.tame;
+                l->fullness = old.fullness; l->starveHours = old.starveHours;
+                l->ageHours = old.ageHours; l->breedHours = old.breedHours;
+            }
+        }
         fread(&livestockHungerHours, sizeof(float), 1, f);
         fread(&livestockStarveHours, sizeof(float), 1, f);
         fread(&livestockBreedDays, sizeof(float), 1, f);
@@ -1615,6 +1631,10 @@ bool LoadWorld(const char* filename) {
     }
     if (version >= V132_BREED_GRASS) fread(&livestockBreedGrass, sizeof(float), 1, f);
     else livestockBreedGrass = 0.0f;   // older saves: young whatever the grass (as they were)
+    if (version >= V133_MILK) {
+        fread(&livestockMilkDays, sizeof(float), 1, f);
+        fread(&livestockUdderHours, sizeof(float), 1, f);
+    }
 
     // Trains (v88+: Train has multi-car trail fields; v97+: freight)
     if (version >= 88) {

@@ -1798,10 +1798,21 @@ int InspectSaveFile(int argc, char** argv) {
     if (insp_animalCount > 0) fread(insp_animals, sizeof(Animal), insp_animalCount, f);
     memset(insp_animalLife, 0, sizeof(insp_animalLife));
     if (version >= V130_LIVESTOCK) {
-        if (insp_animalCount > 0) fread(insp_animalLife, sizeof(AnimalLife), insp_animalCount, f);
+        if (version >= V133_MILK) {
+            if (insp_animalCount > 0) fread(insp_animalLife, sizeof(AnimalLife), insp_animalCount, f);
+        } else {   // v130-v132: no milk yet
+            for (int i = 0; i < insp_animalCount; i++) {
+                AnimalLifeV132 old;
+                fread(&old, sizeof(old), 1, f);
+                insp_animalLife[i].species = old.species; insp_animalLife[i].tame = old.tame;
+                insp_animalLife[i].fullness = old.fullness; insp_animalLife[i].starveHours = old.starveHours;
+                insp_animalLife[i].ageHours = old.ageHours; insp_animalLife[i].breedHours = old.breedHours;
+            }
+        }
         fseek(f, (long)(4 * sizeof(float)), SEEK_CUR);   // livestock settings (not shown)
     }
     if (version >= V132_BREED_GRASS) fseek(f, (long)sizeof(float), SEEK_CUR);   // livestockBreedGrass
+    if (version >= V133_MILK) fseek(f, (long)(2 * sizeof(float)), SEEK_CUR);     // milk days, udder hours
 
     // Trains (v88+: Train has multi-car trail fields)
     if (version >= 88) {

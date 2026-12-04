@@ -10,7 +10,7 @@
 #include "../entities/mover.h"
 
 // Current save version (bump when save format changes)
-#define CURRENT_SAVE_VERSION 132
+#define CURRENT_SAVE_VERSION 133
 
 // Minimum supported save version (older saves are rejected)
 #define MIN_SAVE_VERSION 82
@@ -183,7 +183,13 @@ _Static_assert(offsetof(Item, firstChild) == ITEM_V107_SIZE, "Item v107 layout m
 // v132: livestockBreedGrass (a float after the other livestock settings): young only when the grass
 // in sight can feed the herd plus one. Older saves: 0 (grass doesn't matter, as before).
 #define V132_BREED_GRASS 132
+// v133: milk. ITEM_MILK (appended: the stockpile header's allowedTypes grows from
+// V132_ITEM_TYPE_COUNT, v128-v132 headers are read as StockpileV132), AnimalLife gains milkHours
+// and udder (v130-v132 read as AnimalLifeV132), livestockMilkDays and livestockUdderHours after
+// livestockBreedGrass. Older saves: no cow gives milk.
+#define V133_MILK 133
 #define V127_ITEM_TYPE_COUNT 86
+#define V132_ITEM_TYPE_COUNT 87
 #define V122_MAX_STOCKPILES 64
 #define V122_ITEM_TYPE_COUNT 86
 #define V122_MAT_COUNT 20
@@ -192,6 +198,7 @@ _Static_assert(offsetof(Item, firstChild) == ITEM_V107_SIZE, "Item v107 layout m
 _Static_assert(ITEM_SALTPETER == V113_ITEM_TYPE_COUNT, "v114 item types start where v113's ended");
 _Static_assert(ITEM_COIN == V118_ITEM_TYPE_COUNT, "v119 item types start where v118's ended");
 _Static_assert(ITEM_STRAW == V127_ITEM_TYPE_COUNT, "v128 item types start where v127's ended");
+_Static_assert(ITEM_MILK == V132_ITEM_TYPE_COUNT, "v133 item types start where v132's ended");
 #define MOVER_V108_SIZE 360   // sizeof(Mover) in v106-v108 (ends with wornBack)
 #if UINTPTR_MAX > 0xFFFFFFFFu   // byte sizes measured on 64-bit (the web build is 32-bit)
 _Static_assert(offsetof(Mover, setAside) == MOVER_V108_SIZE, "Mover v108 layout must be a prefix of Mover");
@@ -597,6 +604,34 @@ typedef struct {
     int freeSlotCount;
     bool rejectsRotten;
 } StockpileV127;
+
+// V132 Stockpile header (v128-v132): as StockpileV127 with V132_ITEM_TYPE_COUNT types
+typedef struct {
+    int x, y, z;
+    int width, height;
+    bool active;
+    bool allowedTypes[V132_ITEM_TYPE_COUNT];
+    bool allowedMaterials[MAT_COUNT];
+    bool* cells;
+    int* slots;
+    int* reservedBy;
+    int* slotCounts;
+    ItemType* slotTypes;
+    uint8_t* slotMaterials;
+    bool* slotIsContainer;
+    int* groundItemIdx;
+    int maxStackSize;
+    int priority;
+    int maxContainers;
+    int freeSlotCount;
+    bool rejectsRotten;
+} StockpileV132;
+
+// V132 AnimalLife (v130-v132): before milkHours and udder
+typedef struct {
+    uint8_t species, tame, pad[2];
+    float fullness, starveHours, ageHours, breedHours;
+} AnimalLifeV132;
 
 // Stockpiles in a save (saveload.c): write the current format; read any version into
 // dst[MAX_STOCKPILES] (inactive, no arrays on entry) and the shops (MAX_STOCKPILES each)

@@ -95,6 +95,7 @@ typedef enum {
     ITEM_GUNPOWDER,      // One blasting charge (blast mining: DESIGNATION_BLAST, explosion.c)
     ITEM_COIN,           // Money lying in the world: stackCount = coins (money.h); picked up it's a number in the purse
     ITEM_STRAW,          // Wheat stalks a town harvest leaves (town.c); compostable
+    ITEM_MILK,           // A cow's milk (JOBTYPE_MILK, into a clay pot); drinkable, spoils in two days
     ITEM_TYPE_COUNT    // Must be last - number of item types
 } ItemType;
 

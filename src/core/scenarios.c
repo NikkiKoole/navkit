@@ -6371,6 +6371,83 @@ static bool PenGateCheck(char* why, int whyLen) {
     return true;
 }
 
+// dairy: milk (docs/todo/gameplay/autarky-chains.md "Milk"). A railing pen with a gate, three cows
+// giving milk (as after a calf), a stockpile with three empty clay pots outside the pen, two workers
+// who get thirsty. A worker takes an empty pot to a cow with a full udder, milks it, brings the pot
+// back; thirsty workers drink the milk. --check: after half a game day at least three milkings, some
+// milk drunk, no cow out, no state audit violations.
+static const int dairyPen[4] = { 4, 4, 15, 15 };   // inside: x0, y0, x1, y1
+static float dairyT0;
+static int dairyMilkings0, dairyEscapes;
+static int DairyMilkItems(void) {
+    int n = 0;
+    for (int i = 0; i < itemHighWaterMark; i++) if (items[i].active && items[i].type == ITEM_MILK) n++;
+    return n;
+}
+static int dairyMilkMade0;
+
+static void SetupDairy(void) {
+    hungerEnabled = energyEnabled = bladderEnabled = false;
+    thirstEnabled = true;
+    endlessMoverMode = false;
+    animalRespawnEnabled = false;
+    groundWearEnabled = true;
+    seasonalAmplitude = 0;
+    const int* b = dairyPen;
+    for (int x = b[0] - 1; x <= b[2] + 1; x++) { Rail(x, b[1] - 1, MAT_OAK); Rail(x, b[3] + 1, MAT_OAK); }
+    for (int y = b[1]; y <= b[3]; y++) { Rail(b[0] - 1, y, MAT_OAK); Rail(b[2] + 1, y, MAT_OAK); }
+    GRID(b[2] + 1, 10, 1) = CELL_GATE; SetWallMaterial(b[2] + 1, 10, 1, MAT_OAK);
+    for (int y = 0; y < gridHeight; y++)
+        for (int x = 0; x < gridWidth; x++) { SetVegetation(x, y, 0, VEG_GRASS_TALL); WEAR(x, y, 0) = 0; }
+    BuildEntrances(); BuildGraph();
+    InvalidateLighting(); InvalidateRooms();
+    for (int c = 0; c < 3; c++) {
+        int idx = SpawnLivestockAt(SPECIES_COW, b[0] + 2 + c * 3, b[1] + 3 + c * 2, 1, true);
+        if (idx < 0) continue;
+        LivestockStartMilk(idx);
+        animalLife[idx].udder = 0.4f + 0.3f * c;   // ready one after the other
+    }
+    CreateStockpile(20, 8, 1, 3, 3);
+    for (int i = 0; i < 3; i++)
+        SpawnItemWithMaterial((20 + i + 0.5f) * CELL_SIZE, 8.5f * CELL_SIZE, 1.0f, ITEM_CLAY_POT,
+                              DefaultMaterialForItemType(ITEM_CLAY_POT));
+    SpawnMoverAt(24, 12, 1);
+    SpawnMoverAt(25, 14, 1);
+    dairyT0 = gameTime;
+    dairyMilkings0 = milkingsDone;
+    dairyMilkMade0 = milkUnitsMade;
+    dairyEscapes = 0;
+    currentViewZ = 1;
+    AddMessage("Dairy: three cows giving milk, empty clay pots by the pen, two thirsty workers", GREEN);
+}
+
+static void DairyTickStats(void) {
+    for (int i = 0; i < animalCount; i++) {
+        if (!animals[i].active || !animalLife[i].tame) continue;
+        int x = (int)(animals[i].x / CELL_SIZE), y = (int)(animals[i].y / CELL_SIZE);
+        if (x < dairyPen[0] || x > dairyPen[2] || y < dairyPen[1] || y > dairyPen[3]) dairyEscapes++;
+    }
+}
+
+static float DairyDays(void) { return (gameTime - dairyT0) / GameHoursToGameSeconds(24.0f); }
+
+static void DairyPrintStats(void) {
+    printf("Dairy after %.1f game days: %d milkings, %d milk made, %d left, %d escape ticks\n",
+           DairyDays(), milkingsDone - dairyMilkings0, milkUnitsMade - dairyMilkMade0, DairyMilkItems(), dairyEscapes);
+}
+
+static bool DairyCheck(char* why, int whyLen) {
+    if (dairyEscapes > 0) { snprintf(why, (size_t)whyLen, "a cow got out of the pen (%d ticks)", dairyEscapes); return false; }
+    if (DairyDays() >= 0.5f) {
+        int milkings = milkingsDone - dairyMilkings0;
+        if (milkings < 3) { snprintf(why, (size_t)whyLen, "only %d milkings in half a day", milkings); return false; }
+        if (DairyMilkItems() >= milkUnitsMade - dairyMilkMade0) { snprintf(why, (size_t)whyLen, "nobody drank any milk"); return false; }
+    }
+    int v = RunStateAudit(false);
+    if (v != 0) { RunStateAudit(true); snprintf(why, (size_t)whyLen, "state audit: %d violations", v); return false; }
+    return true;
+}
+
 // pasture: livestock (docs/todo/gameplay/autarky-chains.md "Livestock"). Three walled pens on
 // tall grass, no seasons (grass always grows back at the same rate):
 //   pen 0, roomy (14x14): 2 cows. They graze, the grass grows back, they have calves.
@@ -7611,6 +7688,8 @@ static const Scenario scenarios[] = {
                    NULL,        SetupPasture, PastureTickStats, PasturePrintStats, PastureCheck, 30, 20},
     {"pengate",    "Livestock: a railing pen with two gates on the only way across: people walk through, cows stay in; one is slaughtered",
                    NULL,        SetupPenGate, PenGateTickStats, PenGatePrintStats, PenGateCheck, 34, 20},
+    {"dairy",      "Livestock: three cows giving milk in a pen; workers take empty clay pots, milk them, bring the milk back and drink it",
+                   NULL,        SetupDairy, DairyTickStats, DairyPrintStats, DairyCheck, 30, 20},
     {"throwhunt",  "Hunting deer that outrun people: a hunter with stones dazes them from a distance, one without can only chase",
                    NULL,        SetupThrowHunt, ThrowHuntTickStats, ThrowHuntPrintStats, ThrowHuntCheck, 40, 32},
     {"soak",       "Six walled basins with a puddle and a pond on grass, dirt, sand, clay, concrete, roofed concrete, no rain: how fast the water goes (soil-moisture.md)",

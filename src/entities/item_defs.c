@@ -13,7 +13,7 @@
 // Use IF_MATERIAL_NAME for items that display their material (e.g. "Oak Log")
 #define MN IF_MATERIAL_NAME
 // GetItemHydration (item_defs.h) can't see the enum and uses these numbers
-_Static_assert(ITEM_WATER == 61 && ITEM_HERBAL_TEA == 62 && ITEM_BERRY_JUICE == 63 && ITEM_SODA == 73,
+_Static_assert(ITEM_WATER == 61 && ITEM_HERBAL_TEA == 62 && ITEM_BERRY_JUICE == 63 && ITEM_SODA == 73 && ITEM_MILK == 87,
                "update GetItemHydration in item_defs.h");
 _Static_assert(ITEM_GRASS_TUNIC == 57 && ITEM_LEATHER_COAT == 60 && ITEM_POCKET_JACKET == 78,
                "update GetClothingCoolingReduction in item_defs.h");
@@ -28,6 +28,7 @@ static const float itemVolumeL[ITEM_TYPE_COUNT] = {
     [ITEM_SANDWICH] = 0.4f, [ITEM_BREAD] = 1.0f, [ITEM_SHARP_STONE] = 0.3f,
     [ITEM_SHORT_STRING] = 0.2f, [ITEM_CORDAGE] = 0.5f, [ITEM_STICKS] = 1.5f,
     [ITEM_LEAVES] = 3.0f, [ITEM_GRASS] = 3.0f, [ITEM_DRIED_GRASS] = 3.0f, [ITEM_STRAW] = 3.0f,   // light but bulky
+    [ITEM_MILK] = 0.5f,
 };
 
 // Price in whole coins at a shop (money.h; 0 = free). A first guess for the city goods; the
@@ -145,6 +146,7 @@ const ItemDef itemDefs[ITEM_TYPE_COUNT] = {
     [ITEM_COIN]           = { "Money",        SPRITE_middle_dot,     IF_STACKABLE | IF_MONEY, 255, MAT_NONE, 0.0f, 0.0f, 0.0f },
     [ITEM_LEFTOVERS]      = { "Leftovers",    SPRITE_division,       IF_STACKABLE | IF_EDIBLE | IF_SPOILS, 10, MAT_NONE, 0.05f, LEFTOVER_UNIT_NUTRITION, 12.0f },
     [ITEM_STRAW]          = { "Straw",        SPRITE_grass_trampled, IF_STACKABLE, 20, MAT_NONE, 0.3f, 0.0f, 0.0f },
+    [ITEM_MILK]           = { "Milk",         SPRITE_division,       IF_STACKABLE | IF_DRINKABLE | IF_SPOILS, 5, MAT_NONE, 0.5f, 0.0f, 48.0f },
 };
 #undef MN
 

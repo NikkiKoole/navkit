@@ -3684,6 +3684,94 @@ int WorkGiver_EquipClothing(int moverIdx) {
 }
 
 // Fill water pot: pick up empty pot → carry to water → fill → carry to stockpile
+// A filled pot (FillWaterPot, Milk) back to its reserved stockpile slot; no stockpile: put down
+static void PotPutDown(Job* job, Mover* mover, int potIdx) {
+    items[potIdx].state = ITEM_ON_GROUND;
+    items[potIdx].x = mover->x;
+    items[potIdx].y = mover->y;
+    items[potIdx].z = mover->z;
+    items[potIdx].reservedBy = -1;
+    job->carryingItem = -1;
+}
+
+static JobRunResult RunPotCarryBackStep(Job* job, Mover* mover) {
+    int potIdx = job->carryingItem;
+    if (potIdx < 0 || !items[potIdx].active) return JOBRUN_FAIL;
+    int spIdx = job->targetStockpile;
+    if (spIdx < 0 || !stockpiles[spIdx].active) {   // stockpile gone: put the pot down
+        PotPutDown(job, mover, potIdx);
+        return JOBRUN_DONE;
+    }
+    JobRunResult r = RunCarryStep(job, mover, job->targetSlotX, job->targetSlotY, stockpiles[spIdx].z);
+    if (r == JOBRUN_DONE) {
+        Item* pot = &items[potIdx];
+        pot->x = job->targetSlotX * CELL_SIZE + CELL_SIZE * 0.5f;
+        pot->y = job->targetSlotY * CELL_SIZE + CELL_SIZE * 0.5f;
+        pot->reservedBy = -1;
+        PlaceItemInStockpile(spIdx, job->targetSlotX, job->targetSlotY, potIdx);
+        job->carryingItem = -1;
+    }
+    return r;
+}
+
+// The nearest empty clay pot on level z (unreserved, on the ground or in a stockpile), -1 = none
+static int FindEmptyPotNear(int cx, int cy, int z) {
+    int bestPot = -1, bestDistSq = 999999;
+    for (int i = 0; i < itemHighWaterMark; i++) {
+        if (!items[i].active || items[i].type != ITEM_CLAY_POT) continue;
+        if (items[i].reservedBy >= 0 || items[i].contentCount > 0) continue;   // must be empty
+        if (items[i].state != ITEM_ON_GROUND && items[i].state != ITEM_IN_STOCKPILE) continue;
+        if ((int)items[i].z != z) continue;
+        int dx = (int)(items[i].x / CELL_SIZE) - cx, dy = (int)(items[i].y / CELL_SIZE) - cy;
+        if (dx * dx + dy * dy < bestDistSq) { bestDistSq = dx * dx + dy * dy; bestPot = i; }
+    }
+    return bestPot;
+}
+
+// An empty, unreserved stockpile slot on level z that takes the pot (to bring it back filled; a
+// filled pot doesn't join a stack of empty ones); false = none
+static bool FindPotReturnSlot(int potIdx, int z, int* outSp, int* outX, int* outY) {
+    for (int s = 0; s < stockpileHighWater; s++) {
+        Stockpile* sp = &stockpiles[s];
+        if (!sp->active || sp->z != z) continue;
+        if (!StockpileAcceptsItem(s, ITEM_CLAY_POT, items[potIdx].material)) continue;
+        if (sp->freeSlotCount == 0) continue;
+        for (int sy = 0; sy < sp->height; sy++)
+            for (int sx = 0; sx < sp->width; sx++) {
+                int i = sy * sp->width + sx;
+                if (!sp->cells[i] || sp->slots[i] >= 0 || sp->slotCounts[i] > 0 || sp->reservedBy[i] > 0) continue;
+                if (sp->groundItemIdx[i] >= 0 || !IsCellWalkableAt(sp->z, sp->y + sy, sp->x + sx)) continue;
+                *outSp = s; *outX = sp->x + sx; *outY = sp->y + sy;
+                return true;
+            }
+    }
+    return false;
+}
+
+// Reserve the pot's return slot (FindPotReturnSlot) for the job, as a haul does: placing the pot
+// there fulfils it, CancelJob releases it
+static void ReservePotReturnSlot(Job* job, int moverIdx, int potIdx, int spIdx, int slotX, int slotY) {
+    job->targetStockpile = -1;
+    if (spIdx < 0 || !ReserveStockpileSlot(spIdx, slotX, slotY, moverIdx, items[potIdx].type, items[potIdx].material)) return;
+    job->targetStockpile = spIdx;
+    job->targetSlotX = slotX;
+    job->targetSlotY = slotY;
+}
+
+// Pickup step for a pot job: one pot off a stack of empty pots (the job fills one)
+static JobRunResult RunPotPickupStep(Job* job, Mover* mover, Point nextGoal) {
+    int potIdx = job->targetItem;
+    if (potIdx >= 0 && items[potIdx].active && items[potIdx].stackCount > 1) {
+        int one = SplitStack(potIdx, 1);
+        if (one >= 0) {
+            ReleaseItemReservation(potIdx);
+            ReserveItem(one, (int)(mover - movers));
+            job->targetItem = one;
+        }
+    }
+    return RunPickupStep(job, mover, nextGoal);
+}
+
 JobRunResult RunJob_FillWaterPot(Job* job, void* moverPtr, float dt) {
     (void)dt;
     Mover* mover = (Mover*)moverPtr;
@@ -3708,7 +3796,7 @@ JobRunResult RunJob_FillWaterPot(Job* job, void* moverPtr, float dt) {
             }
         }
 
-        return RunPickupStep(job, mover, (Point){standX, standY, waterZ});
+        return RunPotPickupStep(job, mover, (Point){standX, standY, waterZ});
     }
     if (job->step == STEP_CARRYING) {
         // Carry pot toward water cell
@@ -3769,35 +3857,7 @@ JobRunResult RunJob_FillWaterPot(Job* job, void* moverPtr, float dt) {
         }
         return r;
     }
-    if (job->step == STEP_CARRYING_BACK) {
-        // Carry filled pot back to stockpile
-        int potIdx = job->carryingItem;
-        if (potIdx < 0 || !items[potIdx].active) return JOBRUN_FAIL;
-        int spIdx = job->targetStockpile;
-        if (spIdx < 0 || !stockpiles[spIdx].active) {
-            // Stockpile gone — drop pot
-            items[potIdx].state = ITEM_ON_GROUND;
-            items[potIdx].x = mover->x;
-            items[potIdx].y = mover->y;
-            items[potIdx].z = mover->z;
-            items[potIdx].reservedBy = -1;
-            job->carryingItem = -1;
-            return JOBRUN_DONE;
-        }
-
-        JobRunResult r = RunCarryStep(job, mover, job->targetSlotX, job->targetSlotY, stockpiles[spIdx].z);
-        if (r == JOBRUN_DONE) {
-            Item* pot = &items[potIdx];
-            float targetX = job->targetSlotX * CELL_SIZE + CELL_SIZE * 0.5f;
-            float targetY = job->targetSlotY * CELL_SIZE + CELL_SIZE * 0.5f;
-            pot->x = targetX;
-            pot->y = targetY;
-            pot->reservedBy = -1;
-            PlaceItemInStockpile(spIdx, job->targetSlotX, job->targetSlotY, potIdx);
-            job->carryingItem = -1;
-        }
-        return r;
-    }
+    if (job->step == STEP_CARRYING_BACK) return RunPotCarryBackStep(job, mover);
     return JOBRUN_FAIL;
 }
 
@@ -3811,28 +3871,7 @@ int WorkGiver_FillWaterPot(int moverIdx) {
     int mcy = (int)(m->y / CELL_SIZE);
 
     // Find an empty clay pot (contentCount == 0, unreserved, accessible)
-    int bestPot = -1;
-    int bestPotDistSq = 999999;
-
-    for (int i = 0; i < itemHighWaterMark; i++) {
-        if (!items[i].active) continue;
-        if (items[i].type != ITEM_CLAY_POT) continue;
-        if (items[i].reservedBy >= 0) continue;
-        if (items[i].contentCount > 0) continue;  // Must be empty
-        if (items[i].state != ITEM_ON_GROUND && items[i].state != ITEM_IN_STOCKPILE) continue;
-        if ((int)items[i].z != mz) continue;
-
-        int ix = (int)(items[i].x / CELL_SIZE);
-        int iy = (int)(items[i].y / CELL_SIZE);
-        int dx = ix - mcx;
-        int dy = iy - mcy;
-        int distSq = dx * dx + dy * dy;
-        if (distSq < bestPotDistSq) {
-            bestPotDistSq = distSq;
-            bestPot = i;
-        }
-    }
-
+    int bestPot = FindEmptyPotNear(mcx, mcy, mz);
     if (bestPot < 0) return -1;
 
     // Find nearest water cell
@@ -3871,27 +3910,7 @@ int WorkGiver_FillWaterPot(int moverIdx) {
 
     // Find a stockpile slot for the filled pot (to return it after filling)
     int spIdx = -1, slotX = 0, slotY = 0;
-    for (int s = 0; s < stockpileHighWater; s++) {
-        if (!stockpiles[s].active) continue;
-        if (stockpiles[s].z != mz) continue;
-        if (!StockpileAcceptsItem(s, ITEM_CLAY_POT, items[bestPot].material)) continue;
-        if (stockpiles[s].freeSlotCount == 0) continue;
-
-        // Find a free slot
-        for (int sy2 = 0; sy2 < stockpiles[s].height; sy2++) {
-            for (int sx2 = 0; sx2 < stockpiles[s].width; sx2++) {
-                int worldX = stockpiles[s].x + sx2;
-                int worldY = stockpiles[s].y + sy2;
-                if (stockpiles[s].slots[sy2 * stockpiles[s].width + sx2] < 0) {
-                    spIdx = s;
-                    slotX = worldX;
-                    slotY = worldY;
-                    goto found_slot;
-                }
-            }
-        }
-    }
-    found_slot:;
+    FindPotReturnSlot(bestPot, mz, &spIdx, &slotX, &slotY);
 
     // Create job
     int jobId = CreateJob(JOBTYPE_FILL_WATER_POT);
@@ -3903,19 +3922,9 @@ int WorkGiver_FillWaterPot(int moverIdx) {
     job->targetAdjX = waterX;
     job->targetAdjY = waterY;
     job->targetMineZ = mz;
-    job->targetStockpile = spIdx;
-    job->targetSlotX = slotX;
-    job->targetSlotY = slotY;
 
-    items[bestPot].reservedBy = moverIdx;
-
-    // Reserve stockpile slot if we found one
-    if (spIdx >= 0) {
-        int localSX = slotX - stockpiles[spIdx].x;
-        int localSY = slotY - stockpiles[spIdx].y;
-        int slotIdx2 = localSY * stockpiles[spIdx].width + localSX;
-        IncrementStockpileSlot(&stockpiles[spIdx], slotIdx2, bestPot, items[bestPot].type, items[bestPot].material);
-    }
+    ReserveItem(bestPot, moverIdx);
+    ReservePotReturnSlot(job, moverIdx, bestPot, spIdx, slotX, slotY);   // reserve the slot if we found one
 
     // Assign to mover
     job->assignedMover = moverIdx;
@@ -3928,6 +3937,120 @@ int WorkGiver_FillWaterPot(int moverIdx) {
     m->needsRepath = true;
 
     EventLog("WorkGiver_FillWaterPot: mover %d -> pot %d, water at (%d,%d)", moverIdx, bestPot, waterX, waterY);
+    return jobId;
+}
+
+// ---------------------------------------------------------------------------
+// Milking (JOBTYPE_MILK): an empty clay pot to a cow with a full udder, milk it, the pot back to a
+// stockpile. The cow is the job's (reservedByHunter, as a hunt) from the start and stands still
+// once the worker has the pot (state ANIMAL_BEING_HUNTED); CancelJob lets it go either way.
+#define MILK_WORK_GH 0.25f        // game hours of milking
+#define MILK_UNITS_PER_UDDER 4    // milk items a full udder gives (a pot holds what fits)
+#define MILK_STEP_MILKING 3       // after STEP_MOVING_TO_PICKUP 0, STEP_CARRYING 1, STEP_CARRYING_BACK 2
+
+static void MilkReleaseCow(int animalIdx, int moverIdx) {
+    if (animalIdx < 0 || animalIdx >= animalCount) return;
+    Animal* a = &animals[animalIdx];
+    if (a->reservedByHunter != moverIdx) return;
+    a->reservedByHunter = -1;
+    if (a->state == ANIMAL_BEING_HUNTED) { a->state = ANIMAL_IDLE; a->stateTimer = 0.0f; }
+}
+
+JobRunResult RunJob_Milk(Job* job, void* moverPtr, float dt) {
+    Mover* mover = (Mover*)moverPtr;
+    int moverIdx = (int)(mover - movers);
+    if (job->step == STEP_CARRYING_BACK) return RunPotCarryBackStep(job, mover);   // the cow is let go by now
+    int cow = job->targetAnimalIdx;
+    if (cow < 0 || cow >= animalCount || !animals[cow].active || !animalLife[cow].tame ||
+        animalLife[cow].udder <= 0.0f || animals[cow].reservedByHunter != moverIdx) return JOBRUN_FAIL;
+    Animal* a = &animals[cow];
+    int cowX = (int)(a->x / CELL_SIZE), cowY = (int)(a->y / CELL_SIZE), cowZ = (int)a->z;
+
+    if (job->step == STEP_MOVING_TO_PICKUP) {
+        JobRunResult r = RunPotPickupStep(job, mover, (Point){cowX, cowY, cowZ});
+        if (job->step == STEP_CARRYING) {   // pot in hand: the cow waits for the worker
+            a->state = ANIMAL_BEING_HUNTED;
+            a->stateTimer = 0.0f;
+            a->velX = a->velY = 0.0f;
+        }
+        return r;
+    }
+    if (job->step == STEP_CARRYING) {
+        JobRunResult r = RunCarryStep(job, mover, cowX, cowY, cowZ);
+        if (r != JOBRUN_DONE) return r;
+        job->step = MILK_STEP_MILKING;
+        job->progress = 0.0f;
+        return JOBRUN_RUNNING;
+    }
+    if (job->step == MILK_STEP_MILKING) {
+        int potIdx = job->carryingItem;
+        if (potIdx < 0 || !items[potIdx].active) return JOBRUN_FAIL;
+        job->progress += dt;
+        if (job->progress < GameHoursToGameSeconds(MILK_WORK_GH)) return JOBRUN_RUNNING;
+        AnimalLife* l = &animalLife[cow];
+        const ContainerDef* cdef = GetContainerDef(items[potIdx].type);
+        int units = (int)(l->udder * MILK_UNITS_PER_UDDER + 0.5f);
+        if (cdef && units > cdef->maxContents) units = cdef->maxContents;
+        if (units < 1) units = 1;
+        for (int i = 0; i < units; i++) {
+            int milk = SpawnItem(mover->x, mover->y, mover->z, ITEM_MILK);
+            if (milk >= 0) { items[milk].state = ITEM_IN_CONTAINER; ContainerLink(milk, potIdx); }
+        }
+        l->udder = 0.0f;
+        milkingsDone++;
+        milkUnitsMade += units;
+        MilkReleaseCow(cow, moverIdx);
+        job->targetAnimalIdx = -1;
+        EventLog("Mover %d milked %s %d: %d milk into pot %d", moverIdx, AnimalName(cow), cow, units, potIdx);
+        if (job->targetStockpile >= 0 && stockpiles[job->targetStockpile].active) {
+            job->step = STEP_CARRYING_BACK;
+            mover->goal = (Point){job->targetSlotX, job->targetSlotY, stockpiles[job->targetStockpile].z};
+            mover->needsRepath = true;
+            return JOBRUN_RUNNING;
+        }
+        PotPutDown(job, mover, potIdx);
+        return JOBRUN_DONE;
+    }
+    return JOBRUN_FAIL;
+}
+
+int WorkGiver_Milk(int moverIdx) {
+    Mover* m = &movers[moverIdx];
+    if (!m->capabilities.canHaul) return -1;
+    int mz = (int)m->z, mcx = (int)(m->x / CELL_SIZE), mcy = (int)(m->y / CELL_SIZE);
+
+    int cow = -1;
+    float bestDistSq = 1e30f;
+    for (int i = 0; i < animalCount; i++) {
+        if (!LivestockReadyToMilk(i) || (int)animals[i].z != mz) continue;
+        float dx = animals[i].x - m->x, dy = animals[i].y - m->y;
+        if (dx * dx + dy * dy < bestDistSq) { bestDistSq = dx * dx + dy * dy; cow = i; }
+    }
+    if (cow < 0) return -1;
+    int cowX = (int)(animals[cow].x / CELL_SIZE), cowY = (int)(animals[cow].y / CELL_SIZE);
+    if (!JobInRange(moverIdx, cowX, cowY, mz)) return -1;
+
+    int pot = FindEmptyPotNear(mcx, mcy, mz);
+    if (pot < 0) return -1;
+    int spIdx = -1, slotX = 0, slotY = 0;
+    FindPotReturnSlot(pot, mz, &spIdx, &slotX, &slotY);
+
+    int jobId = CreateJob(JOBTYPE_MILK);
+    if (jobId < 0) return -1;
+    Job* job = GetJob(jobId);
+    job->targetItem = pot;
+    job->targetAnimalIdx = cow;
+    job->step = STEP_MOVING_TO_PICKUP;
+    ReserveItem(pot, moverIdx);
+    ReservePotReturnSlot(job, moverIdx, pot, spIdx, slotX, slotY);
+    animals[cow].reservedByHunter = moverIdx;
+
+    job->assignedMover = moverIdx;
+    m->currentJobId = jobId;
+    RemoveMoverFromIdleList(moverIdx);
+    m->goal = (Point){(int)(items[pot].x / CELL_SIZE), (int)(items[pot].y / CELL_SIZE), mz};
+    m->needsRepath = true;
+    EventLog("WorkGiver_Milk: mover %d -> cow %d with pot %d", moverIdx, cow, pot);
     return jobId;
 }
 
@@ -3967,6 +4090,7 @@ static JobDriver jobDrivers[] = {
     [JOBTYPE_HARVEST_CROP] = RunJob_HarvestCrop,
     [JOBTYPE_EQUIP_CLOTHING] = RunJob_EquipClothing,
     [JOBTYPE_FILL_WATER_POT] = RunJob_FillWaterPot,
+    [JOBTYPE_MILK] = RunJob_Milk,
     [JOBTYPE_WATER_CROP] = RunJob_WaterCrop,
     [JOBTYPE_GATHER_REEDS] = RunJob_GatherReeds,
     [JOBTYPE_THROW] = RunJob_Throw,
@@ -4298,7 +4422,7 @@ void CancelJob(void* moverPtr, int moverIdx) {
         SafeDropItemNearMover(job->carryingItem, m);
 
         // Release animal hunt reservation
-        if (job->type == JOBTYPE_HUNT && job->targetAnimalIdx >= 0 && job->targetAnimalIdx < animalCount) {
+        if ((job->type == JOBTYPE_HUNT || job->type == JOBTYPE_MILK) && job->targetAnimalIdx >= 0 && job->targetAnimalIdx < animalCount) {
             Animal* huntTarget = &animals[job->targetAnimalIdx];
             if (huntTarget->active && huntTarget->reservedByHunter == moverIdx) {
                 huntTarget->reservedByHunter = -1;
@@ -4425,7 +4549,7 @@ void UnassignJob(void* moverPtr, int moverIdx) {
         SafeDropItemNearMover(job->carryingItem, m);
 
         // Release animal hunt reservation
-        if (job->type == JOBTYPE_HUNT && job->targetAnimalIdx >= 0 && job->targetAnimalIdx < animalCount) {
+        if ((job->type == JOBTYPE_HUNT || job->type == JOBTYPE_MILK) && job->targetAnimalIdx >= 0 && job->targetAnimalIdx < animalCount) {
             Animal* huntTarget = &animals[job->targetAnimalIdx];
             if (huntTarget->active && huntTarget->reservedByHunter == moverIdx) {
                 huntTarget->reservedByHunter = -1;
@@ -5232,6 +5356,23 @@ static void AssignJobs_P2f_WaterPot(void) {
     }
 }
 
+__attribute__((noinline))
+static void AssignJobs_P2h_Milk(void) {
+    bool any = false;
+    for (int i = 0; i < animalCount && !any; i++) any = LivestockReadyToMilk(i);
+    if (!any) return;
+    int* idleCopy = (int*)malloc(idleMoverCount * sizeof(int));
+    if (!idleCopy) return;
+    int idleCopyCount = idleMoverCount;
+    memcpy(idleCopy, idleMoverList, idleMoverCount * sizeof(int));
+    for (int i = 0; i < idleCopyCount && idleMoverCount > 0; i++) {
+        int moverIdx = idleCopy[i];
+        if (!moverIsInIdleList[moverIdx]) continue;
+        WorkGiver_Milk(moverIdx);
+    }
+    free(idleCopy);
+}
+
 static bool FarmCompostWanted(void);
 
 // The farm work cache scans every cell of the map. Farm cells don't change while jobs are handed
@@ -5312,6 +5453,7 @@ static const JobPhase jobPhases[] = {
     {AssignJobs_P2d_Hunt,                2, "Band_P2d_Hunt"},
     {AssignJobs_P2e_Clothing,           -1, "Band_P2e_Clothing"},
     {AssignJobs_P2f_WaterPot,           -1, "Band_P2f_WaterPot"},
+    {AssignJobs_P2h_Milk,                2, "Band_P2h_Milk"},
     {AssignJobs_P3_ItemHaulBand,         3, "Band_P3_ItemHaul"},
     {AssignJobs_P3c_Rehaul,              3, "Band_P3c_Rehaul"},
     {AssignJobs_P3e_ContainerCleanup,    3, "Band_P3e_ContainerCleanup"},
@@ -5455,6 +5597,9 @@ void AssignJobs(void) {
     PROFILE_BEGIN(Jobs_P2f_WaterPot);
     AssignJobs_P2f_WaterPot();
     PROFILE_END(Jobs_P2f_WaterPot);
+    if (idleMoverCount == 0) return;
+
+    AssignJobs_P2h_Milk();
     if (idleMoverCount == 0) return;
 
     PROFILE_BEGIN(Jobs_P3_ItemHaul);

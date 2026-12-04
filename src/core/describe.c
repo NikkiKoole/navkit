@@ -764,6 +764,14 @@ void DescribeAnimal(int idx, DescLines* out) {
                             livestockBreedGrass * (herd + 1), herd + 1);
             }
         }
+        if (life->milkHours > 0.0f) {
+            int udder = (int)(life->udder * 100.0f + 0.5f);
+            if (a->reservedByHunter >= 0 && !a->markedForHunt)
+                DescAdd(out, DESC_INFO, "Being milked (#%d)", a->reservedByHunter);
+            else if (life->udder >= 1.0f) DescAdd(out, DESC_GOOD, "Milk ready (needs an empty clay pot)");
+            else DescAdd(out, DESC_NORMAL, "Udder %d%%%s", udder, life->fullness > 0.3f ? "" : " (too hungry to fill)");
+            DescAdd(out, DESC_MUTED, "Gives milk %.1f more days", life->milkHours / 24.0f);
+        }
     }
     int cellX = (int)(a->x / CELL_SIZE), cellY = (int)(a->y / CELL_SIZE);
     DescAdd(out, DESC_NORMAL, "Pos: cell (%d,%d) z%.0f", cellX, cellY, a->z);

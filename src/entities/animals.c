@@ -39,6 +39,22 @@ float livestockHungerHours = 24.0f;
 float livestockStarveHours = 72.0f;
 float livestockBreedDays = 6.0f;
 float livestockBreedGrass = 60.0f;
+float livestockMilkDays = 10.0f;
+float livestockUdderHours = 12.0f;
+int milkingsDone = 0;
+int milkUnitsMade = 0;
+
+void LivestockStartMilk(int idx) {
+    if (idx < 0 || idx >= MAX_ANIMALS || !animalLife[idx].tame) return;
+    animalLife[idx].milkHours = livestockMilkDays * 24.0f;
+}
+
+bool LivestockReadyToMilk(int idx) {
+    if (idx < 0 || idx >= animalCount || !animals[idx].active) return false;
+    const AnimalLife* l = &animalLife[idx];
+    return l->tame && l->species == SPECIES_COW && l->milkHours > 0.0f && l->udder >= 1.0f &&
+           !AnimalIsYoung(idx) && animals[idx].reservedByHunter < 0 && !animals[idx].markedForHunt;
+}
 float grazeRegrowHours = 48.0f;
 
 void AnimalLifeReset(int idx) {
@@ -1226,6 +1242,15 @@ static void LivestockLifeTick(int i, float dt) {
     } else if (l->fullness > 0.25f) {
         l->starveHours = 0.0f;
     }
+    // Milk: while it gives milk (after a calf) and isn't hungry, the udder fills
+    if (l->milkHours > 0.0f) {
+        l->milkHours -= hours;
+        if (l->milkHours <= 0.0f) { l->milkHours = 0.0f; l->udder = 0.0f; }
+        else if (l->fullness > 0.3f && livestockUdderHours > 0.0f) {
+            l->udder += hours / livestockUdderHours;
+            if (l->udder > 1.0f) l->udder = 1.0f;
+        }
+    }
     // Young: a fed adult with another adult of its kind close by, every livestockBreedDays, when
     // the grass around can feed one more (else a pen booms and its whole herd starves at once)
     if (l->breedHours > 0.0f || l->fullness < 0.6f || AnimalIsYoung(i) || livestockBreedDays <= 0.0f) return;
@@ -1246,6 +1271,7 @@ static void LivestockLifeTick(int i, float dt) {
     int young = SpawnLivestockAt((AnimalSpecies)l->species, cx, cy, cz, false);
     l->breedHours = livestockBreedDays * 24.0f;
     l->fullness -= 0.2f;   // carrying and feeding the young costs her
+    LivestockStartMilk(i);
     if (young >= 0) {
         animals[young].x = a->x + CELL_SIZE * 0.2f;
         animals[young].y = a->y;

@@ -64,6 +64,8 @@ typedef struct {
     float starveHours;    // game hours spent empty; past livestockStarveHours it dies
     float ageHours;       // game hours since it was born (or spawned as an adult)
     float breedHours;     // game hours until it can have young again
+    float milkHours;      // game hours left giving milk (set when it has young; v133)
+    float udder;          // 0..1: milk ready to take; fills while it gives milk and is fed (v133)
 } AnimalLife;
 
 typedef struct {
@@ -82,6 +84,10 @@ extern float livestockStarveHours;   // game hours empty before it dies
 extern float livestockBreedDays;     // game days between young, for a fed adult with a mate
 extern float grazeRegrowHours;       // game hours a grazed grass level takes to grow back
 extern float livestockBreedGrass;    // grass levels in sight per animal (one more included) before young
+extern float livestockMilkDays;      // game days a cow gives milk after a calf
+extern float livestockUdderHours;    // game hours for a fed cow's udder to fill
+extern int milkingsDone;             // milkings finished since the start (not saved; scenarios read it)
+extern int milkUnitsMade;            // milk items those milkings made (not saved)
 
 // A tame animal of a species at a cell, grown up (adult) or just born. Returns its index, -1
 // when the pool is full.
@@ -93,6 +99,10 @@ bool AnimalIsYoung(int idx);
 // Can the grass in sight around tame animal idx feed its herd plus one young? Fills in the grass
 // levels counted and the herd (its kind, itself included) when the pointers aren't NULL.
 bool LivestockGrassForYoung(int idx, int* outGrass, int* outHerd);
+// Start giving milk (as after a calf): livestockMilkDays from now
+void LivestockStartMilk(int idx);
+// A grown tame animal giving milk with a full udder, nobody at it yet: someone may milk it
+bool LivestockReadyToMilk(int idx);
 const char* AnimalName(int idx);   // "Cow", "Calf", "Grazer", "Predator"
 int CountWildAnimals(void);
 // Fresh life for a slot (wild, nothing else): every spawn calls it

@@ -349,6 +349,7 @@ static Color ItemTypeTint(ItemType type) {
         case ITEM_WATER:        return (Color){80, 140, 220, 255};  // Blue water
         case ITEM_HERBAL_TEA:   return (Color){80, 180, 80, 255};   // Green tea
         case ITEM_BERRY_JUICE:  return (Color){160, 50, 160, 255};  // Purple juice
+        case ITEM_MILK:         return (Color){240, 238, 228, 255}; // Milk white
         default:                return WHITE;
     }
 }

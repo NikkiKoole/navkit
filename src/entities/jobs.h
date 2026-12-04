@@ -53,6 +53,7 @@ typedef enum {
     JOBTYPE_DOOR,                    // Walk up to a door marked open/close and open or shut it
     JOBTYPE_PULL_LEVER,              // Walk up to a lever marked to pull and pull it (mechanisms.h)
     JOBTYPE_WORK_PUMP,               // Stand next to a pump marked to work and pump (pumps.h): water moves only meanwhile
+    JOBTYPE_MILK,                    // Take an empty clay pot to a cow with a full udder, milk it, pot back to a stockpile
     JOBTYPE_COUNT
 } JobType;
 
@@ -100,6 +101,7 @@ static inline const char* JobTypeName(int type) {
         [JOBTYPE_DOOR]                = "DOOR",
         [JOBTYPE_PULL_LEVER]          = "PULL_LEVER",
         [JOBTYPE_WORK_PUMP]           = "WORK_PUMP",
+        [JOBTYPE_MILK]                = "MILK",
     };
     return (type >= 0 && type < JOBTYPE_COUNT) ? names[type] : "?";
 }
@@ -268,6 +270,7 @@ JobRunResult RunJob_PlantCrop(Job* job, void* mover, float dt);
 JobRunResult RunJob_HarvestCrop(Job* job, void* mover, float dt);
 JobRunResult RunJob_EquipClothing(Job* job, void* mover, float dt);
 JobRunResult RunJob_FillWaterPot(Job* job, void* mover, float dt);
+JobRunResult RunJob_Milk(Job* job, void* mover, float dt);
 JobRunResult RunJob_WaterCrop(Job* job, void* mover, float dt);
 JobRunResult RunJob_GatherReeds(Job* job, void* mover, float dt);
 
@@ -343,6 +346,7 @@ int WorkGiver_PlantCrop(int moverIdx);
 int WorkGiver_HarvestCrop(int moverIdx);
 int WorkGiver_EquipClothing(int moverIdx);
 int WorkGiver_FillWaterPot(int moverIdx);
+int WorkGiver_Milk(int moverIdx);
 int WorkGiver_WaterCrop(int moverIdx);
 int WorkGiver_GatherReeds(int moverIdx);
 

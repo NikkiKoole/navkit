@@ -1,6 +1,6 @@
 # Autarky chains: burgers, cola and clothing from your own land
 
-Status: **partial** (written 2026-12-04; livestock slice 1 built the same day, see "Livestock: built").
+Status: **partial** (written 2026-12-04; livestock, pens, calmer breeding and milk built the same day).
 
 The user asked: how far are we from a 20th-century bio-industry autarky that grows its own
 hamburgers, cola and simple clothing? This doc says what closes today, what's missing, and a
@@ -137,7 +137,28 @@ winter feed. Estimate for 1-4: a few sessions; the gate is the trickiest (movers
   The answers are hay (below) or slaughtering down; perhaps also faster regrowth
   (`grazeRegrowHours` 48) if pens feel too big.
 
-**Next**: milk (being built), hay from a trough
+## Milk (built 2026-12-04, save v133)
+
+- **A cow gives milk after a calf**, for `livestockMilkDays` (10). While fed (over 30% full) its
+  udder fills in `livestockUdderHours` (12). `AnimalLife.milkHours` / `udder`; `LivestockStartMilk`.
+- **Milking** (`JOBTYPE_MILK`, phase P2h, any hauler): an empty clay pot to a cow with a full
+  udder, 15 game minutes of milking, 4 `ITEM_MILK` into the pot, the pot back to a free stockpile
+  slot. The cow is the job's (`reservedByHunter`, as a hunt; never a cow marked for slaughter)
+  and stands still once the worker has the pot. Describe: "Milk ready", "Udder 40%", "Being milked".
+- **Milk** is a drink (hydration 0.5, as juice) and spoils in 2 game days; thirsty people drink it
+  from the pot. No cheese / butter yet.
+- **Pots are the limit:** a cow waits until an empty pot comes back (milk is drunk out of it).
+  `dairy`: 3 cows, 3 pots, 2 thirsty workers: ~6 milkings a day when pots are free.
+- **Fixed on the way** (the water pot job too, they share the code now): the return slot was
+  "reserved" by counting the pot as already in it, so a hauler could merge another pot into the
+  one being carried; now a real slot reservation (`ReserveStockpileSlot`) on an empty slot. A
+  stack of empty pots was carried and filled as one; now one pot is split off.
+- **Scenario `dairy`** (in scenarios-check): `--check` after half a day: 3+ milkings, milk drunk,
+  no cow out of the pen, state audit clean.
+- **Next for dairy:** cheese or butter (keeps longer: a churn / press in a workshop), a milk
+  stand-in for hay-fed winter cows, and a calf drinking from its mother (less milk for people).
+
+**Next**: hay from a trough
 (winter: no regrowth), species in the butcher table (a cow gives more than 3 meat), cow / calf
 look (drawn like any grazer today), milk.
 
