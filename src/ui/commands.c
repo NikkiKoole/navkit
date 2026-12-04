@@ -693,6 +693,14 @@ static void RunLevel(const CmdValue* v) {
     else if (v[0].choice == 1 && currentViewZ > 0) currentViewZ--;
     else if (v[0].choice < 0 && v[0].i >= 0 && v[0].i < gridDepth) currentViewZ = v[0].i;
 }
+// Front view: a side slice through the world (Up/Down move the slice, [ ] its depth)
+static const char* const onOffChoices[] = { "on", "off" };
+static void RunFrontView(const CmdValue* v) {
+    bool on = v[0].given ? v[0].choice == 0 : !frontViewMode;
+    if (on && !frontViewMode) frontViewY = gridHeight / 2;
+    frontViewMode = on;
+    Say(SKYBLUE, on ? "Front view (Up/Down: slice, [ ]: depth)" : "Top-down view");
+}
 static void RunOverlay(const CmdValue* v) {
     (void)v;
     devUI = !devUI;
@@ -1146,6 +1154,9 @@ static const CommandDef commandTable[] = {
     { "level", "View", "View level up, down or a number",
       1, { { .name = "z", .type = CARG_CHOICE, .choices = levelChoices, .choiceCount = 2, .lo = 0, .hi = 255 } },
       RunLevel, NULL },
+    { "frontview", "View", "Front view: a side slice through the world, or back to top-down (no argument: flip)",
+      1, { { .name = "on/off", .type = CARG_CHOICE, .choices = onOffChoices, .choiceCount = 2, .optional = true } },
+      RunFrontView, NULL },
     { "overlay", "View", "Dev overlay on / off (tools, settings; the game's rules stay)", 0, { { 0 } }, RunOverlay, NULL },
     { "select", "View", "Select a mover, animal, workshop, stockpile, ... by number (its panel opens), as a click does",
       2, { { .name = "kind", .type = CARG_CHOICE, .choices = selectChoices, .choiceCount = 7 },

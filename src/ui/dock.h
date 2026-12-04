@@ -45,6 +45,7 @@ typedef enum {
 void DockBeginFrame(void);
 Rectangle Dock(DockSide side, float w, float h);                 // room for a panel (content size; drawn with DockPanelBg)
 Rectangle DockPopover(Rectangle anchor, float w, float h);        // right of anchor, kept on screen
+Rectangle DockLeftBottomUnder(float w, float h);                 // the very bottom left; DOCK_LEFT_BOTTOM panels stand on it (call first)
 void DockBlock(Rectangle r);                                     // keep clicks off a rect the panel drew itself
 void DockBlockRects(void);                                       // all of this frame's rects to ui_add_block_rect
 Rectangle DockLast(DockSide side);                               // the last panel docked there this frame (zero: none)

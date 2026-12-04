@@ -12,10 +12,12 @@ static struct {
     int count;
     Rectangle last[DOCK_SIDE_COUNT];
     bool used[DOCK_SIDE_COUNT];
+    float leftFloor;   // DOCK_LEFT_BOTTOM panels stand this far up (DockLeftBottomUnder)
 } dock;
 
 void DockBeginFrame(void) {
     dock.count = 0;
+    dock.leftFloor = 0;
     for (int s = 0; s < DOCK_SIDE_COUNT; s++) { dock.used[s] = false; dock.last[s] = (Rectangle){0}; }
 }
 
@@ -41,7 +43,7 @@ Rectangle Dock(DockSide side, float w, float h) {
     switch (side) {
         case DOCK_LEFT_BOTTOM:
             r.x = dock.used[side] ? prev.x + prev.width + DOCK_PAD * 2 + DOCK_GAP : DOCK_MARGIN;
-            r.y = sh - DOCK_MARGIN - h;
+            r.y = sh - DOCK_MARGIN - dock.leftFloor - h;
             break;
         case DOCK_TOP_CENTRE:
             r.x = (sw - w) / 2;
@@ -51,6 +53,13 @@ Rectangle Dock(DockSide side, float w, float h) {
     }
     dock.last[side] = r;
     dock.used[side] = true;
+    DockBlock(Padded(r));
+    return r;
+}
+
+Rectangle DockLeftBottomUnder(float w, float h) {
+    Rectangle r = {DOCK_MARGIN, GetScreenHeight() - DOCK_MARGIN - h, w, h};
+    dock.leftFloor = h + DOCK_PAD * 2 + DOCK_GAP;
     DockBlock(Padded(r));
     return r;
 }

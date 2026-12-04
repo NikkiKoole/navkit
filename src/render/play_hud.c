@@ -825,93 +825,63 @@ bool PlayHudOpen(const char* tab, const char* group) {
     return false;
 }
 
+// ---- The level panel, the very bottom left: the tool column stands on it ----
+//
+//   Z 1/15  < >
+//   idle 0
+//
+// Front view is the console / palette command "frontview" (was a button here).
+#define STRIP_FONT   16
+#define STRIP_ARROW  20
+#define LEVEL_ROW    20
+
+static void DrawLevelPanel(void) {
+    char zText[24], idleText[24];
+    snprintf(zText, sizeof(zText), "Z %d/%d", currentViewZ, gridDepth - 1);
+    snprintf(idleText, sizeof(idleText), "idle %d", idleMoverCount);
+    float zw = (float)MeasureTextUI(zText, STRIP_FONT);
+    float w = zw + 6 + STRIP_ARROW * 2, iw = (float)MeasureTextUI(idleText, STRIP_FONT);
+    if (iw > w) w = iw;
+    Rectangle r = DockLeftBottomUnder(w, LEVEL_ROW * 2);
+    DockPanelBg(r);
+    Vector2 m = GetMousePosition();
+    DrawTextShadow(zText, (int)r.x, (int)r.y, STRIP_FONT, SKYBLUE);
+    bool canDown = currentViewZ > 0, canUp = currentViewZ < gridDepth - 1;
+    Rectangle down = {r.x + zw + 6, r.y - 2, STRIP_ARROW, LEVEL_ROW}, up = {down.x + STRIP_ARROW, r.y - 2, STRIP_ARROW, LEVEL_ROW};
+    DrawTextShadow("<", (int)down.x + 5, (int)r.y, STRIP_FONT, !canDown ? DARKGRAY : CheckCollisionPointRec(m, down) ? WHITE : SKYBLUE);
+    DrawTextShadow(">", (int)up.x + 5, (int)r.y, STRIP_FONT, !canUp ? DARKGRAY : CheckCollisionPointRec(m, up) ? WHITE : SKYBLUE);
+    if (canDown && CheckCollisionPointRec(m, down)) {
+        ui_set_hovered(); ui_set_tooltip("Level down (,)");
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { ui_consume_click(); currentViewZ--; }
+    }
+    if (canUp && CheckCollisionPointRec(m, up)) {
+        ui_set_hovered(); ui_set_tooltip("Level up (.)");
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { ui_consume_click(); currentViewZ++; }
+    }
+    DrawTextShadow(idleText, (int)r.x, (int)(r.y + LEVEL_ROW), STRIP_FONT, idleMoverCount > 0 ? LIGHTGRAY : DOCK_TEXT_FAINT);
+}
+
 void DrawPlayHudTabs(void) {
+    DrawLevelPanel();   // first: the column stands on it
     DrawToolColumn();
     DrawFaceStrip();
     DrawSpeedBar();
 }
 
-// ---- The view strip, bottom right, one row (docs/todo/ui-redesign.md "Plan 2026-11-30") ----
-//
-//   Z 1/15 < >   Idle 0   [V] Front View   [?]
-//
-// The bottom bar (dev UI) and the play HUD tabs keep left of it; the inspector panel sits above.
-#define STRIP_FONT   16
-#define STRIP_GAP    14
-#define STRIP_ARROW  20
-
-typedef struct {
-    Rectangle all, zDown, zUp, front, help;
-    float zX, idleX, textY;
-    char zText[24], idleText[24], frontText[24];
-} ViewStrip;
-
-static ViewStrip StripLayout(void) {
-    ViewStrip s;
-    float screenW = (float)GetScreenWidth(), screenH = (float)GetScreenHeight();
-    snprintf(s.zText, sizeof(s.zText), "Z %d/%d", currentViewZ, gridDepth - 1);
-    snprintf(s.idleText, sizeof(s.idleText), "Idle %d", idleMoverCount);
-    snprintf(s.frontText, sizeof(s.frontText), "%s", frontViewMode ? "[V] Top Down" : "[V] Front View");
-    float y = screenH - STRIP_MARGIN - HUD_BUTTON_H;
-    s.textY = y + (HUD_BUTTON_H - STRIP_FONT) / 2.0f;
-    // right to left
-    float x = screenW - STRIP_MARGIN - HUD_BUTTON_H;
-    s.help = (Rectangle){x, y, HUD_BUTTON_H, HUD_BUTTON_H};
-    float fw = (float)MeasureTextUI(s.frontText, STRIP_FONT) + 16;
-    x -= HUD_GAP + fw;
-    s.front = (Rectangle){x, y, fw, HUD_BUTTON_H};
-    x -= STRIP_GAP + MeasureTextUI(s.idleText, STRIP_FONT);
-    s.idleX = x;
-    x -= STRIP_GAP + STRIP_ARROW;
-    s.zUp = (Rectangle){x, y, STRIP_ARROW, HUD_BUTTON_H};
-    x -= STRIP_ARROW;
-    s.zDown = (Rectangle){x, y, STRIP_ARROW, HUD_BUTTON_H};
-    x -= 4 + MeasureTextUI(s.zText, STRIP_FONT);
-    s.zX = x;
-    x -= 8;
-    s.all = (Rectangle){x, y, screenW - STRIP_MARGIN - x, HUD_BUTTON_H};
-    return s;
-}
-
-Rectangle ViewStripRect(void) { return StripLayout().all; }
-
-// A clickable bit of the strip: draws its hover look, true when clicked
-static bool StripHit(Rectangle r, bool enabled) {
-    if (!enabled || !CheckCollisionPointRec(GetMousePosition(), r)) return false;
-    ui_set_hovered();
-    if (!IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) return false;
-    ui_consume_click();
-    return true;
+// ---- The help button, bottom right (the keys panel opens above it) ----
+Rectangle ViewStripRect(void) {
+    float s = (float)HUD_BUTTON_H;
+    return (Rectangle){GetScreenWidth() - STRIP_MARGIN - s, GetScreenHeight() - STRIP_MARGIN - s, s, s};
 }
 
 void DrawViewStrip(void) {
-    ViewStrip s = StripLayout();
-    Vector2 m = GetMousePosition();
-    DrawRectangleRec(s.all, (Color){20, 20, 20, 170});
-
-    DrawTextShadow(s.zText, (int)s.zX, (int)s.textY, STRIP_FONT, SKYBLUE);
-    bool canDown = currentViewZ > 0, canUp = currentViewZ < gridDepth - 1;
-    DrawTextShadow("<", (int)(s.zDown.x + 5), (int)s.textY, STRIP_FONT,
-                   !canDown ? DARKGRAY : CheckCollisionPointRec(m, s.zDown) ? WHITE : SKYBLUE);
-    DrawTextShadow(">", (int)(s.zUp.x + 5), (int)s.textY, STRIP_FONT,
-                   !canUp ? DARKGRAY : CheckCollisionPointRec(m, s.zUp) ? WHITE : SKYBLUE);
-    if (StripHit(s.zDown, canDown)) currentViewZ--;
-    if (StripHit(s.zUp, canUp)) currentViewZ++;
-
-    DrawTextShadow(s.idleText, (int)s.idleX, (int)s.textY, STRIP_FONT, LIGHTGRAY);
-
-    bool frontHover = CheckCollisionPointRec(m, s.front);
-    DrawRectangleRec(s.front, frontHover ? (Color){80, 80, 80, 200} : (Color){40, 40, 40, 180});
-    DrawRectangleLinesEx(s.front, 1, frontHover ? WHITE : GRAY);
-    DrawTextShadow(s.frontText, (int)(s.front.x + 8), (int)s.textY, STRIP_FONT, frontHover ? WHITE : LIGHTGRAY);
-    if (StripHit(s.front, true)) {
-        frontViewMode = !frontViewMode;
-        if (frontViewMode) frontViewY = gridHeight / 2;
-    }
-
-    bool helpHover = CheckCollisionPointRec(m, s.help);
-    DrawRectangleRec(s.help, helpHover ? DARKGRAY : (Color){40, 40, 40, 255});
-    DrawRectangleLinesEx(s.help, 1, GRAY);
-    DrawTextShadow("?", (int)(s.help.x + 9), (int)s.textY, STRIP_FONT, helpHover ? WHITE : LIGHTGRAY);
-    if (StripHit(s.help, true)) showHelpPanel = !showHelpPanel;
+    Rectangle help = ViewStripRect();
+    bool hover = CheckCollisionPointRec(GetMousePosition(), help);
+    DrawRectangleRec(help, hover ? DOCK_BTN_HOVER : DOCK_PANEL);
+    DrawRectangleLinesEx(help, 1, hover ? WHITE : DOCK_BTN_LINE);
+    DrawTextShadow("?", (int)(help.x + 9), (int)(help.y + (help.height - STRIP_FONT) / 2), STRIP_FONT, hover ? WHITE : DOCK_TEXT_DIM);
+    if (!hover) return;
+    ui_set_hovered();
+    ui_set_tooltip("Keys");
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { ui_consume_click(); showHelpPanel = !showHelpPanel; }
 }
