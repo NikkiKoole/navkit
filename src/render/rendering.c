@@ -231,6 +231,7 @@ bool BarToolSprite(InputAction a, int recipe, int* sprite, Color* tint) {
         case ACTION_DRAW_LADDER: case ACTION_WORK_LADDER:    *sprite = SPRITE_ladder; return true;
         case ACTION_DRAW_RAMP:   case ACTION_WORK_RAMP:      *sprite = SPRITE_ramp_n; return true;
         case ACTION_WORK_DOOR:            *sprite = SPRITE_door; return true;
+        case ACTION_WORK_FENCE:           *sprite = SPRITE_rail_ew; return true;
         case ACTION_WORK_OPERATE_DOOR:    *sprite = SPRITE_door_open_ew; return true;
         case ACTION_DRAW_STOCKPILE:       *sprite = SPRITE_stockpile; return true;
         case ACTION_DRAW_TRACK:           *sprite = SPRITE_track_ew; return true;

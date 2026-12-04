@@ -42,6 +42,7 @@ static int selectedFloorRecipe = CONSTRUCTION_PLANK_FLOOR;
 static int selectedLadderRecipe = CONSTRUCTION_LADDER;
 static int selectedFurnitureRecipe = CONSTRUCTION_LEAF_PILE;
 static int selectedDoorRecipe = CONSTRUCTION_LEAF_DOOR;
+static int selectedFenceRecipe = CONSTRUCTION_RAILING;   // the fence tool: railing or gate
 
 void SetSelectedFurnitureRecipe(int recipeIndex) {
     selectedFurnitureRecipe = recipeIndex;
@@ -1206,6 +1207,18 @@ static void ExecuteDesignateDoor(int x1, int y1, int x2, int y2, int z) {
     }
 }
 
+// The fence tool: railings (a line) or a gate (placed like a door, in a railing line)
+static void ExecuteDesignateFence(int x1, int y1, int x2, int y2, int z) {
+    int count = 0;
+    for (int dy = y1; dy <= y2; dy++)
+        for (int dx = x1; dx <= x2; dx++)
+            if (CreateRecipeBlueprint(dx, dy, z, selectedFenceRecipe) >= 0) count++;
+    if (count > 0) {
+        const ConstructionRecipe* recipe = GetConstructionRecipe(selectedFenceRecipe);
+        AddMessage(TextFormat("Created %d %s blueprint%s", count, recipe ? recipe->name : "fence", count > 1 ? "s" : ""), BLUE);
+    }
+}
+
 static void ExecuteDesignateBelt(int x1, int y1, int x2, int y2, int z) {
     int count = 0;
     for (int dy = y1; dy <= y2; dy++)
@@ -2117,7 +2130,7 @@ RECT_TOOL(ExecuteMarkDoor)           RECT_TOOL(ExecuteCancelDoorMark)
 RECT_TOOL(ExecuteDesignateBuild)     RECT_TOOL(ExecuteCancelBuild)
 RECT_TOOL(ExecuteDesignateLadder)    RECT_TOOL(ExecuteDesignateFloor)
 RECT_TOOL(ExecuteDesignateRamp)      RECT_TOOL(ExecuteDesignateFurniture)
-RECT_TOOL(ExecuteDesignateDoor)
+RECT_TOOL(ExecuteDesignateDoor) RECT_TOOL(ExecuteDesignateFence)
 RECT_TOOL(ExecuteDesignateBelt)      RECT_TOOL(ExecuteRemoveBelt)
 RECT_TOOL(ExecuteDesignateDrain)     RECT_TOOL(ExecuteDesignateDrainOutlet)  RECT_TOOL(ExecuteRemoveDrain)
 RECT_TOOL(ExecuteDesignateShaft)     RECT_TOOL(ExecuteRemoveShaft)
@@ -2340,6 +2353,7 @@ static const ToolHandler toolHandlers[] = {
     [ACTION_WORK_RAMP]          = PAIR(ExecuteDesignateRamp, ExecuteCancelBuild),
     [ACTION_WORK_FURNITURE]     = PAIR(ExecuteDesignateFurniture, ExecuteCancelBuild),
     [ACTION_WORK_DOOR]          = PAIR(ExecuteDesignateDoor, ExecuteCancelBuild),
+    [ACTION_WORK_FENCE]         = PAIR(ExecuteDesignateFence, ExecuteCancelBuild),
     [ACTION_WORK_BELT]          = PAIR(ExecuteDesignateBelt, ExecuteRemoveBelt),
     [ACTION_WORK_DRAIN]         = PAIR(ExecuteDesignateDrain, ExecuteRemoveDrain),
     [ACTION_WORK_DRAIN_OUTLET]  = PAIR(ExecuteDesignateDrainOutlet, ExecuteRemoveDrain),
@@ -2500,9 +2514,20 @@ static const ActionOption optBelt = { .label = "Dir", .style = OPT_KEYED,
     .altKeys = { KEY_K, KEY_L, KEY_J, KEY_H, 0, 0 },
     .keysHint = "Arrows / PgUp lift / PgDn chute" };
 
-// Build recipe per category, R cycles (ctx = BuildCategory)
+// Build recipe per category, R cycles (ctx = BuildCategory, or OPT_FENCE: the fence tool's railing
+// and gate, which the wall and door tools then leave out)
+#define OPT_FENCE 100
+static bool RecipeIsFence(int recipe) { return recipe == CONSTRUCTION_RAILING || recipe == CONSTRUCTION_GATE; }
+static int OptRecipeIndices(int category, int idx[16]) {
+    if (category == OPT_FENCE) { idx[0] = CONSTRUCTION_RAILING; idx[1] = CONSTRUCTION_GATE; return 2; }
+    int all[16], n = 0;
+    int c = GetConstructionRecipeIndicesForCategory((BuildCategory)category, all, 16);
+    for (int i = 0; i < c; i++) if (!RecipeIsFence(all[i])) idx[n++] = all[i];
+    return n;
+}
 static int* OptRecipeVar(int category) {
     switch (category) {
+        case OPT_FENCE: return &selectedFenceRecipe;
         case BUILD_WALL: return &selectedWallRecipe;
         case BUILD_FLOOR: return &selectedFloorRecipe;
         case BUILD_LADDER: return &selectedLadderRecipe;
@@ -2513,12 +2538,12 @@ static int* OptRecipeVar(int category) {
 }
 void SelectBuildRecipe(int recipeIndex) {
     const ConstructionRecipe* r = GetConstructionRecipe(recipeIndex);
-    int* var = r ? OptRecipeVar(r->buildCategory) : NULL;
+    int* var = r ? OptRecipeVar(RecipeIsFence(recipeIndex) ? OPT_FENCE : (int)r->buildCategory) : NULL;
     if (var) *var = recipeIndex;
 }
 bool IsBuildRecipeSelected(int recipeIndex) {
     const ConstructionRecipe* r = GetConstructionRecipe(recipeIndex);
-    int* var = r ? OptRecipeVar(r->buildCategory) : NULL;
+    int* var = r ? OptRecipeVar(RecipeIsFence(recipeIndex) ? OPT_FENCE : (int)r->buildCategory) : NULL;
     return var && *var == recipeIndex;
 }
 static const char* OptRecipeCategoryLabel(int category) {
@@ -2528,26 +2553,27 @@ static const char* OptRecipeCategoryLabel(int category) {
         case BUILD_LADDER: return "Ladder";
         case BUILD_FURNITURE: return "Furniture";
         case BUILD_DOOR: return "Door";
+        case OPT_FENCE: return "Fence";
         default: return "?";
     }
 }
-static int OptRecipeCount(int category) { int idx[16]; return GetConstructionRecipeIndicesForCategory((BuildCategory)category, idx, 16); }
+static int OptRecipeCount(int category) { int idx[16]; return OptRecipeIndices(category, idx); }
 static const char* OptRecipeName(int category, int i) {
     int idx[16];
-    int n = GetConstructionRecipeIndicesForCategory((BuildCategory)category, idx, 16);
+    int n = OptRecipeIndices(category, idx);
     const ConstructionRecipe* r = (i >= 0 && i < n) ? GetConstructionRecipe(idx[i]) : NULL;
     return r ? r->name : "?";
 }
 static int OptRecipeGet(int category) {
     int idx[16];
-    int n = GetConstructionRecipeIndicesForCategory((BuildCategory)category, idx, 16);
+    int n = OptRecipeIndices(category, idx);
     int* sel = OptRecipeVar(category);
     for (int i = 0; i < n && sel; i++) if (idx[i] == *sel) return i;
     return -1;
 }
 static void OptRecipeSet(int category, int i) {
     int idx[16];
-    int n = GetConstructionRecipeIndicesForCategory((BuildCategory)category, idx, 16);
+    int n = OptRecipeIndices(category, idx);
     int* sel = OptRecipeVar(category);
     if (!sel || i < 0 || i >= n) return;
     *sel = idx[i];
@@ -2556,7 +2582,7 @@ static void OptRecipeSet(int category, int i) {
 }
 static int OptRecipeAt(int category, int i) {
     int idx[16];
-    int n = GetConstructionRecipeIndicesForCategory((BuildCategory)category, idx, 16);
+    int n = OptRecipeIndices(category, idx);
     return (i >= 0 && i < n) ? idx[i] : -1;
 }
 #define RECIPE_OPTION(cat) { .label = "Recipe", .style = OPT_CYCLE, .ctx = (cat), \
@@ -2567,6 +2593,7 @@ static const ActionOption optRecipeFloor = RECIPE_OPTION(BUILD_FLOOR);
 static const ActionOption optRecipeLadder = RECIPE_OPTION(BUILD_LADDER);
 static const ActionOption optRecipeFurniture = RECIPE_OPTION(BUILD_FURNITURE);
 static const ActionOption optRecipeDoor = RECIPE_OPTION(BUILD_DOOR);
+static const ActionOption optRecipeFence = RECIPE_OPTION(OPT_FENCE);
 
 // Sandbox tree species, T cycles
 static const MaterialType treeTypes[] = { MAT_OAK, MAT_PINE, MAT_BIRCH, MAT_WILLOW };
@@ -2590,6 +2617,7 @@ static const ActionOption* const actionOptions[] = {
     [ACTION_WORK_LADDER]     = &optRecipeLadder,
     [ACTION_WORK_FURNITURE]  = &optRecipeFurniture,
     [ACTION_WORK_DOOR]       = &optRecipeDoor,
+    [ACTION_WORK_FENCE]      = &optRecipeFence,
     [ACTION_WORK_BELT]       = &optBelt,
     [ACTION_WORK_FARM]       = &optCrop,
     [ACTION_SANDBOX_SCULPT]  = &optBrush,

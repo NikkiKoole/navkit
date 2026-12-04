@@ -153,6 +153,7 @@ typedef enum {
     ACTION_DRAW_LOT_BARRACKS,   // Draw > Town: a barracks (many beds, no toilet; appended)
     ACTION_DRAW_LOT_TOILETS,    // Draw > Town: public toilets (appended)
     ACTION_DRAW_LOT_MARKET,     // Draw > Town: a supermarket (all the bread, picked up free; appended)
+    ACTION_WORK_FENCE,          // Work > Build: railings and gates (a pen), its own tool (appended)
 } InputAction;
 
 // Current input state

@@ -754,6 +754,19 @@ const ActionDef ACTION_REGISTRY[] = {
         .canErase = true
     },
     {
+        .action = ACTION_WORK_FENCE,   // railings and gates: a pen for animals (choices: railing, gate)
+        .hints = { "L-drag designate", "R-drag cancel" },
+        .name = "FENCE",
+        .barDisplayText = "feNce",
+        .barKey = 'n',
+        .barUnderlinePos = 2,
+        .requiredMode = MODE_WORK,
+        .requiredSubMode = SUBMODE_BUILD,
+        .parentAction = ACTION_NONE,
+        .canDrag = true,
+        .canErase = true
+    },
+    {
         .action = ACTION_WORK_BELT,
         .hints = { "L-drag designate", "R-drag remove" },
         .name = "BELT",

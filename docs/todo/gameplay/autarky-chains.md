@@ -158,7 +158,11 @@ winter feed. Estimate for 1-4: a few sessions; the gate is the trickiest (movers
 - **Next for dairy:** cheese or butter (keeps longer: a churn / press in a workshop), a milk
   stand-in for hay-fed winter cows, and a calf drinking from its mother (less milk for people).
 
-**Next**: hay from a trough
+**Building tool** (2026-12-04, user's call "their own thing, for now"): Build > Structure >
+Fence (`ACTION_WORK_FENCE`, key n): railing or gate; the wall and door tools no longer list them.
+Survival / island offer it with sticks or planks.
+
+**Next**: hay from a trough (user's pick, 2026-12-04)
 (winter: no regrowth), species in the butcher table (a cow gives more than 3 meat), cow / calf
 look (drawn like any grazer today), milk.
 
@@ -174,6 +178,7 @@ today's chains a colony actually keeps going.
 
 ## Open questions for the user
 
-- Which lens is this for? Town (citizens running a food economy) and the colony + sims cross
-  both fit; survival less.
+- ~~Which lens is this for?~~ **Answered 2026-12-04: Town first, heading for a "hamburgerland"**
+  (a town that grows, raises and makes its own burger). Next livestock steps should land in Town
+  (a farm lot with a pasture, a dairy, a butcher shop), not only in scenarios.
 - How 20th century: farm-scale (tractor-free, horses) or factory-scale (bottling line, belts)?
