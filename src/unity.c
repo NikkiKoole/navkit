@@ -124,6 +124,7 @@
 #include "render/widetrack_draw.c"
 #include "render/tooltips.c"
 #include "render/inspector.c"
+#include "ui/dock.c"
 #include "render/play_hud.c"
 #include "render/ui_panels.c"
 

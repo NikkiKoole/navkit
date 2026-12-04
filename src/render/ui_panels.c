@@ -283,6 +283,7 @@ void DrawSoilPileRadius(float x, float y) {
 }
 
 void DrawUI(void) {
+    DockBeginFrame();   // the docked panels (src/ui/dock.h) ask for their room again
     if (!devUI) {
         DrawPlayerHUD();
         return;
