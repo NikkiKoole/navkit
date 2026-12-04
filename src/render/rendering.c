@@ -255,6 +255,33 @@ bool BarToolSprite(InputAction a, int recipe, int* sprite, Color* tint) {
         case ACTION_SANDBOX_GRASS:        *sprite = SPRITE_grass; return true;
         case ACTION_SANDBOX_TREE:         *sprite = SPRITE_tree_sapling_oak; return true;
         case ACTION_SANDBOX_BUSH:         *sprite = SPRITE_bush; return true;
+        // Stand-ins from the atlas until these get their own icons (docs/todo/ui/icon-list.md)
+        case ACTION_WORK_GATHER_REEDS:    *sprite = SPRITE_grass_taller; return true;
+        case ACTION_WORK_CHOP_FELLED:     *sprite = SPRITE_tree_trunk_oak; return true;
+        case ACTION_WORK_GATHER_TREE:     *sprite = SPRITE_tree_stick; return true;
+        case ACTION_WORK_HARVEST_BERRY:   *sprite = SPRITE_bush; return true;
+        case ACTION_WORK_KNAP:            *sprite = SPRITE_loose_rock; return true;
+        case ACTION_WORK_DIG_ROOTS:       *sprite = SPRITE_dirt; return true;
+        case ACTION_WORK_MINE:            *sprite = SPRITE_loose_rock; *tint = (Color){200, 200, 210, 255}; return true;
+        case ACTION_WORK_CHANNEL:         *sprite = SPRITE_ladder_down; return true;
+        case ACTION_WORK_DIG_RAMP:        *sprite = SPRITE_ramp_s; return true;
+        case ACTION_WORK_CLEAN:           *sprite = SPRITE_finish_messy; return true;
+        case ACTION_WORK_EXPLORE:         *sprite = SPRITE_at_sign; return true;
+        case ACTION_WORK_GATHER:          *sprite = SPRITE_crate_green; return true;
+        case ACTION_DRAW_ROAD:            *sprite = SPRITE_full_block; *tint = (Color){95, 95, 100, 255}; return true;
+        case ACTION_SANDBOX_WATER:        *sprite = SPRITE_medium_shade; *tint = (Color){70, 130, 230, 255}; return true;
+        case ACTION_SANDBOX_FIRE:         *sprite = SPRITE_medium_shade; *tint = (Color){240, 120, 40, 255}; return true;
+        case ACTION_SANDBOX_HEAT:         *sprite = SPRITE_light_shade; *tint = (Color){230, 70, 50, 255}; return true;
+        case ACTION_SANDBOX_COLD:         *sprite = SPRITE_light_shade; *tint = (Color){150, 210, 255, 255}; return true;
+        case ACTION_SANDBOX_SMOKE:        *sprite = SPRITE_medium_shade; *tint = (Color){120, 120, 120, 255}; return true;
+        case ACTION_SANDBOX_STEAM:        *sprite = SPRITE_light_shade; *tint = (Color){235, 235, 235, 255}; return true;
+        case ACTION_SANDBOX_LIGHT:        *sprite = SPRITE_middle_dot; *tint = (Color){255, 230, 120, 255}; return true;
+        case ACTION_SANDBOX_SCULPT:       *sprite = SPRITE_ramp_n; *tint = (Color){150, 110, 70, 255}; return true;
+        case ACTION_SANDBOX_MOVER:        *sprite = SPRITE_head; return true;
+        case ACTION_WORK_BLAST:           *sprite = SPRITE_loose_rock; *tint = (Color){230, 80, 60, 255}; return true;
+        case ACTION_DRAW_WORKSHOP_CAMPFIRE:    case ACTION_WORK_WORKSHOP_CAMPFIRE:
+        case ACTION_DRAW_WORKSHOP_GROUND_FIRE: case ACTION_WORK_WORKSHOP_GROUND_FIRE:
+            *sprite = SPRITE_tree_stick; *tint = (Color){240, 130, 50, 255}; return true;
         default: return false;
     }
 }

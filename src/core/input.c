@@ -3321,10 +3321,10 @@ int InputHelpLines(char lines[][64], int max) {
         if (gk->label) snprintf(lines[n++], 64, "%-13s %s", gk->label, gk->help);
         else snprintf(lines[n++], 64, "%s", gk->help);
     }
-    // The bottom bar (play_hud.c): keys from the tool tree (action_registry.h)
+    // The tool column (play_hud.c): keys from the tool tree (action_registry.h)
     static const char* const barLines[] = {
-        "--- Bottom bar ---",
-        "B O R P D     Open a tab (again: its next group)",
+        "--- Tool column (left) ---",
+        "B O R P D     Open a group's flyout (again: next)",
         "a letter      The tool with it underlined",
         "1-9           The picked tool's choice",
         "I             Now / by order (dev UI)",

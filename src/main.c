@@ -1716,9 +1716,7 @@ int main(int argc, char** argv) {
             // Inspector panel for the selection (src/render/inspector.c)
             Rectangle ip = InspectorPanelRect();
             if (ip.width > 0) ui_add_block_rect(ip);
-            // The bottom bar (src/render/play_hud.c), dev UI on or off
-            Rectangle hud = PlayHudRect();
-            if (hud.width > 0) ui_add_block_rect(hud);
+            PlayHudBlockRects();   // the tool column, its flyout, the tool strip (src/render/play_hud.c)
             Rectangle faces = FaceStripRect();   // top centre
             if (faces.width > 0) ui_add_block_rect(faces);
         }
