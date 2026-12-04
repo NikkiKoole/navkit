@@ -2878,6 +2878,7 @@ void CompleteBlueprint(int blueprintIdx) {
         else if (bp->recipeIndex == CONSTRUCTION_PIT_LATRINE) ft = FURNITURE_PIT_LATRINE;
         else if (bp->recipeIndex == CONSTRUCTION_TOILET) ft = FURNITURE_TOILET;
         else if (bp->recipeIndex == CONSTRUCTION_FIRE_BARREL) ft = FURNITURE_FIRE_BARREL;
+        else if (bp->recipeIndex == CONSTRUCTION_TROUGH) ft = FURNITURE_TROUGH;
         if (bp->recipeIndex == CONSTRUCTION_LEVER) PlaceMechanism(x, y, z, MECH_LEVER);
         else if (bp->recipeIndex == CONSTRUCTION_PRESSURE_PLATE) PlaceMechanism(x, y, z, MECH_PLATE);
         if (ft != FURNITURE_NONE) {

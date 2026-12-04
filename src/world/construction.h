@@ -121,6 +121,7 @@ typedef enum {
     CONSTRUCTION_LEVER,                  // 1 stage: 2 sticks + 1 rock (furniture category: a lever, mechanisms.h)
     CONSTRUCTION_PRESSURE_PLATE,         // 1 stage: 2 rocks (furniture category: a pressure plate, mechanisms.h)
     CONSTRUCTION_GATE,                   // 1 stage: 3 sticks or 3 planks (door category: CELL_GATE, people pass, animals don't)
+    CONSTRUCTION_TROUGH,                 // 1 stage: 2 planks or 2 logs (furniture category: a trough for hay)
     CONSTRUCTION_RECIPE_COUNT,
 } ConstructionRecipeIndex;
 

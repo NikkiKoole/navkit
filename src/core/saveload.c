@@ -607,6 +607,9 @@ bool SaveWorld(const char* filename) {
     // Furniture fuel (v117+): one float per saved furniture, in the order written above
     for (int i = 0; i < furnitureHighWater; i++)
         if (furniture[i].active) fwrite(&furnitureFuel[i], sizeof(float), 1, f);
+    // Furniture feed (v134+): bites of hay in a trough, the same order
+    for (int i = 0; i < furnitureHighWater; i++)
+        if (furniture[i].active) fwrite(&furnitureFeed[i], sizeof(float), 1, f);
     
     // === VIEW SECTION ===
     marker = MARKER_VIEW;
@@ -1806,6 +1809,9 @@ bool LoadWorld(const char* filename) {
         if (version >= V117_FURNITURE_FUEL) fread(&furnitureFuel[i], sizeof(float), 1, f);
         else furnitureFuel[i] = furniture[i].active ? GetFurnitureDef(furniture[i].type)->fuelHours : 0.0f;
     }
+    for (int i = 0; i < MAX_FURNITURE; i++) furnitureFeed[i] = 0.0f;
+    if (version >= V134_TROUGH)
+        for (int i = 0; i < furnitureCount && i < MAX_FURNITURE; i++) fread(&furnitureFeed[i], sizeof(float), 1, f);
     
     // === VIEW SECTION ===
     fread(&marker, sizeof(marker), 1, f);

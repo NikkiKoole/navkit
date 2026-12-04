@@ -162,7 +162,25 @@ winter feed. Estimate for 1-4: a few sessions; the gate is the trickiest (movers
 Fence (`ACTION_WORK_FENCE`, key n): railing or gate; the wall and door tools no longer list them.
 Survival / island offer it with sticks or planks.
 
-**Next**: hay from a trough (user's pick, 2026-12-04)
+## Hay and the trough (built 2026-12-05, save v134)
+
+- **Trough** (`FURNITURE_TROUGH`, recipe "Trough" in Furniture: 2 planks or 2 logs; survival /
+  island offer it with logs or planks): holds 20 bites of hay (`furnitureFeed[]`, saved after the
+  furniture fuel). Walked round; hover says "Trough: hay for 12 of 20 bites".
+- **Filling it** is the barrel's refuel job (`JOBTYPE_REFUEL`): a trough under half full gets
+  fodder instead of fuel: dried grass or straw (`ItemIsFodder`), 4 bites an item.
+- **Cows** (tame, hungry) go to a trough with hay when no grass is in reach or when under 30% full,
+  stand by it and eat a bite at a time (`LivestockTroughFor`, `AnimalAtTrough`, animals.c).
+  Grass first otherwise. Hay doesn't count for young (breeding still looks at grass only).
+- **Scenario `hay`** (in scenarios-check): a bare pen, 3 cows, a trough, 40 dried grass outside, one
+  worker. 6 game days: all 3 alive, ~92% full, 118 bites from the trough, 8 dried grass left
+  (without hay they starve in about 4 days). `--check`: bites within half a day, nobody dies or
+  gets out.
+- **Not yet:** making hay at scale (today: gather grass -> drying rack -> dried grass, or Town's
+  straw), a hay barn / stack, seasons in a scenario (winter: no regrowth, cows live on hay).
+
+**Next**: Town's pasture (lens: Town, hamburgerland), cheese / butter, butcher yields per
+species, cow / calf look.
 (winter: no regrowth), species in the butcher table (a cow gives more than 3 meat), cow / calf
 look (drawn like any grazer today), milk.
 

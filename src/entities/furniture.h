@@ -50,6 +50,7 @@ typedef enum {
     FURNITURE_SHOWER,      // washing
     FURNITURE_PIT_LATRINE, // survival: a seat over a dug pit (toilet comfort 1; dirties the floor around)
     FURNITURE_BOTTLE_MACHINE, // City 1999: hand in empty cans for their deposit, paid from the nearest shop's till (money.h)
+    FURNITURE_TROUGH,      // livestock: hay (dried grass, straw) haulers bring, hungry cows eat from it
     FURNITURE_TYPE_COUNT,
 } FurnitureType;
 
@@ -64,6 +65,7 @@ typedef struct {
     uint8_t sleepers;     // movers that rest on it at once (0 = 1); a double bed: 2
     uint8_t comfort;      // CAP_TOILET: 1 pit latrine, 2 toilet (higher is preferred; 0 = 2)
     float fuelHours;      // burns fuel: game hours a full load lasts (0 = needs none: a grate)
+    uint8_t feedBites;    // holds animal feed: bites a full one holds (0 = none; a trough)
 } FurnitureDef;
 
 typedef struct {
@@ -121,6 +123,16 @@ bool FurnitureNeedsFuel(int fi);             // burns fuel and is under half ful
 float FuelHoursOfItem(int itemType);         // what tossing one in adds (log 4 h, sticks 2 h, other fuel 1 h)
 void FurnitureAddFuel(int fi, int itemType);
 void FurnitureFuelTick(void);                // burn down by gameDeltaTime (sim tick)
+
+// Feed (a trough): furnitureFeed[i] is bites of hay in it. Haulers top it up under half full
+// (JOBTYPE_REFUEL, with fodder: dried grass or straw, FEED_BITES_PER_ITEM bites each); hungry tame
+// animals eat a bite at a time (animals.c).
+#define FEED_BITES_PER_ITEM 4
+extern float furnitureFeed[MAX_FURNITURE];
+bool ItemIsFodder(int itemType);             // dried grass, straw
+bool FurnitureNeedsFeed(int fi);             // holds feed and is under half full
+void FurnitureAddFeed(int fi, int itemType);
+bool FurnitureTakeBite(int fi);              // one bite out; false when empty
 // Radiant heat: what a mover on or next to a heat provider feels (Celsius, 0 = none),
 // whatever the air does (snow, wind): 30 + 8 x level. Body temperature heads for it.
 int FeltHeatAt(int x, int y, int z);   // providers with heatTemp keep their cell warm (temperature.c)

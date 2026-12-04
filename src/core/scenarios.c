@@ -6448,6 +6448,84 @@ static bool DairyCheck(char* why, int whyLen) {
     return true;
 }
 
+// hay: a bare pen (no grass at all, as in winter), three cows, a trough in the pen, dried grass in a
+// stockpile outside, one worker. The worker keeps the trough topped up (JOBTYPE_REFUEL with
+// fodder), hungry cows eat hay from it. Without the trough they starve in about four days.
+// --check: after half a day the cows ate from the trough; no cow starved, none out of the pen.
+static const int hayPen[4] = { 4, 6, 11, 13 };   // inside: x0, y0, x1, y1
+static float hayT0;
+static int hayBites0, hayHerd0, hayEscapes;
+static int HayHerd(void) {
+    int n = 0;
+    for (int i = 0; i < animalCount; i++) if (animals[i].active && animalLife[i].tame) n++;
+    return n;
+}
+
+static void SetupHay(void) {
+    hungerEnabled = thirstEnabled = energyEnabled = bladderEnabled = false;
+    endlessMoverMode = false;
+    animalRespawnEnabled = false;
+    groundWearEnabled = true;
+    seasonalAmplitude = 0;
+    const int* b = hayPen;
+    for (int x = b[0] - 1; x <= b[2] + 1; x++) { Rail(x, b[1] - 1, MAT_OAK); Rail(x, b[3] + 1, MAT_OAK); }
+    for (int y = b[1]; y <= b[3]; y++) { Rail(b[0] - 1, y, MAT_OAK); Rail(b[2] + 1, y, MAT_OAK); }
+    GRID(b[2] + 1, 9, 1) = CELL_GATE; SetWallMaterial(b[2] + 1, 9, 1, MAT_OAK);
+    for (int y = 0; y < gridHeight; y++)
+        for (int x = 0; x < gridWidth; x++) SetVegetation(x, y, 0, VEG_NONE);   // bare: no grazing anywhere
+    SpawnFurniture(b[2] - 1, 9, 1, FURNITURE_TROUGH, MAT_OAK);
+    BuildEntrances(); BuildGraph();
+    InvalidateLighting(); InvalidateRooms();
+    for (int c = 0; c < 3; c++) {
+        int idx = SpawnLivestockAt(SPECIES_COW, b[0] + 1 + c * 2, b[1] + 1 + c * 2, 1, true);
+        if (idx >= 0) animalLife[idx].fullness = 0.5f - 0.15f * c;   // getting hungry
+    }
+    CreateStockpile(18, 8, 1, 3, 3);
+    for (int i = 0; i < 2; i++) {
+        int it = SpawnItem((18 + i + 0.5f) * CELL_SIZE, 8.5f * CELL_SIZE, 1.0f, ITEM_DRIED_GRASS);
+        if (it >= 0) items[it].stackCount = 20;
+    }
+    SpawnMoverAt(22, 12, 1);
+    hayT0 = gameTime;
+    hayBites0 = troughBites;
+    hayHerd0 = HayHerd();
+    hayEscapes = 0;
+    currentViewZ = 1;
+    AddMessage("Hay: a bare pen with a trough, dried grass outside, one worker to fill it", GREEN);
+}
+
+static void HayTickStats(void) {
+    for (int i = 0; i < animalCount; i++) {
+        if (!animals[i].active || !animalLife[i].tame) continue;
+        int x = (int)(animals[i].x / CELL_SIZE), y = (int)(animals[i].y / CELL_SIZE);
+        if (x < hayPen[0] || x > hayPen[2] || y < hayPen[1] || y > hayPen[3]) hayEscapes++;
+    }
+}
+
+static float HayDays(void) { return (gameTime - hayT0) / GameHoursToGameSeconds(24.0f); }
+
+static void HayPrintStats(void) {
+    int hay = 0;
+    for (int i = 0; i < itemHighWaterMark; i++) if (items[i].active && items[i].type == ITEM_DRIED_GRASS) hay += items[i].stackCount;
+    float feed = 0.0f, full = 0.0f;
+    for (int i = 0; i < furnitureHighWater; i++) if (furniture[i].active && furniture[i].type == FURNITURE_TROUGH) feed += furnitureFeed[i];
+    for (int i = 0; i < animalCount; i++) if (animals[i].active && animalLife[i].tame) full += animalLife[i].fullness;
+    int herd = HayHerd();
+    printf("Hay after %.1f game days: %d -> %d cows (%.0f%% full), %d trough bites, %.0f bites in the trough, %d dried grass left, %d escape ticks\n",
+           HayDays(), hayHerd0, herd, herd ? full / herd * 100.0f : 0.0f, troughBites - hayBites0, feed, hay, hayEscapes);
+}
+
+static bool HayCheck(char* why, int whyLen) {
+    if (hayEscapes > 0) { snprintf(why, (size_t)whyLen, "a cow got out of the pen (%d ticks)", hayEscapes); return false; }
+    if (HayHerd() < hayHerd0) { snprintf(why, (size_t)whyLen, "a cow died: %d -> %d", hayHerd0, HayHerd()); return false; }
+    if (HayDays() >= 0.5f && troughBites - hayBites0 < 3) {
+        snprintf(why, (size_t)whyLen, "only %d bites from the trough in half a day", troughBites - hayBites0); return false;
+    }
+    int v = RunStateAudit(false);
+    if (v != 0) { RunStateAudit(true); snprintf(why, (size_t)whyLen, "state audit: %d violations", v); return false; }
+    return true;
+}
+
 // pasture: livestock (docs/todo/gameplay/autarky-chains.md "Livestock"). Three walled pens on
 // tall grass, no seasons (grass always grows back at the same rate):
 //   pen 0, roomy (14x14): 2 cows. They graze, the grass grows back, they have calves.
@@ -7690,6 +7768,8 @@ static const Scenario scenarios[] = {
                    NULL,        SetupPenGate, PenGateTickStats, PenGatePrintStats, PenGateCheck, 34, 20},
     {"dairy",      "Livestock: three cows giving milk in a pen; workers take empty clay pots, milk them, bring the milk back and drink it",
                    NULL,        SetupDairy, DairyTickStats, DairyPrintStats, DairyCheck, 30, 20},
+    {"hay",        "Livestock: a bare pen (no grass, as in winter) with a trough; a worker keeps it filled with dried grass, the cows eat hay",
+                   NULL,        SetupHay, HayTickStats, HayPrintStats, HayCheck, 30, 20},
     {"throwhunt",  "Hunting deer that outrun people: a hunter with stones dazes them from a distance, one without can only chase",
                    NULL,        SetupThrowHunt, ThrowHuntTickStats, ThrowHuntPrintStats, ThrowHuntCheck, 40, 32},
     {"soak",       "Six walled basins with a puddle and a pond on grass, dirt, sand, clay, concrete, roofed concrete, no rain: how fast the water goes (soil-moisture.md)",

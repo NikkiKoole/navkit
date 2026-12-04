@@ -1256,6 +1256,24 @@ const ConstructionRecipe constructionRecipes[CONSTRUCTION_RECIPE_COUNT] = {
         .materialFromStage = 0,
         .materialFromSlot = 0,
     },
+    [CONSTRUCTION_TROUGH] = {
+        .name = "Trough",
+        .buildCategory = BUILD_FURNITURE,
+        .stageCount = 1,
+        .stages = {{
+            .inputs = {{
+                .alternatives = {{ .itemType = ITEM_PLANKS }, { .itemType = ITEM_LOG }},
+                .altCount = 2,
+                .count = 2,
+                .anyBuildingMat = false,
+            }},
+            .inputCount = 1,
+            .buildTime = 1.0f,   // built empty, haulers bring the hay
+        }},
+        .resultMaterial = MAT_NONE,    // the wood it was made of
+        .materialFromStage = 0,
+        .materialFromSlot = 0,
+    },
     [CONSTRUCTION_LEVER] = {
         .name = "Lever",
         .buildCategory = BUILD_FURNITURE,   // listed with furniture; completing it places a lever (mechanisms.h)

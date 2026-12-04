@@ -10,7 +10,7 @@
 #include "../entities/mover.h"
 
 // Current save version (bump when save format changes)
-#define CURRENT_SAVE_VERSION 133
+#define CURRENT_SAVE_VERSION 134
 
 // Minimum supported save version (older saves are rejected)
 #define MIN_SAVE_VERSION 82
@@ -188,6 +188,9 @@ _Static_assert(offsetof(Item, firstChild) == ITEM_V107_SIZE, "Item v107 layout m
 // and udder (v130-v132 read as AnimalLifeV132), livestockMilkDays and livestockUdderHours after
 // livestockBreedGrass. Older saves: no cow gives milk.
 #define V133_MILK 133
+// v134: hay troughs. FURNITURE_TROUGH and CONSTRUCTION_TROUGH (appended); furnitureFeed, one float
+// per saved furniture after the furniture fuel. Older saves: every trough empty (there were none).
+#define V134_TROUGH 134
 #define V127_ITEM_TYPE_COUNT 86
 #define V132_ITEM_TYPE_COUNT 87
 #define V122_MAX_STOCKPILES 64

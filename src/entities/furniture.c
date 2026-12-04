@@ -43,6 +43,8 @@ static const FurnitureDef furnitureDefs[FURNITURE_TYPE_COUNT] = {
     // Survival toilet ladder (docs/todo/gameplay/survival-toilet.md): bush < latrine < toilet
     [FURNITURE_BOTTLE_MACHINE] = { "Bottle Machine", 0.0f, false, 16, 0 },
     [FURNITURE_PIT_LATRINE]= { "Pit Latrine", 0.0f,   false, 11, CAP_TOILET, 0, 0, 0, 1 },
+    // Livestock: walked round (cows stand at it), holds 20 bites of hay
+    [FURNITURE_TROUGH]     = { "Trough",     0.0f,    true,  0,  CAP_NONE, 0, 0, 0, 0, 0.0f, 20 },
 };
 
 _Static_assert(sizeof(furnitureDefs) / sizeof(furnitureDefs[0]) == FURNITURE_TYPE_COUNT,
@@ -96,6 +98,7 @@ int SpawnFurniture(int x, int y, int z, FurnitureType type, uint8_t material) {
     f->material = material;
     f->occupant = -1;
     furnitureFuel[idx] = furnitureDefs[type].fuelHours;   // placed lit, with a full load
+    furnitureFeed[idx] = 0.0f;                            // a trough starts empty
     furnitureCount++;
     if (idx >= furnitureHighWater) furnitureHighWater = idx + 1;
     PlacesFurnitureChanged();
@@ -353,6 +356,30 @@ void FurnitureAddFuel(int fi, int itemType) {
     if (furnitureFuel[fi] > full) furnitureFuel[fi] = full;   // a full barrel spills the rest
     if (wasOut) EventLog("%s at (%d,%d,%d) lit again", furnitureDefs[furniture[fi].type].name,
                          furniture[fi].x, furniture[fi].y, furniture[fi].z);
+}
+
+float furnitureFeed[MAX_FURNITURE];
+
+bool ItemIsFodder(int itemType) { return itemType == ITEM_DRIED_GRASS || itemType == ITEM_STRAW; }
+
+bool FurnitureNeedsFeed(int fi) {
+    if (fi < 0 || fi >= MAX_FURNITURE || !furniture[fi].active) return false;
+    int full = furnitureDefs[furniture[fi].type].feedBites;
+    return full > 0 && furnitureFeed[fi] < full * 0.5f;
+}
+
+void FurnitureAddFeed(int fi, int itemType) {
+    if (fi < 0 || fi >= MAX_FURNITURE || !furniture[fi].active || !ItemIsFodder(itemType)) return;
+    int full = furnitureDefs[furniture[fi].type].feedBites;
+    if (full <= 0) return;
+    furnitureFeed[fi] += FEED_BITES_PER_ITEM;
+    if (furnitureFeed[fi] > full) furnitureFeed[fi] = (float)full;   // a full trough spills the rest
+}
+
+bool FurnitureTakeBite(int fi) {
+    if (fi < 0 || fi >= MAX_FURNITURE || !furniture[fi].active || furnitureFeed[fi] < 1.0f) return false;
+    furnitureFeed[fi] -= 1.0f;
+    return true;
 }
 
 void FurnitureFuelTick(void) {

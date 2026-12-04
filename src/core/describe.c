@@ -905,6 +905,18 @@ void DescribeCell(int x, int y, int z, DescLines* out) {
     if (ct == CELL_DOOR_OPEN) DescAdd(out, DESC_WARN, "Open: smoke, water and cold get through");
     if (ct == CELL_DOOR_LOCKED) DescAdd(out, DESC_BAD, "Locked: nobody gets through");
     if (ct == CELL_GATE) DescAdd(out, DESC_INFO, "Gate: people pass, animals don't");
+    int fi = GetFurnitureAt(x, y, z);
+    if (fi >= 0) {   // furniture: what it holds (a trough's hay, a barrel's fuel)
+        const FurnitureDef* fd = GetFurnitureDef(furniture[fi].type);
+        if (fd->feedBites > 0) {
+            int bites = (int)furnitureFeed[fi];
+            DescAdd(out, bites == 0 ? DESC_WARN : DESC_NORMAL, "%s: hay for %d of %d bites%s", fd->name, bites, fd->feedBites,
+                    FurnitureNeedsFeed(fi) ? " (to be topped up)" : "");
+        } else if (fd->fuelHours > 0.0f) {
+            DescAdd(out, furnitureFuel[fi] <= 0.0f ? DESC_WARN : DESC_NORMAL, "%s: fuel for %.1f of %.0f h", fd->name,
+                    furnitureFuel[fi], fd->fuelHours);
+        }
+    }
     if (CellIsDoor(ct) && ONE_WAY(x, y, z) >= ONEWAY_N && ONE_WAY(x, y, z) <= ONEWAY_W) {
         static const char* const ways[] = { "north", "east", "south", "west" };
         DescAdd(out, DESC_INFO, "One-way: pass %s only", ways[ONE_WAY(x, y, z) - ONEWAY_N]);

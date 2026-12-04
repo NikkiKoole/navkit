@@ -2656,7 +2656,9 @@ JobRunResult RunJob_DeliverToWorkshop(Job* job, void* moverPtr, float dt) {
 // Refuel job driver: fetch one fuel item, walk next to the barrel, toss it in (it burns)
 static int RefuelTarget(const Job* job) {
     int fi = GetFurnitureAt(job->targetMineX, job->targetMineY, job->targetMineZ);
-    return (fi >= 0 && GetFurnitureDef(furniture[fi].type)->fuelHours > 0.0f) ? fi : -1;
+    if (fi < 0) return -1;
+    const FurnitureDef* d = GetFurnitureDef(furniture[fi].type);
+    return (d->fuelHours > 0.0f || d->feedBites > 0) ? fi : -1;
 }
 
 JobRunResult RunJob_Refuel(Job* job, void* moverPtr, float dt) {
@@ -2731,8 +2733,9 @@ JobRunResult RunJob_Refuel(Job* job, void* moverPtr, float dt) {
         if (distSq < DROP_RADIUS * DROP_RADIUS) {
             int type = items[itemIdx].type;
             job->carryingItem = -1;
-            DeleteItem(itemIdx);   // into the fire
-            FurnitureAddFuel(fi, type);
+            DeleteItem(itemIdx);   // into the fire, or the trough
+            if (GetFurnitureDef(furniture[fi].type)->feedBites > 0) FurnitureAddFeed(fi, type);
+            else FurnitureAddFuel(fi, type);
             return JOBRUN_DONE;
         }
         return JOBRUN_RUNNING;
@@ -2741,14 +2744,16 @@ JobRunResult RunJob_Refuel(Job* job, void* moverPtr, float dt) {
 }
 
 // WorkGiver_Refuel: the nearest burning barrel under half full that nobody is already
-// refuelling gets the nearest reachable fuel item (sticks, a log, ...)
+// refuelling gets the nearest reachable fuel item (sticks, a log, ...); a trough under half full
+// gets fodder (dried grass, straw) the same way
 int WorkGiver_Refuel(int moverIdx) {
     Mover* m = &movers[moverIdx];
     if (!m->capabilities.canHaul) return -1;
     int moverZ = (int)m->z;
 
     for (int fi = 0; fi < furnitureHighWater; fi++) {
-        if (!FurnitureNeedsFuel(fi)) continue;
+        bool feed = FurnitureNeedsFeed(fi);
+        if (!feed && !FurnitureNeedsFuel(fi)) continue;
         const Furniture* f = &furniture[fi];
         if (f->z != moverZ) continue;
         if (!JobInRange(moverIdx, f->x, f->y, f->z)) continue;
@@ -2781,7 +2786,7 @@ int WorkGiver_Refuel(int moverIdx) {
             if (!item->active || item->reservedBy != -1) continue;
             if (item->state != ITEM_ON_GROUND && item->state != ITEM_IN_STOCKPILE) continue;
             if (item->unreachableCooldown > 0.0f) continue;
-            if (!ItemIsFuel(item->type)) continue;
+            if (feed ? !ItemIsFodder(item->type) : !ItemIsFuel(item->type)) continue;
             if ((int)item->z != moverZ) continue;
             int cellX = (int)(item->x / CELL_SIZE), cellY = (int)(item->y / CELL_SIZE);
             if (!IsCellWalkableAt((int)item->z, cellY, cellX)) continue;
@@ -4967,7 +4972,7 @@ static void AssignJobs_P2b_PassiveDelivery(void) {
 __attribute__((noinline))
 static void AssignJobs_P2g_Refuel(void) {
     bool any = false;
-    for (int fi = 0; fi < furnitureHighWater && !any; fi++) any = FurnitureNeedsFuel(fi);
+    for (int fi = 0; fi < furnitureHighWater && !any; fi++) any = FurnitureNeedsFuel(fi) || FurnitureNeedsFeed(fi);
     if (!any) return;
     int* idleCopy = (int*)malloc(idleMoverCount * sizeof(int));
     if (!idleCopy) return;

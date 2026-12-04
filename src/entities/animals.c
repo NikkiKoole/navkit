@@ -385,6 +385,41 @@ static bool ScanForGrass(int cx, int cy, int cz, int radius, int* outX, int* out
     return ScanForGrassFrom((cx + 0.5f) * CELL_SIZE, (cy + 0.5f) * CELL_SIZE, cz, radius, outX, outY);
 }
 
+// A trough with hay a hungry tame animal can get to (within TROUGH_SEARCH_RADIUS, in sight or a
+// short route away): its furniture index and the open cell beside it nearest the animal; -1 = none
+#define TROUGH_SEARCH_RADIUS 24
+#define TROUGH_EAT_REACH 1.4f   // cells from the trough's centre: close enough to eat from it
+int troughBites = 0;            // bites tame animals took from troughs (not saved; scenarios read it)
+static int LivestockTroughFor(const Animal* a, int cz, int* outX, int* outY) {
+    int cx = (int)(a->x / CELL_SIZE), cy = (int)(a->y / CELL_SIZE);
+    int best = -1;
+    float bestD = 1e30f;
+    static const int dirs[4][2] = {{1,0},{-1,0},{0,1},{0,-1}};
+    for (int fi = 0; fi < furnitureHighWater; fi++) {
+        const Furniture* f = &furniture[fi];
+        if (!f->active || f->z != cz || GetFurnitureDef(f->type)->feedBites == 0 || furnitureFeed[fi] < 1.0f) continue;
+        if (abs(f->x - cx) > TROUGH_SEARCH_RADIUS || abs(f->y - cy) > TROUGH_SEARCH_RADIUS) continue;
+        for (int d = 0; d < 4; d++) {
+            int sx = f->x + dirs[d][0], sy = f->y + dirs[d][1];
+            if (sx < 0 || sy < 0 || sx >= gridWidth || sy >= gridHeight || !AnimalCellOpen(sx, sy, cz)) continue;
+            float dx = (sx + 0.5f) * CELL_SIZE - a->x, dy = (sy + 0.5f) * CELL_SIZE - a->y;
+            float dd = dx * dx + dy * dy;
+            if (dd >= bestD) continue;
+            int rx, ry;
+            if (!AnimalLineClear(a->x, a->y, sx, sy, cz) && !AnimalRouteStep(cx, cy, cz, sx, sy, &rx, &ry)) continue;
+            bestD = dd; best = fi; *outX = sx; *outY = sy;
+        }
+    }
+    return best;
+}
+
+// Close enough to trough fi to eat from it
+static bool AnimalAtTrough(const Animal* a, int fi) {
+    if (fi < 0) return false;
+    float dx = (furniture[fi].x + 0.5f) * CELL_SIZE - a->x, dy = (furniture[fi].y + 0.5f) * CELL_SIZE - a->y;
+    return dx * dx + dy * dy <= (TROUGH_EAT_REACH * CELL_SIZE) * (TROUGH_EAT_REACH * CELL_SIZE);
+}
+
 // Check if the target cell is still valid for walking to
 static bool IsTargetValid(int tx, int ty, int tz) {
     if (tx < 0 || tx >= gridWidth || ty < 0 || ty >= gridHeight) return false;
@@ -754,13 +789,35 @@ static void BehaviorSteeringGrazer(Animal* a, float dt) {
     // cell every tick kept grazers walking past the grass, too fast to ever graze)
     bool settle = !panicked && AnimalWantsGrass(a) && cx >= 0 && cx < gridWidth && cy >= 0 && cy < gridHeight &&
                   GrassAt(cx, cy, cz) > VEG_NONE;
+    // A hungry tame animal at a trough with hay eats there (the grass check below would walk it off)
+    int trough = -1;
+    bool atTrough = false;
+    const AnimalLife* life = &animalLife[a - animals];
+    if (!panicked && life->tame && AnimalWantsGrass(a)) {
+        int tsx, tsy;
+        trough = LivestockTroughFor(a, cz, &tsx, &tsy);
+        atTrough = AnimalAtTrough(a, trough) && life->fullness < 0.9f;
+        if (atTrough) settle = true;
+    }
     if (!panicked && !settle) {
         int grassX, grassY;
         bool foundGrass = AnimalWantsGrass(a) && ScanForGrassFrom(a->x, a->y, cz, ANIMAL_SCAN_RADIUS, &grassX, &grassY);
         // A hungry tame animal grazed its patch bare: look further across its pen
-        if (!foundGrass && animalLife[a - animals].tame && AnimalWantsGrass(a))
+        if (!foundGrass && life->tame && AnimalWantsGrass(a))
             foundGrass = ScanForGrassFrom(a->x, a->y, cz, ANIMAL_SCAN_RADIUS * 3, &grassX, &grassY);
-        if (foundGrass) {
+        // No grass left, or getting hungry: the trough (hay), if there is one with some in it
+        int tsx = -1, tsy = -1;
+        if (trough >= 0 && (!foundGrass || life->fullness < 0.3f)) trough = LivestockTroughFor(a, cz, &tsx, &tsy);
+        else trough = -1;
+        if (trough >= 0) {
+            Vector2 standPos = { (tsx + 0.5f) * CELL_SIZE, (tsy + 0.5f) * CELL_SIZE };
+            int stepX, stepY;
+            if (!AnimalLineClear(a->x, a->y, tsx, tsy, cz) && AnimalRouteStep(cx, cy, cz, tsx, tsy, &stepX, &stepY)) {
+                standPos = (Vector2){ (stepX + 0.5f) * CELL_SIZE, (stepY + 0.5f) * CELL_SIZE };
+                followingRoute = true;
+            }
+            ctx_interest_seek(&steeringCtx, boid.pos, standPos, 1.0f);
+        } else if (foundGrass) {
             Vector2 grassPos = { (grassX + 0.5f) * CELL_SIZE, (grassY + 0.5f) * CELL_SIZE };
             int stepX, stepY;
             if (!AnimalLineClear(a->x, a->y, grassX, grassY, cz) &&
@@ -917,6 +974,20 @@ static void BehaviorSteeringGrazer(Animal* a, float dt) {
     cx = (int)(a->x / CELL_SIZE);
     cy = (int)(a->y / CELL_SIZE);
     if (cx >= 0 && cx < gridWidth && cy >= 0 && cy < gridHeight) {
+        if (atTrough && currentSpeed < STEERING_GRAZE_SPEED_THRESHOLD) {   // hay from the trough
+            a->grazeTimer += dt;
+            a->state = ANIMAL_GRAZING;
+            if (a->grazeTimer >= GameHoursToGameSeconds(ANIMAL_GRAZE_TIME_GH)) {
+                a->grazeTimer = 0.0f;
+                AnimalLife* l = &animalLife[a - animals];
+                if (FurnitureTakeBite(trough) && l->species < SPECIES_COUNT) {
+                    l->fullness += speciesDefs[l->species].fullnessPerBite;
+                    if (l->fullness > 1.0f) l->fullness = 1.0f;
+                    troughBites++;
+                }
+            }
+            return;
+        }
         if (currentSpeed < STEERING_GRAZE_SPEED_THRESHOLD) {
             VegetationType veg = GrassAt(cx, cy, cz);
             if (veg > VEG_NONE && AnimalWantsGrass(a)) {

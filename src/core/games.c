@@ -779,6 +779,7 @@ static bool HasSticksOrPlanks(const GameToolContext* c) { return c->hasSticks ||
     {HUD_TAB_BUILD,  "Build Railing",    ACTION_WORK_FENCE,     CONSTRUCTION_RAILING,     HasSticksOrPlanks}, \
     {HUD_TAB_BUILD,  "Build Gate",       ACTION_WORK_FENCE,     CONSTRUCTION_GATE,        HasSticksOrPlanks}, \
     {HUD_TAB_BUILD,  "Build Fire Barrel", ACTION_WORK_FURNITURE, CONSTRUCTION_FIRE_BARREL, HasPlanks}, \
+    {HUD_TAB_BUILD,  "Build Trough",     ACTION_WORK_FURNITURE, CONSTRUCTION_TROUGH,      HasLogsOrPlanks}, \
     {HUD_TAB_BUILD,  "Build Belt",       ACTION_WORK_BELT,              -1, HasPlanks}, \
     {HUD_TAB_BUILD,  "Build Elevator",   ACTION_WORK_SHAFT,             -1, HasPlanks}, \
     {HUD_TAB_BUILD,  "Open/Close Doors", ACTION_WORK_OPERATE_DOOR,      -1, NULL}

@@ -178,6 +178,7 @@ static int FurnitureSprite(FurnitureType type) {
         case FURNITURE_BATH:        return SPRITE_lower_half;   // placeholder, tinted white-blue
         case FURNITURE_SHOWER:      return SPRITE_tile_border;  // placeholder, tinted light blue
         case FURNITURE_PIT_LATRINE: return SPRITE_toilet;       // placeholder, tinted earth brown
+        case FURNITURE_TROUGH:      return SPRITE_lower_half;   // placeholder, tinted wood
         default:                    return SPRITE_generic;
     }
 }
@@ -198,6 +199,7 @@ static Color FurnitureTint(FurnitureType type) {
         case FURNITURE_BATH:        return (Color){230, 240, 255, 255};
         case FURNITURE_SHOWER:      return (Color){150, 210, 240, 255};
         case FURNITURE_PIT_LATRINE: return (Color){140, 100, 60, 255};
+        case FURNITURE_TROUGH:      return (Color){160, 120, 70, 255};
         default:                    return WHITE;
     }
 }
@@ -217,6 +219,7 @@ bool BarToolSprite(InputAction a, int recipe, int* sprite, Color* tint) {
             case CONSTRUCTION_PIT_LATRINE:    ft = FURNITURE_PIT_LATRINE; break;
             case CONSTRUCTION_TOILET:         ft = FURNITURE_TOILET; break;
             case CONSTRUCTION_FIRE_BARREL:    ft = FURNITURE_FIRE_BARREL; break;
+            case CONSTRUCTION_TROUGH:         ft = FURNITURE_TROUGH; break;
             case CONSTRUCTION_LEVER:          *sprite = SPRITE_lever_on; return true;
             case CONSTRUCTION_PRESSURE_PLATE: *sprite = SPRITE_plate_up; return true;
             default: return false;
