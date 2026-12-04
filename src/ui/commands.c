@@ -345,6 +345,7 @@ static void RunSpawnMovers(const CmdValue* v) {
     if (v[1].choice == 0) AddMoversDemo(v[0].i);
     else SpawnMoversDemo(v[0].i);
 }
+static void RunAddMovers(const CmdValue* v) { AddMoversDemo(v[0].i); }
 
 // find: search every table row (src/ui/find.c), or browse its tree with a leading '/'
 static void FindSay(const char* line) { Say(WHITE, "%s", line); printf("%s\n", line); }
@@ -1235,6 +1236,8 @@ static const CommandDef commandTable[] = {
       2, { { .name = "n", .type = CARG_INT, .lo = 1, .hi = 100000 }, { .name = "mode", .type = CARG_CHOICE, .optional = true,
            .choices = addChoices, .choiceCount = 1 } },
       RunSpawnMovers, NULL },
+    { "addmovers", "Entities/Movers", "Add N wandering movers, keeping the ones there are",
+      1, { { .name = "n", .type = CARG_INT, .lo = 1, .hi = 100000 } }, RunAddMovers, NULL },
 };
 #define COMMAND_COUNT ((int)(sizeof(commandTable) / sizeof(commandTable[0])))
 
