@@ -6,6 +6,10 @@
 > `large-worlds.md` (what big maps cost, measured) and `../../vision/infinite-world-exploration.md`
 > (endless world research). Numbers are measured unless marked as estimates.
 >
+> **Endless world, where we are (2026-12-04):** see "Toward an endless world: where we are":
+> groundwork done, steps 4-9 untouched; recommended first: a growing world that never unloads
+> (steps 4-5 only).
+>
 > **Key finding (2026-11-23): a much taller world costs little more.** On generated terrain the
 > content of the world sits in a band 2-4 levels thick around the ground; everything above is
 > air and below is rock. With per-block palettes, memory follows the land surface, not the
@@ -699,6 +703,48 @@ general-purpose allocator (~150 lines total):
 - Arenas don't make 2048 fit by themselves: the density work (narrower types, sparse layers)
   decides that.
 - Only useful from step 2 on: before the accessor, every layer is still a fixed-size array.
+
+## Toward an endless world: where we are (2026-12-04)
+
+Asked by the user: how far are we from a world that streams in? Short answer: the storage
+groundwork is done, so a much bigger map is close; true streaming (chunks load as you come
+near, are saved and dropped as you leave) is steps 4-9 below, all untouched, and step 7
+(movers, items and jobs in unloaded chunks) is the hardest.
+
+**Done, and useful for streaming:**
+- One accessor (`GRID(x,y,z)` etc.); `CellIndex` is the only place that knows the layout.
+- Chunk-major storage (16x16 chunk columns), layers sized to the map at runtime (no cap).
+- Sparse layers: water, fire, smoke, steam, farm, designations take memory only where used.
+- Coarse mover routes: a route can point into an area that isn't loaded.
+- Local HPA* updates per chunk (what loading/unloading a chunk would do to the graph).
+- Seeds (`--seed`), reproducible per world; block palettes measured (height is cheap).
+
+**What still assumes one fixed map (counted 2026-12-04):**
+- `gridWidth` appears 931 times in 68 files in `src/`; 235 loops run `x < gridWidth` over the
+  whole map, most in `src/simulation/` (16 files), then `world/`, `core/`, `entities/`.
+- `CellIndex` uses lookup tables sized to the map (`cellIndexTabX/Y`) and packs z into 4 bits
+  (`MAX_GRID_DEPTH == 16`).
+- The generators (`island_gen.c`, `field_gen.c`, the terrain generators) work on the whole map at
+  once: rivers, caves and the "everything walkable is one piece" fix look across it.
+- Entity arrays are fixed pools (`MAX_MOVERS` 10000, `MAX_ITEMS` 25000, `MAX_JOBS` 10000, ...);
+  fine for a growing world, but nothing knows which chunk an entity belongs to for unloading.
+
+**Two ways to get "endless" (pick before starting):**
+
+| option | steps needed | skips | estimate |
+|---|---|---|---|
+| **A. Growing world, never unloads**: new chunks are generated from the seed when the colony nears the edge; everything stays in memory | 4, 5 (+ palettes for the "what a cell is" layers to go well past 2048) | 6-9 (unload, entities off-map, delta saves, fast-forward) | a few weeks |
+| **B. Full streaming** (Minecraft / Cataclysm): load/unload ring, entities abstracted, saves store changes per chunk | 4-9 | nothing | many weeks |
+
+**Recommendation: A first.** It skips the four hardest steps and a few thousand cells across
+already fit in memory (more with palettes). For the colony + sims cross (a small group you care
+about one by one) that feels endless. Its real work: the per-chunk generator (likely driven by a
+coarse overview map, see the infinite-world doc section 9) and turning the whole-map sim loops
+into loops over existing / active chunks. B only pays off if the player should travel arbitrarily
+far from the colony. A does not block B: steps 4 and 5 are the first steps of B too.
+
+**Open question for the user:** which lens is it for? The vision (a closed loop to watch) fits a
+bounded colony; an endless world fits the survival / exploration lens (Cataclysm-like) better.
 
 ## Steps toward an endless world (after 1-3)
 
