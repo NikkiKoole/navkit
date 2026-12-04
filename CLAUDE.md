@@ -268,14 +268,23 @@ that, sit there, go there; Shift+E appends): `src/entities/action_queue.c`.
 New per-entity actions go there too; object-level ones as a row in the `SelectionVerb` table
 (name, label, key, run): the hover keys, the inspector's button row and the `?` help panel read it.
 
-The bottom bar (`src/render/play_hud.c`, bottom left, dev UI on or off) has the tabs
-Build / Objects / Orders / People and, with the dev UI,
-Dev. A tab says what a tool is, the game says how (now, by order, bought). Tools are placed by
-`ActionPlace()` (action_registry.c: tab, group, dev flag; a new registry row lands by its mode,
-or set `.tab` / `.group`); games offer them with `GameDef.allTools` or their tool list
-(`GameToolStateOf`: offered / locked = greyed / hidden). Keys: b o r p d open a tab (again: next
-group), a tool's letter is underlined (`ToolKey`, fixed per tool), 1-9 its choice, Esc puts it
-down then closes. Console `tooltree [all]`, `bar <tab> [group]`. Bottom right: the view strip (Z, idle, front view, help). Plan: `docs/todo/ui-redesign.md`.
+The tool column (`src/render/play_hud.c`, bottom left, dev UI on or off): one icon per group of
+the tool tree (a fixed picture per group, `GroupLook`), build / objects / orders / dev (dev UI
+only) with a gap between them, people last. A click opens the group's list (its name on top),
+which stays open while a tool from it is in hand; that tool's choices (its `ActionOption`:
+material, dir, ...) open right of its row: group > tool > choice. Click the lit tool or the
+group's icon to put it down; mouse hints along the bottom edge. Under the column: Z and idle.
+Top right: the speed bar above the clock. Top left: the game menu button (Esc opens the same
+menu when there's nothing to back out of: new game, save, load, keys, dev tools, quit). Panels
+are placed by the dock layer (`src/ui/dock.c`: `Dock` to an edge, `DockPopover` beside a rect,
+everything docked blocks world clicks, one look `DOCK_*`): new screen panels go through it.
+A tool's place: `ActionPlace()` (action_registry.c: tab = section, group, dev flag; a new
+registry row lands by its mode, or set `.tab` / `.group`); games offer tools with
+`GameDef.allTools` or their tool list (`GameToolStateOf`: offered / locked = greyed / hidden).
+Keys: b o r p d open a section's first group (again: next group), a tool's letter is underlined
+(`ToolKey`), 1-9 its choice, Esc steps back (tool, list, selection, then the menu). Console
+`tooltree [all]`, `bar <tab> [group]`, `menu`, `frontview`. Plan and what's next:
+`docs/todo/ui-redesign.md` "Plan 2026-12-04".
 
 ## Scenarios
 

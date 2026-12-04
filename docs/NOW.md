@@ -2,7 +2,7 @@
 
 > Read this first: what the project is today, in one minute. Keep it short and current
 > (rewrite it, don't append; the changelog is "Recently active" in `todo/INDEX.md`).
-> Last updated 2026-11-29.
+> Last updated 2026-12-04.
 
 ## What this is
 
@@ -66,7 +66,12 @@ The UI should support different ways of playing on the same engine:
 - **a UI built from data for a scenario/game**: a game says which tools, panels and verbs it shows
 
 Already in place: games table (`src/core/games.c`), settings / commands / verbs as table rows,
-find palette, selection + inspector, play HUD tabs. Plans: `todo/ui/game-structure.md`,
+find palette (also the home of every dev setting and command: the dev sidebar is gone),
+selection + inspector, and since 2026-12-04 the left tool column (group > tool > choice, now /
+order for every order tool with the dev UI), the dock layer for panels (`src/ui/dock.c`), speed
+bar and game menu (Esc). Where we are and the next candidates (click the world for what fits
+there, regroup Structure, tool shape, icons): `todo/ui-redesign.md` "Plan 2026-12-04".
+Plans: `todo/ui/game-structure.md`,
 `todo/ui/find-palette.md`, `todo/ui-redesign.md`. Sketches live in **dreamengine**:
 `docs/design/navkit-ui-sketches.md`, `docs/design/nk-navkit-wishlist.md`, and the playable
 `tools/carts/nk-*.c` carts (nk-toolbar, nk-find, nk-build, nk-sandbox, nk-survival, nk-colony,

@@ -57,9 +57,12 @@ Save files use hex markers for readability: `MARKER_GRIDS` (0x47524944), `MARKER
 ## Input System
 
 - Action registry: one row per tool in `ACTION_REGISTRY[]` (mode/submode/parent still say what
-  kind of tool it is: the handlers and the twin pairs use them). Where it sits in the bottom bar
-  and its key: `ActionPlace` / `ToolKey` (tab, group, letter; docs/todo/ui-redesign.md). The old
-  key chains (W B W ...) and the Draw/Work/Sandbox bar are gone (2026-11-30).
+  kind of tool it is: the handlers and the twin pairs use them). Where it sits in the tool
+  column (render/play_hud.c) and its key: `ActionPlace` / `ToolKey` (section, group, letter;
+  docs/todo/ui-redesign.md). The old key chains (W B W ...) and the Draw/Work/Sandbox bar are
+  gone (2026-11-30); the bottom bar became the left column (2026-12-04).
+- Esc steps back: tool in hand, the open group list, the selection, then the game menu
+  (`GameMenuSetOpen`, play_hud.c; it pauses the game and takes the input while open).
 - Tool options (draw material 1-9, recipe R, ramp/belt direction, brush, torch, crop, tree T):
   one `ActionOption` per tool in `input.c` `actionOptions[]`; the option bar and the keys are
   made from it. Draw materials: the `drawMaterials` table (`DrawMaterialFor`). Mouse hints per
