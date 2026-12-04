@@ -123,7 +123,7 @@ winter feed. Estimate for 1-4: a few sessions; the gate is the trickiest (movers
 
 **Next**: hay from a trough
 (winter: no regrowth), species in the butcher table (a cow gives more than 3 meat), cow / calf
-look (drawn like any grazer today; `rendering.c` has another session's work in it), milk.
+look (drawn like any grazer today), milk.
 
 ## Proposed order
 
