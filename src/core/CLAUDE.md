@@ -68,6 +68,9 @@ Save files use hex markers for readability: `MARKER_GRIDS` (0x47524944), `MARKER
   the Work side, done now (Draw) or by order (Work) per `buildNow` with the dev UI on (player
   bars always order); `InputMode_HowOf` picks the side, I or the bar's now/order switch flips it
   (`InputMode_FlipHow`). Games set it (`GameDef.buildNow`).
+  Order tools without a twin (belt, door, mine, chop, ...) get the same switch (`ActionHasHow`):
+  done now, `FinishOrdersIn` (input.c) finishes what the drag just marked with the job's own
+  completion (`FinishDesignationNow` / `FinishBlueprintNow`, designations.c), no worker.
 
 ## Time System
 

@@ -524,6 +524,11 @@ void DeliverMaterialToBlueprintUnits(int blueprintIdx, int itemIdx, int reserved
 // Converts floor to wall and removes the blueprint
 void CompleteBlueprint(int blueprintIdx);
 
+// Orders done now, without a worker (the dev UI's "now" for tools that only make orders):
+// what the job calls when it finishes. False for orders that need a person (explore, blast, ...).
+bool FinishDesignationNow(int x, int y, int z);
+void FinishBlueprintNow(int blueprintIdx);   // every stage at once
+
 // Count active blueprints
 int CountBlueprints(void);
 

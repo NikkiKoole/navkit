@@ -1624,6 +1624,17 @@ void ToolBarLabel(const char* text, char* out, int size) {
     out[n] = 0;
 }
 
+bool ActionHasHow(InputAction action) {
+    const ActionDef* d = GetActionDef(action);
+    if (d->twin != ACTION_NONE) return true;
+    if (d->requiredMode != MODE_WORK) return false;
+    switch (action) {   // orders that need a person, or aren't orders: no "now"
+        case ACTION_WORK_EXPLORE: case ACTION_WORK_HUNT: case ACTION_WORK_GATHER: case ACTION_WORK_BLAST:
+            return false;
+        default: return true;
+    }
+}
+
 bool IsBarTool(const ActionDef* d) {
     if (d->action == ACTION_NONE || !d->barDisplayText) return false;
     if (d->requiredMode == MODE_DRAW && d->twin != ACTION_NONE) return false;

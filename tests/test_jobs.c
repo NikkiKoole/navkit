@@ -3702,6 +3702,53 @@ describe(mining_designation) {
     }
 }
 
+// The dev UI's "now" for order tools: what a worker's job finishes, done at once (designations.h)
+describe(orders_done_now) {
+    it("finishes a mine order without a worker: floor, stone dropped, order gone") {
+        InitTestGridFromAscii(
+            ".....\n"
+            ".###.\n"
+            ".....\n");
+        InitDesignations();
+        ClearItems();
+        expect(DesignateMine(2, 1, 0));
+        expect(FinishDesignationNow(2, 1, 0));
+        expect(!CellIsSolid(GRID(2, 1, 0)));
+        expect(!HasMineDesignation(2, 1, 0));
+        expect(activeDesignationCount == 0);
+        expect(itemCount > 0);
+    }
+
+    it("leaves a cell without an order alone") {
+        InitTestGridFromAscii(
+            ".....\n"
+            ".###.\n"
+            ".....\n");
+        InitDesignations();
+        expect(!FinishDesignationNow(2, 1, 0));
+        expect(CellIsSolid(GRID(2, 1, 0)));
+    }
+
+    it("builds a belt and a door blueprint at once") {
+        InitTestGridFromAscii(
+            ".....\n"
+            "##.##\n"
+            ".....\n");
+        InitDesignations();
+        ClearItems();
+        int belt = CreateBeltBlueprint(1, 0, 0, 0);
+        expect(belt >= 0);
+        FinishBlueprintNow(belt);
+        expect(!blueprints[belt].active);
+        expect(blueprintCount == 0);
+        int door = CreateRecipeBlueprint(2, 1, 0, CONSTRUCTION_POLE_DOOR);
+        expect(door >= 0);
+        FinishBlueprintNow(door);
+        expect(!blueprints[door].active);
+        expect(CellIsDoor(GRID(2, 1, 0)));
+    }
+}
+
 describe(mining_job_assignment) {
     it("should assign mine job to mover when adjacent floor exists") {
         // Wall with floor below it
@@ -15103,6 +15150,7 @@ int main(int argc, char* argv[]) {
     
     // Mining/digging tests
     test(mining_designation);
+    test(orders_done_now);
     test(mining_job_assignment);
     test(mining_job_execution);
     test(mining_multiple_designations);

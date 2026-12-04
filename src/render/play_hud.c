@@ -555,7 +555,7 @@ static void ChoicesColumn(Rectangle anchor, const GameToolContext* ctx) {
             index[n++] = i;
         }
     }
-    bool how = devUI && GetActionDef(picked)->twin != ACTION_NONE;
+    bool how = devUI && ActionHasHow(picked);   // now or by order
     if (o) snprintf(name, sizeof(name), "%s", BarLower(o->label));   // the tool is lit in its list: head with what is chosen
     if (n == 0 && !how) return;   // nothing to choose
 
@@ -605,6 +605,8 @@ static void DrawToolHints(void) {
     if (hw <= 0) return;
     Rectangle strip = ViewStripRect();
     float hx = (GetScreenWidth() - hw) / 2, hy = strip.y + (strip.height - HINTS_FONT) / 2;
+    if (hx + hw > strip.x - 16) hx = strip.x - 16 - hw;   // a long line: kept left of the view strip
+    if (hx < COL_ICON + 2 * DOCK_MARGIN) hx = COL_ICON + 2 * DOCK_MARGIN;
     DrawTextShadow(hints, (int)hx, (int)hy, HINTS_FONT, (Color){150, 150, 150, 255});
     if (inputAction >= ACTION_DRAW_SOIL_DIRT && inputAction <= ACTION_DRAW_SOIL_PEAT) {
         DrawSoilPileRadius((GetScreenWidth() - 240) / 2.0f, hy - 26);

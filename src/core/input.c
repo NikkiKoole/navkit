@@ -2399,6 +2399,22 @@ static const ToolHandler toolHandlers[] = {
 #undef SOIL
 #undef PAIR
 
+// The orders and blueprints in a dragged rect done at once, as if a worker finished each
+// (designations.h FinishDesignationNow / FinishBlueprintNow)
+static void FinishOrdersIn(int x1, int y1, int x2, int y2, int z) {
+    int done = 0;
+    for (int y = y1; y <= y2; y++)
+        for (int x = x1; x <= x2; x++)
+            if (FinishDesignationNow(x, y, z)) done++;
+    for (int i = 0; i < MAX_BLUEPRINTS; i++) {
+        Blueprint* bp = &blueprints[i];
+        if (!bp->active || bp->z != z || bp->x < x1 || bp->x > x2 || bp->y < y1 || bp->y > y2) continue;
+        FinishBlueprintNow(i);
+        done++;
+    }
+    if (done > 0) EventLog("Done now (dev): %d orders in (%d,%d)-(%d,%d) z%d", done, x1, y1, x2, y2, z);
+}
+
 static const ToolHandler* GetToolHandler(InputAction action) {
     if (action <= ACTION_NONE || (int)action >= (int)(sizeof(toolHandlers) / sizeof(toolHandlers[0]))) return NULL;
     const ToolHandler* h = &toolHandlers[action];
@@ -3289,6 +3305,10 @@ void HandleInput(void) {
                              (int)mouseGrid.x, (int)mouseGrid.y, shift, tool->param};
             ToolFn fn = leftClick ? tool->apply : tool->erase;
             if (fn) fn(&args);
+            // An order tool done now (dev UI): what was just marked is finished at once
+            if (fn && leftClick && devUI && buildNow && GetActionDef(inputAction)->twin == ACTION_NONE &&
+                ActionHasHow(inputAction))
+                FinishOrdersIn(x1, y1, x2, y2, z);
         }
         done_execute:;
     }

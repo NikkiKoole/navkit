@@ -97,6 +97,9 @@ const char* ToolTabName(ToolTab tab);   // "Build", "Objects", "Orders", "People
 // used (only a group of more than 18 tools). Fixed per tool, the same in every game.
 char ToolTabKey(ToolTab tab);
 void ToolBarLabel(const char* text, char* out, int size);   // "cHannel" -> "channel", "remove ramp(Z)" -> "remove ramp"
+// Whether a tool can be done now as well as by order (the dev UI's now/order switch): a Draw/Work
+// twin, or an order tool whose orders FinishDesignationNow / FinishBlueprintNow can finish at once
+bool ActionHasHow(InputAction action);
 bool IsBarTool(const ActionDef* d);   // listed in the bar: not the now side of a pair, not a category
 int ToolsInGroup(ToolTab tab, const char* group, InputAction* out, int maxOut);   // registry order
 void AssignToolKeys(const char* const* labels, int n, char* keys);   // keys[i] = 'a'..'z' or 0

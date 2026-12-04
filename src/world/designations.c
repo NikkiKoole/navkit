@@ -1,5 +1,6 @@
 #include "designations.h"
 #include "../simulation/explosion.h"
+#include "../simulation/vapour.h"   // FinishDesignationNow: a mined rock may give off firedamp
 #include "grid.h"
 #include "cell_defs.h"
 #include "material.h"
@@ -3069,4 +3070,46 @@ int CountBlastDesignations(void) {
             for (int x = 0; x < gridWidth; x++)
                 if (DESIGNATION(x, y, z).type == DESIGNATION_BLAST) n++;
     return n;
+}
+
+// ---- Orders done now (dev UI "now" for tools that only make orders) ----
+// What a worker's job calls when it finishes, without a worker (moverIdx -1: drops land on the
+// cell). Orders that need a person (explore, blast, levers, pumps) stay orders: false.
+bool FinishDesignationNow(int x, int y, int z) {
+    if (x < 0 || x >= gridWidth || y < 0 || y >= gridHeight || z < 0 || z >= gridDepth) return false;
+    switch (DESIGNATION(x, y, z).type) {
+        case DESIGNATION_MINE: {
+            MaterialType mat = GetWallMaterial(x, y, z);
+            bool natural = IsWallNatural(x, y, z);
+            CompleteMineDesignation(x, y, z);
+            VapourMinedRock(x, y, z, mat, natural);   // as the mine job does: firedamp
+            return true;
+        }
+        case DESIGNATION_CHANNEL:        CompleteChannelDesignation(x, y, z, -1); return true;
+        case DESIGNATION_DIG_RAMP:       CompleteDigRampDesignation(x, y, z, -1); return true;
+        case DESIGNATION_REMOVE_FLOOR:   CompleteRemoveFloorDesignation(x, y, z, -1); return true;
+        case DESIGNATION_REMOVE_RAMP:    CompleteRemoveRampDesignation(x, y, z, -1); return true;
+        case DESIGNATION_CHOP:           CompleteChopDesignation(x, y, z, -1); return true;
+        case DESIGNATION_CHOP_FELLED:    CompleteChopFelledDesignation(x, y, z, -1); return true;
+        case DESIGNATION_GATHER_SAPLING: CompleteGatherSaplingDesignation(x, y, z, -1); return true;
+        case DESIGNATION_PLANT_SAPLING:  CompletePlantSaplingDesignation(x, y, z, MAT_OAK, -1); return true;
+        case DESIGNATION_GATHER_GRASS:   CompleteGatherGrassDesignation(x, y, z, -1); return true;
+        case DESIGNATION_GATHER_REEDS:   CompleteGatherReedsDesignation(x, y, z, -1); return true;
+        case DESIGNATION_GATHER_TREE:    CompleteGatherTreeDesignation(x, y, z, -1); return true;
+        case DESIGNATION_CLEAN:          CompleteCleanDesignation(x, y, z); return true;
+        case DESIGNATION_HARVEST_BERRY:  CompleteHarvestBerryDesignation(x, y, z); return true;
+        case DESIGNATION_KNAP:           CompleteKnapDesignation(x, y, z, -1); return true;
+        case DESIGNATION_DIG_ROOTS:      CompleteDigRootsDesignation(x, y, z, -1); return true;
+        case DESIGNATION_FARM:           CompleteFarmDesignation(x, y, z, -1); return true;
+        case DESIGNATION_REMOVE_BELT:    CompleteRemoveBeltDesignation(x, y, z); return true;
+        case DESIGNATION_CLOSE_DOOR:
+        case DESIGNATION_OPEN_DOOR:      CompleteDoorDesignation(x, y, z); return true;
+        default: return false;
+    }
+}
+
+// A blueprint built at once, every stage, with what it would be made of by default
+void FinishBlueprintNow(int idx) {
+    for (int guard = 0; guard < 16 && idx >= 0 && idx < MAX_BLUEPRINTS && blueprints[idx].active; guard++)
+        CompleteBlueprint(idx);
 }
