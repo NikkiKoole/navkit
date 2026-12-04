@@ -455,7 +455,7 @@ static int PlankSpriteForMaterial(MaterialType mat) {
 static bool RailingLinksTo(int x, int y, int z, bool walls) {
     if (x < 0 || y < 0 || x >= gridWidth || y >= gridHeight) return false;
     CellType c = GRID(x, y, z);
-    return walls ? CellBlocksMovement(c) && c != CELL_RAILING : c == CELL_RAILING;
+    return walls ? CellBlocksMovement(c) && c != CELL_RAILING : c == CELL_RAILING || c == CELL_GATE;
 }
 
 static int RailingSpriteAt(int x, int y, int z) {
@@ -471,6 +471,17 @@ static int RailingSpriteAt(int x, int y, int z) {
              | (RailingLinksTo(x, y + 1, z, walls) ? 4 : 0) | (RailingLinksTo(x - 1, y, z, walls) ? 8 : 0);
     }
     return railSprites[mask];
+}
+
+// A gate is a gap in the railing (or wall) line with a bar across it: the straight rail piece
+// turned crosswise (a north-south line gets rail-ew), tinted warmer than its railing.
+static int GateSpriteAt(int x, int y, int z) {
+    bool w = RailingLinksTo(x - 1, y, z, false) || RailingLinksTo(x - 1, y, z, true);
+    bool e = RailingLinksTo(x + 1, y, z, false) || RailingLinksTo(x + 1, y, z, true);
+    bool n = RailingLinksTo(x, y - 1, z, false) || RailingLinksTo(x, y - 1, z, true);
+    bool s = RailingLinksTo(x, y + 1, z, false) || RailingLinksTo(x, y + 1, z, true);
+    if (w && e) return SPRITE_rail_ns;
+    return (n || s) ? SPRITE_rail_ew : SPRITE_rail_ns;
 }
 
 // A door turns to fit the wall it sits in, named after the walls it hangs between: walls north
@@ -498,6 +509,7 @@ static int GetWallSpriteAt(int x, int y, int z, CellType cell) {
     if (cell == CELL_PLATFORM) return SPRITE_dark_shade;
     if (CellIsDoor(cell)) return DoorSpriteAt(x, y, z);
     if (cell == CELL_RAILING) return RailingSpriteAt(x, y, z);   // never a material's wall sprite
+    if (cell == CELL_GATE) return GateSpriteAt(x, y, z);
     if (cell == CELL_TRACK) return GetTrackSpriteAt(x, y, z);
     MaterialType mat = GetWallMaterial(x, y, z);
     if (cell == CELL_WALL && GetWallSourceItem(x, y, z) == ITEM_PLANKS) {
@@ -867,6 +879,8 @@ static void DrawCellGrid(void) {
                 tint = MultiplyColor(tint, MaterialTint(GetWallMaterial(x, y, z)));
             }
             if (cell == CELL_RAILING) tint = MultiplyColor(tint, RailingTint(GetWallMaterial(x, y, z)));
+            if (cell == CELL_GATE) tint = MultiplyColor(MultiplyColor(tint, RailingTint(GetWallMaterial(x, y, z))),
+                                                        (Color){235, 190, 120, 255});   // warmer than its railing
             if (cell == CELL_DOOR_LOCKED) tint = MultiplyColor(tint, (Color){150, 135, 135, 255});   // until a door-locked sprite
             if (CellIsRamp(cell)) {
                 MaterialType rampMat = GetWallMaterial(x, y, z);

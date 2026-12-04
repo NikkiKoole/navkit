@@ -10,7 +10,7 @@
 #include "../entities/mover.h"
 
 // Current save version (bump when save format changes)
-#define CURRENT_SAVE_VERSION 130
+#define CURRENT_SAVE_VERSION 131
 
 // Minimum supported save version (older saves are rejected)
 #define MIN_SAVE_VERSION 82
@@ -176,6 +176,10 @@ _Static_assert(offsetof(Item, firstChild) == ITEM_V107_SIZE, "Item v107 layout m
 // v130: livestock (animals.h AnimalLife): one AnimalLife per animal right after the animals, then
 // the livestock settings (4 floats). Older saves: every animal wild.
 #define V130_LIVESTOCK 130
+// v131: CELL_GATE (a cell type at the end of CellType: people pass, animals don't) and the Gate
+// recipe (CONSTRUCTION_GATE, appended). No layout change: the version keeps older builds off saves
+// that hold gates.
+#define V131_GATE 131
 #define V127_ITEM_TYPE_COUNT 86
 #define V122_MAX_STOCKPILES 64
 #define V122_ITEM_TYPE_COUNT 86

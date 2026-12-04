@@ -60,6 +60,7 @@ typedef enum {
     CELL_RAILING,      // Railing/balustrade - blocks walking only: light, sight, air and water pass; not solid
     CELL_DOOR_OPEN,    // Open door - walkable, lets water/smoke/light/heat through, solid for support (CellIsDoor)
     CELL_DOOR_LOCKED,  // Locked door - nobody passes (a wall to the pathfinder), blocks fluids/light (CellIsDoor)
+    CELL_GATE,         // Gate in a railing or fence - people walk through (and shut it behind them), animals don't
     CELL_TYPE_COUNT
 } CellType;
 
@@ -68,7 +69,7 @@ static inline const char* CellTypeName(int type) {
         "WALL", "AIR", "LADDER_UP", "LADDER_DOWN", "LADDER_BOTH",
         "RAMP_N", "RAMP_E", "RAMP_S", "RAMP_W",
         "SAPLING", "TREE_TRUNK", "TREE_BRANCH", "TREE_ROOT", "TREE_FELLED", "TREE_LEAVES",
-        "BUSH", "TRACK", "PLATFORM", "DOOR", "WINDOW", "ELEVATOR", "RAILING", "DOOR_OPEN", "DOOR_LOCKED"
+        "BUSH", "TRACK", "PLATFORM", "DOOR", "WINDOW", "ELEVATOR", "RAILING", "DOOR_OPEN", "DOOR_LOCKED", "GATE"
     };
     _Static_assert(sizeof(names)/sizeof(names[0]) == CELL_TYPE_COUNT,
                    "CellTypeName out of sync with CellType enum");

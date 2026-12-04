@@ -6288,6 +6288,89 @@ static bool ThrowHuntCheck(char* why, int whyLen) {
     return true;
 }
 
+// pengate: a pen of railings with a gate in its west and east side, across the only way from the
+// west of the map to the east (walls above and below it), tall grass in and outside. 4 cows in
+// the pen, one marked for slaughter; 5 people wander the map (endless mode), so they walk
+// through the pen, and one of them goes in for the marked cow. Gates let people through, never
+// an animal. --check: no cow ever outside the pen, people went through a gate, the marked cow was
+// slaughtered (both after a game minute: 3600 ticks).
+static const int penBox[4] = { 12, 5, 21, 14 };   // inside: x0, y0, x1, y1
+static int penMarked = -1, penEscapes, penCrossings;
+static bool penOnGate[MAX_MOVERS];
+static float penT0;
+// Still the marked cow (its slot goes to a calf once it's gone: a calf is never marked)
+static bool PenMarkedAlive(void) {
+    return penMarked >= 0 && animals[penMarked].active && animalLife[penMarked].tame && animals[penMarked].markedForHunt;
+}
+
+static void SetupPenGate(void) {
+    hungerEnabled = thirstEnabled = energyEnabled = bladderEnabled = false;
+    endlessMoverMode = true;
+    animalRespawnEnabled = false;
+    groundWearEnabled = true;
+    seasonalAmplitude = 0;
+    const int* b = penBox;
+    for (int x = b[0] - 1; x <= b[2] + 1; x++) { Rail(x, b[1] - 1, MAT_OAK); Rail(x, b[3] + 1, MAT_OAK); }
+    for (int y = b[1]; y <= b[3]; y++) { Rail(b[0] - 1, y, MAT_OAK); Rail(b[2] + 1, y, MAT_OAK); }
+    ThrowWallBox(b[0] - 1, 0, b[2] + 1, b[1] - 2, 1, 1);                   // the only way east: the pen
+    ThrowWallBox(b[0] - 1, b[3] + 2, b[2] + 1, gridHeight - 1, 1, 1);
+    const int gates[2][2] = { { b[0] - 1, 9 }, { b[2] + 1, 10 } };
+    for (int g = 0; g < 2; g++) {
+        int gx = gates[g][0], gy = gates[g][1];
+        GRID(gx, gy, 1) = CELL_GATE; SetWallMaterial(gx, gy, 1, MAT_OAK);
+    }
+    for (int y = 0; y < gridHeight; y++)
+        for (int x = 0; x < gridWidth; x++) { SetVegetation(x, y, 0, VEG_GRASS_TALL); WEAR(x, y, 0) = 0; }
+    BuildEntrances(); BuildGraph();
+    InvalidateLighting(); InvalidateRooms();
+    penMarked = -1; penEscapes = 0; penCrossings = 0;
+    memset(penOnGate, 0, sizeof(penOnGate));
+    for (int c = 0; c < 4; c++) {
+        int idx = SpawnLivestockAt(SPECIES_COW, b[0] + 2 + c * 2, b[1] + 2 + c * 2, 1, true);
+        if (c == 3 && idx >= 0) { animals[idx].markedForHunt = true; penMarked = idx; }
+    }
+    for (int i = 0; i < 5; i++) SpawnMoverAt(i < 3 ? 3 : gridWidth - 4, 3 + i * 3, 1);
+    penT0 = gameTime;
+    currentViewZ = 1;
+    AddMessage("Pen with two gates: people walk through, the cows stay in; one cow is marked for slaughter", GREEN);
+}
+
+static void PenGateTickStats(void) {
+    for (int i = 0; i < animalCount; i++) {
+        if (!animals[i].active || !animalLife[i].tame) continue;
+        int x = (int)(animals[i].x / CELL_SIZE), y = (int)(animals[i].y / CELL_SIZE);
+        if (x < penBox[0] || x > penBox[2] || y < penBox[1] || y > penBox[3]) {
+            if (penEscapes++ == 0) printf("cow %d out of the pen at %d,%d (t %.1f)\n", i, x, y, gameTime - penT0);
+        }
+    }
+    for (int i = 0; i < moverCount && i < MAX_MOVERS; i++) {
+        bool on = movers[i].active && GRID((int)(movers[i].x / CELL_SIZE), (int)(movers[i].y / CELL_SIZE), (int)movers[i].z) == CELL_GATE;
+        if (on && !penOnGate[i]) penCrossings++;
+        penOnGate[i] = on;
+    }
+}
+
+static void PenGatePrintStats(void) {
+    int herd = 0;
+    for (int i = 0; i < animalCount; i++) if (animals[i].active && animalLife[i].tame) herd++;
+    printf("Pen gate after %.0f s: %d cows, %d escape ticks, %d gate passings, marked cow %s\n", gameTime - penT0,
+           herd, penEscapes, penCrossings,
+           PenMarkedAlive() ? "alive" : "slaughtered");
+}
+
+static bool PenGateCheck(char* why, int whyLen) {
+    if (penEscapes > 0) { snprintf(why, (size_t)whyLen, "a cow got out of the pen (%d ticks)", penEscapes); return false; }
+    if (gameTime - penT0 >= 60.0f) {
+        if (penCrossings == 0) { snprintf(why, (size_t)whyLen, "nobody walked through a gate"); return false; }
+        if (penMarked < 0 || PenMarkedAlive()) {
+            snprintf(why, (size_t)whyLen, "the marked cow is still alive"); return false;
+        }
+    }
+    int v = RunStateAudit(false);
+    if (v != 0) { RunStateAudit(true); snprintf(why, (size_t)whyLen, "state audit: %d violations", v); return false; }
+    return true;
+}
+
 // pasture: livestock (docs/todo/gameplay/autarky-chains.md "Livestock"). Three walled pens on
 // tall grass, no seasons (grass always grows back at the same rate):
 //   pen 0, roomy (14x14): 2 cows. They graze, the grass grows back, they have calves.
@@ -7526,6 +7609,8 @@ static const Scenario scenarios[] = {
                    NULL,        SetupThrowScare, ThrowScareTickStats, ThrowScarePrintStats, ThrowScareCheck, 40, 32},
     {"pasture",    "Livestock: cows in three walled pens graze, get hungry, have calves; an overstocked pen starves; a worker slaughters a marked cow",
                    NULL,        SetupPasture, PastureTickStats, PasturePrintStats, PastureCheck, 30, 20},
+    {"pengate",    "Livestock: a railing pen with two gates on the only way across: people walk through, cows stay in; one is slaughtered",
+                   NULL,        SetupPenGate, PenGateTickStats, PenGatePrintStats, PenGateCheck, 34, 20},
     {"throwhunt",  "Hunting deer that outrun people: a hunter with stones dazes them from a distance, one without can only chase",
                    NULL,        SetupThrowHunt, ThrowHuntTickStats, ThrowHuntPrintStats, ThrowHuntCheck, 40, 32},
     {"soak",       "Six walled basins with a puddle and a pond on grass, dirt, sand, clay, concrete, roofed concrete, no rain: how fast the water goes (soil-moisture.md)",

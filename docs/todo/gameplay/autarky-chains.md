@@ -103,7 +103,25 @@ winter feed. Estimate for 1-4: a few sessions; the gate is the trickiest (movers
   overstocked one dies out, its grass returns ~2 weeks later; a worker slaughters a marked cow.
   `--check` (in scenarios-check): slaughtered without stones; from 15 days also grew / starved.
 
-**Next**: pens with a gate (doors movers open stay open: animals walk out), hay from a trough
+## Pens and gates (built 2026-12-04, save v131)
+
+- **Pen = railings.** `CELL_RAILING` already stopped animals (it blocks walking); no fence type needed.
+- **Gate** (`CELL_GATE`, recipe "Gate" in the Door tool's choices: 3 sticks or 3 planks, placed
+  like a door, beside a railing or wall): walkable for people, a wall to animals
+  (`AnimalCellBlocked`; also the grass scan and target checks, so a cow doesn't aim at grass
+  beyond a gate). No open / shut state: people "shut it behind them", a pen never leaks. Not
+  solid: a floor under it stays. Drawn with the rail tiles: the straight rail turned across the
+  gap, tinted warmer than its railing (`GateSpriteAt`); railings join up to gates.
+- **Scenario `pengate`**: a 10x10 railing pen with a gate west and east, on the only way across
+  the map; 5 people wander (endless mode) through it, 4 cows inside, one marked. 20 game days: no
+  cow ever out, ~2000 gate passings, the marked cow slaughtered by a worker who walked in.
+  `--check`: no escape; after a game minute also passings and the slaughter.
+- **Seen**: the 10x10 pen with a path through it booms to 6 cows and the herd then starves out
+  together (all within 3 game hours). Same boom-bust as `pasture`, harsher on a small pen:
+  breeding doesn't look at how much grass is left. Worth a calmer rule (breed only when the
+  grass around is plenty, or hay) before players see it.
+
+**Next**: hay from a trough
 (winter: no regrowth), species in the butcher table (a cow gives more than 3 meat), cow / calf
 look (drawn like any grazer today; `rendering.c` has another session's work in it), milk.
 

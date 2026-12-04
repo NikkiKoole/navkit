@@ -2856,13 +2856,14 @@ void CompleteBlueprint(int blueprintIdx) {
         PushItemsOutOfCell(x, y, z);
         ClearCellCleanup(x, y, z);
         DisplaceWater(x, y, z);
-        GRID(x, y, z) = CELL_DOOR;
+        // A gate: people walk through it, animals don't (a pen's way in); a door otherwise
+        GRID(x, y, z) = bp->recipeIndex == CONSTRUCTION_GATE ? CELL_GATE : CELL_DOOR;
         if (ONE_WAY(x, y, z) != ONEWAY_NONE) ONE_WAY_MUT(x, y, z) = ONEWAY_NONE;   // a new door: both ways
         SetWallMaterial(x, y, z, finalMat);
         SetWallSourceItem(x, y, z, finalSource);
         ClearWallNatural(x, y, z);
         SetWallFinish(x, y, z, FINISH_SMOOTH);
-        CLEAR_FLOOR(x, y, z);
+        if (bp->recipeIndex != CONSTRUCTION_GATE) CLEAR_FLOOR(x, y, z);   // a gate isn't solid: a floor under it still carries it
         MarkChunkDirty(x, y, z);
         InvalidatePathsThroughCell(x, y, z);
     }

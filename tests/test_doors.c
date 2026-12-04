@@ -114,8 +114,8 @@ describe(door_construction_recipes) {
         expect(recipe->buildCategory == BUILD_DOOR);
     }
 
-    it("should have 3 door recipes in BUILD_DOOR category") {
-        expect(GetConstructionRecipeCountForCategory(BUILD_DOOR) == 3);
+    it("should have 3 door recipes and the gate in BUILD_DOOR category") {
+        expect(GetConstructionRecipeCountForCategory(BUILD_DOOR) == 4);
     }
 
     it("leaf door should require poles and leaves") {

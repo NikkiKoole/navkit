@@ -1290,6 +1290,24 @@ const ConstructionRecipe constructionRecipes[CONSTRUCTION_RECIPE_COUNT] = {
         .materialFromStage = 0,
         .materialFromSlot = 0,
     },
+    [CONSTRUCTION_GATE] = {
+        .name = "Gate",
+        .buildCategory = BUILD_DOOR,   // placed like a door (in a railing or wall line); completion makes a CELL_GATE
+        .stageCount = 1,
+        .stages = {{
+            .inputs = {{
+                .alternatives = {{ .itemType = ITEM_STICKS }, { .itemType = ITEM_PLANKS }},
+                .altCount = 2,
+                .count = 3,
+                .anyBuildingMat = false,
+            }},
+            .inputCount = 1,
+            .buildTime = 0.75f,   // a hinged rail and a latch
+        }},
+        .resultMaterial = MAT_NONE,    // the wood it was made of
+        .materialFromStage = 0,
+        .materialFromSlot = 0,
+    },
 };
 
 const ConstructionRecipe* GetConstructionRecipe(int recipeIndex) {

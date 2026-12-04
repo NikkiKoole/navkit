@@ -310,10 +310,12 @@ int GetAnimalAtGrid(int x, int y, int z) {
 // them through; a locked door is a wall anyway (docs/todo/world/infrastructure.md step 1).
 static bool AnimalCellBlocked(int x, int y, int z) {
     CellType cell = GRID(x, y, z);
-    return CellBlocksMovement(cell) || cell == CELL_DOOR || (CELL_FLAGS(x, y, z) & CELL_FLAG_WORKSHOP_BLOCK);
+    return CellBlocksMovement(cell) || cell == CELL_DOOR || cell == CELL_GATE   // a gate: people only
+        || (CELL_FLAGS(x, y, z) & CELL_FLAG_WORKSHOP_BLOCK);
 }
 
 static bool AnimalLineClear(float fx, float fy, int tx, int ty, int z);
+static bool AnimalCellOpen(int x, int y, int z);
 static bool AnimalRouteStep(int cx, int cy, int z, int tx, int ty, int* outX, int* outY);
 
 // Scan nearby cells for the best grass to walk to: taller grass, closer, ties broken at random
@@ -332,7 +334,7 @@ static bool ScanForGrassFrom(float fx, float fy, int cz, int radius, int* outX, 
             int nx = cx + dx;
             int ny = cy + dy;
             if (nx < 0 || nx >= gridWidth || ny < 0 || ny >= gridHeight) continue;
-            if (!IsCellNudgeableAt(cz, ny, nx)) continue;   // walkable, no closed door
+            if (!AnimalCellOpen(nx, ny, cz)) continue;   // walkable, no closed door or gate, no water
             if (GetWaterLevel(nx, ny, cz) > 0) continue;
 
             int veg = (int)GrassAt(nx, ny, cz);
@@ -369,9 +371,7 @@ static bool ScanForGrass(int cx, int cy, int cz, int radius, int* outX, int* out
 // Check if the target cell is still valid for walking to
 static bool IsTargetValid(int tx, int ty, int tz) {
     if (tx < 0 || tx >= gridWidth || ty < 0 || ty >= gridHeight) return false;
-    if (!IsCellNudgeableAt(tz, ty, tx)) return false;   // walkable, no closed door
-    if (GetWaterLevel(tx, ty, tz) > 0) return false;
-    return true;
+    return AnimalCellOpen(tx, ty, tz);   // walkable, no closed door or gate, no water
 }
 
 // ============================================================================

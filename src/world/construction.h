@@ -120,6 +120,7 @@ typedef enum {
     CONSTRUCTION_DRAIN_OUTLET,           // 1 stage: 2 bricks (a floor drain that is an outlet)
     CONSTRUCTION_LEVER,                  // 1 stage: 2 sticks + 1 rock (furniture category: a lever, mechanisms.h)
     CONSTRUCTION_PRESSURE_PLATE,         // 1 stage: 2 rocks (furniture category: a pressure plate, mechanisms.h)
+    CONSTRUCTION_GATE,                   // 1 stage: 3 sticks or 3 planks (door category: CELL_GATE, people pass, animals don't)
     CONSTRUCTION_RECIPE_COUNT,
 } ConstructionRecipeIndex;
 

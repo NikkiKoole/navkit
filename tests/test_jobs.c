@@ -5180,6 +5180,34 @@ describe(building_job_execution) {
         expect(CountBlueprints() == 0);
     }
 
+    it("a gate is built in a railing line like a door and people walk through it") {
+        InitTestGridFromAscii(
+            "........\n"
+            "........\n"
+            "........\n"
+            "........\n");
+        moverPathAlgorithm = PATH_ALGO_ASTAR;
+        ClearMovers();
+        ClearItems();
+        ClearStockpiles();
+        InitDesignations();
+        GRID(5, 0, 0) = CELL_RAILING; GRID(5, 2, 0) = CELL_RAILING; GRID(5, 3, 0) = CELL_RAILING;
+        Mover* m = &movers[0];
+        Point goal = {0, 1, 0};
+        InitMover(m, 0 * CELL_SIZE + CELL_SIZE * 0.5f, 1 * CELL_SIZE + CELL_SIZE * 0.5f, 0.0f, goal, 100.0f);
+        moverCount = 1;
+        for (int k = 0; k < 3; k++) SpawnItem(1 * CELL_SIZE + CELL_SIZE * 0.5f, 1 * CELL_SIZE + CELL_SIZE * 0.5f, 0.0f, ITEM_STICKS);
+        expect(CreateRecipeBlueprint(5, 1, 0, CONSTRUCTION_GATE) >= 0);
+        for (int i = 0; i < 6000 && GRID(5, 1, 0) != CELL_GATE; i++) {
+            Tick();
+            AssignJobs();
+            JobsTick();
+        }
+        expect(GRID(5, 1, 0) == CELL_GATE);
+        expect(IsCellWalkableAt(0, 1, 5));
+        expect(CountBlueprints() == 0);
+    }
+
     it("should cancel haul job when blueprint is cancelled") {
         InitTestGridFromAscii(
             "......\n"
