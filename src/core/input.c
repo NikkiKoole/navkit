@@ -3024,9 +3024,8 @@ void HandleInput(void) {
     // ========================================================================
     
     if (CheckKey(KEY_ESCAPE)) {
-        if (showQuitConfirm) {
-            // Second ESC while quit confirm shown = quit
-            shouldQuit = true;
+        if (GameMenuIsOpen()) {
+            GameMenuSetOpen(false);   // Esc again: back to the game
             return;
         } else if (inputAction != ACTION_NONE || inputMode != MODE_NORMAL) {
             InputMode_ExitToNormal();   // put the tool down (its tab stays open)
@@ -3038,17 +3037,14 @@ void HandleInput(void) {
             ClearSelection();
             return;
         } else {
-            // At root - show quit confirm
-            showQuitConfirm = true;
+            // Nothing left to back out of: the game menu (new game, save, load, quit; play_hud.c)
+            GameMenuSetOpen(true);
             return;
         }
     }
-    
-    // Any other key dismisses quit confirm
-    if (showQuitConfirm && GetKeyPressed() != 0) {
-        showQuitConfirm = false;
-        return;
-    }
+
+    // The game menu takes the input while it is open (its own clicks are handled where it draws)
+    if (GameMenuIsOpen()) return;
 
 
 

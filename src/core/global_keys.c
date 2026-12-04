@@ -5,7 +5,7 @@
 
 static const GlobalKey globalKeys[] = {
     { 0,          NULL,          "--- View ---",                                NULL,           false },
-    { 0,          "Esc",         "Back / exit menu",                            NULL,           false },
+    { 0,          "Esc",         "Back (tool, list, selection), then the menu",  NULL,           false },
     { KEY_PERIOD, ".",           "Level up",                                    "level up",     false },
     { KEY_COMMA,  ",",           "Level down",                                  "level down",   false },
     { 0,          "Scroll",      "Zoom in / out",                               NULL,           false },

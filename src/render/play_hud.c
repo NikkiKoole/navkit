@@ -861,11 +861,131 @@ static void DrawLevelPanel(void) {
     DrawTextShadow(idleText, (int)r.x, (int)(r.y + LEVEL_ROW), STRIP_FONT, idleMoverCount > 0 ? LIGHTGRAY : DOCK_TEXT_FAINT);
 }
 
+// ---- The game menu: Esc (with nothing else to back out of) or the button top left ----
+//
+//   [=]          dollhouse
+//                [ resume                              ]
+//                new game
+//                [ survival    one settler, ...        ]
+//                ...
+//                [ save (F5) ] [ load (F6) ] [ keys (?) ]
+//                [ dev tools (Tab) ]           [ quit ]
+//
+// Centred, the game paused while it is open (as it was before when it closes).
+static bool gameMenuOpen = false;
+static bool gameMenuWasPaused = false;
+
+bool GameMenuIsOpen(void) { return gameMenuOpen; }
+
+void GameMenuSetOpen(bool open) {
+    if (open == gameMenuOpen) return;
+    gameMenuOpen = open;
+    if (open) { gameMenuWasPaused = paused; paused = true; }
+    else paused = gameMenuWasPaused;
+}
+
+#define MENU_BTN 28
+static void DrawMenuButton(void) {
+    Rectangle r = {DOCK_MARGIN, DOCK_MARGIN, MENU_BTN, MENU_BTN};
+    DockBlock(r);
+    bool hover = CheckCollisionPointRec(GetMousePosition(), r);
+    DrawRectangleRec(r, gameMenuOpen ? DOCK_SEL : hover ? DOCK_BTN_HOVER : DOCK_PANEL);
+    DrawRectangleLinesEx(r, 1, hover ? WHITE : DOCK_BTN_LINE);
+    for (int i = 0; i < 3; i++) DrawRectangle((int)r.x + 7, (int)r.y + 8 + i * 5, MENU_BTN - 14, 2, hover || gameMenuOpen ? WHITE : DOCK_TEXT_DIM);
+    if (!hover) return;
+    ui_set_hovered();
+    ui_set_tooltip("Menu (Esc)");
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { ui_consume_click(); GameMenuSetOpen(!gameMenuOpen); }
+}
+
+static void DrawGameMenu(void) {
+    if (!gameMenuOpen) return;
+    float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight();
+    DrawRectangle(0, 0, (int)sw, (int)sh, (Color){0, 0, 0, 110});
+    DockBlock((Rectangle){0, 0, sw, sh});   // the world under it takes no clicks
+
+    int n = GameCount();
+    float nameW = 0, descW = 0;
+    for (int i = 0; i < n; i++) {
+        float a = (float)MeasureTextUI(GameAt(i)->name, DOCK_FONT), b = (float)MeasureTextUI(GameAt(i)->description, DOCK_FONT - 2);
+        if (a > nameW) nameW = a;
+        if (b > descW) descW = b;
+    }
+    float w = nameW + descW + 40;
+    if (w > 640) w = 640;   // long descriptions are cut short (whole on hover)
+    if (w > sw - 80) w = sw - 80;
+    if (w < 360) w = 360;
+    float descRoom = w - nameW - 34;
+    float row = HUD_BUTTON_H + HUD_GAP;
+    float h = FLY_HEADER + row + FLY_HEADER + n * row + 8 + row * 2 - HUD_GAP;
+    Rectangle area = {(sw - w) / 2, (sh - h) / 2, w, h};
+    DockPanelBg(area);
+    const GameDef* active = GameActive();
+    float y = area.y;
+    DockHeader(area.x + 2, y + 2, active ? active->name : "navkit");
+    y += FLY_HEADER;
+    if (DockTextButton((Rectangle){area.x, y, w, HUD_BUTTON_H}, "resume", false, "Back to the game (Esc)")) GameMenuSetOpen(false);
+    y += row;
+    DockHeader(area.x + 2, y + 2, "new game");
+    y += FLY_HEADER;
+    for (int i = 0; i < n; i++) {
+        const GameDef* g = GameAt(i);
+        Rectangle r = {area.x, y, w, HUD_BUTTON_H};
+        bool hover = CheckCollisionPointRec(GetMousePosition(), r);
+        char desc[160];
+        snprintf(desc, sizeof(desc), "%s", g->description);
+        bool cut = false;
+        while (desc[0] && MeasureTextUI(desc, DOCK_FONT - 2) > descRoom) {
+            int len = (int)strlen(desc);
+            while (len > 0 && desc[len - 1] != ' ') len--;   // back to the last word that fits
+            if (len > 0) len--;
+            if (len <= 0) break;
+            desc[len] = 0;
+            cut = true;
+            if (MeasureTextUI(TextFormat("%s...", desc), DOCK_FONT - 2) <= descRoom) break;
+        }
+        if (cut) snprintf(desc + strlen(desc), sizeof(desc) - strlen(desc), "...");
+        if (DockTextButton(r, g->name, false, cut ? g->description : NULL)) {
+            GameMenuSetOpen(false);
+            CommandRunLine(TextFormat("game %s", g->name));
+            return;
+        }
+        DrawTextShadow(desc, (int)(area.x + nameW + 30), (int)(y + (HUD_BUTTON_H - (DOCK_FONT - 2)) / 2 - 1), DOCK_FONT - 2,
+                       hover ? DOCK_TEXT : DOCK_TEXT_FAINT);
+        y += row;
+    }
+    y += 8;
+    static const struct { const char* label; const char* tip; } actions[] = {
+        {"save (F5)", "Quick save"}, {"load (F6)", "Quick load"}, {"keys (?)", "The keys"},
+        {"dev tools (Tab)", "The dev overlay: every tool, the profiler"}, {"quit", "Quit the game"},
+    };
+    float bx = area.x;
+    for (int i = 0; i < 5; i++) {
+        if (i == 3) { bx = area.x; y += row; }
+        float bw = (float)MeasureTextUI(actions[i].label, DOCK_FONT) + 16;
+        if (i == 4) bx = area.x + w - bw;   // quit at the far right
+        if (DockTextButton((Rectangle){bx, y, bw, HUD_BUTTON_H}, actions[i].label, false, actions[i].tip)) {
+            GameMenuSetOpen(false);
+            switch (i) {
+                case 0: CommandRunLine("save"); break;
+                case 1: CommandRunLine("load"); break;
+                case 2: showHelpPanel = true; break;
+                case 3: CommandRunLine("overlay"); break;
+                case 4: shouldQuit = true; break;
+            }
+            return;
+        }
+        bx += bw + 12;
+    }
+}
+
 void DrawPlayHudTabs(void) {
     DrawLevelPanel();   // first: the column stands on it
     DrawToolColumn();
     DrawFaceStrip();
     DrawSpeedBar();
+    DrawMenuButton();
+    DrawGameMenu();     // last: over everything
 }
 
 // ---- The help button, bottom right (the keys panel opens above it) ----

@@ -14,5 +14,7 @@ float TopCentreY(void);        // where the town line / messages start (under th
 void DrawTownOverview(void);   // the town in one line, top centre (only when there is a town)
 Rectangle ViewStripRect(void); // bottom right: Z level, idle count, front view, help (one row)
 void DrawViewStrip(void);      // draw + handle clicks
+bool GameMenuIsOpen(void);     // the game menu (Esc / the button top left): new game, save, load, quit
+void GameMenuSetOpen(bool open);   // pauses the game while open, restores it after
 
 #endif

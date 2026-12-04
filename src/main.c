@@ -2384,24 +2384,8 @@ int main(int argc, char** argv) {
             }
         }
 
-        // Stats and HUD
-        DrawTextShadow(TextFormat("FPS: %d", GetFPS()), 5, 5, 18, LIME);
-        if (paused) {
-            int fpsW = MeasureTextUI(TextFormat("FPS: %d", GetFPS()), 18);
-            DrawTextShadow("*paused*", 5 + fpsW + 10, 5, 18, YELLOW);
-        }
-        // Quit confirmation popup
-        if (showQuitConfirm) {
-            const char* msg = "Press ESC again to quit";
-            int msgW = MeasureTextUI(msg, 20);
-            int popW = msgW + 40;
-            int popH = 40;
-            int popX = (GetScreenWidth() - popW) / 2;
-            int popY = (GetScreenHeight() - popH) / 2;
-            DrawRectangle(popX, popY, popW, popH, (Color){40, 40, 40, 240});
-            DrawRectangleLinesEx((Rectangle){popX, popY, popW, popH}, 2, WHITE);
-            DrawTextShadow(msg, popX + 20, popY + 10, 20, WHITE);
-        }
+        // FPS: the dev UI only, right of the game menu button (play_hud.c); the speed bar shows pause
+        if (devUI) DrawTextShadow(TextFormat("FPS: %d", GetFPS()), 46, 14, 18, LIME);
 
         if (showHelpPanel) {
             // Made from data (input.c InputHelpLines: global keys + the selection verbs' keys)

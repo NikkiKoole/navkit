@@ -701,6 +701,7 @@ static void RunFrontView(const CmdValue* v) {
     frontViewMode = on;
     Say(SKYBLUE, on ? "Front view (Up/Down: slice, [ ]: depth)" : "Top-down view");
 }
+static void RunMenu(const CmdValue* v) { (void)v; GameMenuSetOpen(!GameMenuIsOpen()); }   // play_hud.c
 static void RunOverlay(const CmdValue* v) {
     (void)v;
     devUI = !devUI;
@@ -1154,6 +1155,7 @@ static const CommandDef commandTable[] = {
     { "level", "View", "View level up, down or a number",
       1, { { .name = "z", .type = CARG_CHOICE, .choices = levelChoices, .choiceCount = 2, .lo = 0, .hi = 255 } },
       RunLevel, NULL },
+    { "menu", "View", "The game menu (Esc): new game, save, load, keys, quit", 0, { { 0 } }, RunMenu, NULL },
     { "frontview", "View", "Front view: a side slice through the world, or back to top-down (no argument: flip)",
       1, { { .name = "on/off", .type = CARG_CHOICE, .choices = onOffChoices, .choiceCount = 2, .optional = true } },
       RunFrontView, NULL },

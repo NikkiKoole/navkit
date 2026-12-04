@@ -180,25 +180,12 @@ void SpawnMoversDemo(int count);
 void SpawnStockpileWithFilters(bool allowRed, bool allowGreen, bool allowBlue);
 
 
-// Minimal player HUD — speed controls, new game; tools + roster in the tab bar (play_hud.c)
+// The player HUD: the game over screen, then the tool column, faces, speed bar and the game
+// menu (Esc / the button top left: new game, save, load, quit), all in src/render/play_hud.c
 static void DrawPlayerHUD(void) {
     ui_begin_frame();
 
-    // The tool column, the faces, the speed bar by the clock (src/render/play_hud.c)
-    float y = 30;   // under FPS
-    DrawPlayHudTabs();
-    DrawTownOverview();   // town games: the town in one line, top centre
-
-    // New game: one button per game (src/core/games.c)
-    for (int gi = 0; gi < GameCount(); gi++) {
-        const GameDef* g = GameAt(gi);
-        Rectangle r = {10, y, (float)MeasureTextUI(TextFormat("[%s]", g->label), UI_FONT_MEDIUM) + 10, (float)(UI_FONT_MEDIUM + 2)};
-        if (CheckCollisionPointRec(GetMousePosition(), r)) ui_set_tooltip(g->description);
-        CommandButton(10, y, g->label, TextFormat("game %s", g->name));
-        y += 22;
-    }
-
-    // Game Over overlay
+    // Game Over overlay (under the HUD: the game menu starts the next game)
     if (gameOverTriggered && !IsCutsceneActive()) {
         int screenW = GetScreenWidth();
         int screenH = GetScreenHeight();
@@ -226,14 +213,15 @@ static void DrawPlayerHUD(void) {
         Vector2 scorePos = { (screenW - scoreMeasure.x) / 2, screenH / 3.0f + 70 };
         DrawTextEx(font, scoreText, scorePos, scoreSize, 2.0f, (Color){242, 229, 215, 255});
 
-        const char* hint = "Press Survival to try again";
+        const char* hint = "Esc: new game";
         float hintSize = 20.0f;
         Vector2 hintMeasure = MeasureTextEx(font, hint, hintSize, 2.0f);
         Vector2 hintPos = { (screenW - hintMeasure.x) / 2, screenH / 3.0f + 110 };
         DrawTextEx(font, hint, hintPos, hintSize, 2.0f, (Color){150, 150, 150, 255});
     }
 
-    DrawTextShadow("TAB: dev UI", 10, (int)y, 12, (Color){100, 100, 100, 255});
+    DrawPlayHudTabs();
+    DrawTownOverview();   // town games: the town in one line, top centre
 }
 
 // The soil tools' pile radius, drawn in the bottom bar's hints row (play_hud.c)

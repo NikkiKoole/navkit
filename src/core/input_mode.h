@@ -191,7 +191,6 @@ extern int selectedBeltDirection;            // BeltDir for new belt blueprints
 const char* GetSelectedBeltDirectionName(void);
 
 // Quit confirmation
-extern bool showQuitConfirm;
 extern bool shouldQuit;
 
 // Mode management
