@@ -127,6 +127,7 @@ static OwnerGroup insp_groups[MAX_GROUPS];        // places.h (v122+)
 static int16_t insp_moverGroups[MAX_MOVERS][MAX_MOVER_GROUPS];
 static int insp_animalCount = 0;
 static Animal* insp_animals = NULL;
+static AnimalLife insp_animalLife[MAX_ANIMALS];   // livestock (v130+)
 static int insp_trainCount = 0;
 static Train* insp_trains = NULL;
 static int insp_stationCount = 0;
@@ -1795,6 +1796,11 @@ int InspectSaveFile(int argc, char** argv) {
     fread(&insp_animalCount, 4, 1, f);
     insp_animals = malloc(insp_animalCount > 0 ? insp_animalCount * sizeof(Animal) : sizeof(Animal));
     if (insp_animalCount > 0) fread(insp_animals, sizeof(Animal), insp_animalCount, f);
+    memset(insp_animalLife, 0, sizeof(insp_animalLife));
+    if (version >= V130_LIVESTOCK) {
+        if (insp_animalCount > 0) fread(insp_animalLife, sizeof(AnimalLife), insp_animalCount, f);
+        fseek(f, (long)(4 * sizeof(float)), SEEK_CUR);   // livestock settings (not shown)
+    }
 
     // Trains (v88+: Train has multi-car trail fields)
     if (version >= 88) {
@@ -1944,7 +1950,9 @@ int InspectSaveFile(int argc, char** argv) {
         printf("Movers: %d active (of %d)\n", activeMovers, insp_moverCount);
         int activeAnimals = 0;
         for (int i = 0; i < insp_animalCount; i++) if (insp_animals[i].active) activeAnimals++;
-        printf("Animals: %d active (of %d)\n", activeAnimals, insp_animalCount);
+        int tameAnimals = 0;
+        for (int i = 0; i < insp_animalCount; i++) if (insp_animals[i].active && insp_animalLife[i].tame) tameAnimals++;
+        printf("Animals: %d active (of %d), %d tame\n", activeAnimals, insp_animalCount, tameAnimals);
         int activeTrains = 0;
         for (int i = 0; i < insp_trainCount; i++) if (insp_trains[i].active) activeTrains++;
         printf("Trains: %d active (of %d)\n", activeTrains, insp_trainCount);

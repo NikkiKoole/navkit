@@ -808,7 +808,7 @@ static void RunCopyMap(const CmdValue* v) {
 }
 
 // ---- entities: animals, agents, scattered items, stockpiles ----
-static const char* const animalChoices[] = { "grazer", "steering", "predator" };
+static const char* const animalChoices[] = { "grazer", "steering", "predator", "cow" };
 // SpawnAnimal picks a random dry walkable cell on one level and gives up quietly when that
 // level has none (air, ladders, water): try the viewed level first, then the nearest others
 static bool SpawnAnimalNear(int kind, int z0) {
@@ -821,6 +821,7 @@ static bool SpawnAnimalNear(int kind, int z0) {
                 case 0: SpawnAnimal(ANIMAL_GRAZER, z, BEHAVIOR_SIMPLE_GRAZER); break;
                 case 1: SpawnAnimal(ANIMAL_GRAZER, z, BEHAVIOR_STEERING_GRAZER); break;
                 case 2: SpawnAnimal(ANIMAL_PREDATOR, z, BEHAVIOR_PREDATOR); break;
+                case 3: MakeLivestock(SpawnAnimal(ANIMAL_GRAZER, z, BEHAVIOR_STEERING_GRAZER), SPECIES_COW, true); break;
             }
             if (CountActiveAnimals() > before) return true;
         }
@@ -1158,7 +1159,7 @@ static const CommandDef commandTable[] = {
     { "regen", "World/Terrain", "Generate the current terrain again (with the current seed)", 0, { { 0 } }, RunRegen, NULL },
     { "fillwalls", "World/Map Editing", "Fill the viewed level with walls", 0, { { 0 } }, RunFillWalls, NULL },
     { "copymap", "World/Map Editing", "Copy the map as ASCII to the clipboard", 0, { { 0 } }, RunCopyMap, NULL },
-    { "animal", "Entities/Animals", "Spawn animals: grazer, steering (grazer), predator",
+    { "animal", "Entities/Animals", "Spawn animals: grazer, steering (grazer), predator, cow (the colony's, grows hungry, has calves)",
       2, { ARG_CHOICE("kind", animalChoices), { .name = "n", .type = CARG_INT, .optional = true, .lo = 1, .hi = 500 } },
       RunAnimal, NULL },
     { "agents", "Entities/Agents", "Steering agents: spawn [n] or repath",

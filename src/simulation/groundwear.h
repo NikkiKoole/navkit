@@ -57,6 +57,12 @@ void TrampleGround(int x, int y, int z);
 // Parched ground thins its grass (moisture.c): wear added on natural dirt at (x, y, z)
 void DroughtWear(int x, int y, int z, int amount);
 
+// An animal eats one grass level off ground cell (x, y, z) (the soil, not the air above it):
+// wear goes to the next level's threshold plus regrowWear, so the level grows back after
+// regrowWear / wearDecayRate recovery intervals (slower in winter, not on dry soil, like trampled
+// grass). Works on any natural soil. False when there's no grass to eat.
+bool GrazeGround(int x, int y, int z, int regrowWear);
+
 // Update wear decay and grass/dirt conversion (call from main tick)
 void UpdateGroundWear(void);
 

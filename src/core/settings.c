@@ -879,6 +879,14 @@ static const Setting settings[] = {
       "Respawn keeps the animal count near this.", DescAnimalPop),
     SET_FLOAT("animalSpawnInterval", "Spawn Interval (GH)", "Entities/Animals", animalSpawnIntervalGH, 1.0f, 1.0f, 240.0f,
       "Game hours between spawn attempts.", DescAnimalSpawn),
+    SET_FLOAT("livestockHungerHours", "Livestock: hunger (h)", "Entities/Animals", livestockHungerHours, 1.0f, 1.0f, 240.0f,
+      "Game hours for a full tame animal (a cow) to become empty. It grazes to fill up again.", NULL),
+    SET_FLOAT("livestockStarveHours", "Livestock: starves (h)", "Entities/Animals", livestockStarveHours, 1.0f, 1.0f, 480.0f,
+      "Game hours a tame animal lives on an empty stomach before it dies (leaving a carcass).", NULL),
+    SET_FLOAT("livestockBreedDays", "Livestock: young every (days)", "Entities/Animals", livestockBreedDays, 0.5f, 0.0f, 60.0f,
+      "Game days between young for a fed grown-up with another of its kind close by. 0: no young.", NULL),
+    SET_FLOAT("grazeRegrowHours", "Grazed grass regrows (h)", "Entities/Animals", grazeRegrowHours, 1.0f, 0.0f, 480.0f,
+      "Game hours a grass level an animal ate takes to grow back (slower in winter, not on dry soil).", NULL),
 
     // --- Trains ---
     SET_BOOL("trainQueue", "Queue Line", "Entities/Trains", trainQueueEnabled,

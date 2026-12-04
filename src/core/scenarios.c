@@ -6288,6 +6288,137 @@ static bool ThrowHuntCheck(char* why, int whyLen) {
     return true;
 }
 
+// pasture: livestock (docs/todo/gameplay/autarky-chains.md "Livestock"). Three walled pens on
+// tall grass, no seasons (grass always grows back at the same rate):
+//   pen 0, roomy (14x14): 2 cows. They graze, the grass grows back, they have calves.
+//   pen 1, overstocked (5x5): 6 cows. They graze it bare faster than it grows: some starve.
+//   pen 2 (8x8): 3 cows, one marked for slaughter, a worker inside: walks up (no stones) and
+//   kills it; a carcass lies there after.
+// Headless prints each pen's herd once a game day. --check: the marked cow was slaughtered
+// without a stone thrown; from 15 game days on also: pen 0 grew, pen 1 lost cows to hunger.
+#define PASTURE_PENS 3
+static const int pastureBox[PASTURE_PENS][4] = {   // inside: x0, y0, x1, y1
+    { 2, 2, 15, 15 }, { 19, 2, 23, 6 }, { 19, 10, 26, 17 },
+};
+static const int pastureCows[PASTURE_PENS] = { 2, 6, 3 };
+static int pastureStart[PASTURE_PENS];
+static int pastureMarked = -1;
+static float pastureT0;
+static int pastureLastDay;
+static long pastureThrows0;
+
+static int PastureHerd(int k) {
+    int n = 0;
+    for (int i = 0; i < animalCount; i++) {
+        if (!animals[i].active || !animalLife[i].tame) continue;
+        int x = (int)(animals[i].x / CELL_SIZE), y = (int)(animals[i].y / CELL_SIZE);
+        if (x >= pastureBox[k][0] && x <= pastureBox[k][2] && y >= pastureBox[k][1] && y <= pastureBox[k][3]) n++;
+    }
+    return n;
+}
+
+static int PastureGrass(int k) {   // grass levels left in the pen (tall grass = 3 a cell)
+    int n = 0;
+    for (int y = pastureBox[k][1]; y <= pastureBox[k][3]; y++)
+        for (int x = pastureBox[k][0]; x <= pastureBox[k][2]; x++) {
+            VegetationType v = GetVegetation(x, y, 0);
+            n += v == VEG_GRASS_TALLER ? 4 : v == VEG_GRASS_TALL ? 3 : v == VEG_GRASS ? 2 : v == VEG_GRASS_SHORT ? 1 : 0;
+        }
+    return n;
+}
+
+static void SetupPasture(void) {
+    hungerEnabled = thirstEnabled = energyEnabled = false;
+    endlessMoverMode = false;
+    animalRespawnEnabled = false;
+    groundWearEnabled = true;
+    seasonalAmplitude = 0;   // grass grows at the same rate all the time (restored by the next scenario)
+    for (int k = 0; k < PASTURE_PENS; k++) {
+        const int* b = pastureBox[k];
+        ThrowWallBox(b[0] - 1, b[1] - 1, b[2] + 1, b[1] - 1, 1, 1);
+        ThrowWallBox(b[0] - 1, b[3] + 1, b[2] + 1, b[3] + 1, 1, 1);
+        ThrowWallBox(b[0] - 1, b[1], b[0] - 1, b[3], 1, 1);
+        ThrowWallBox(b[2] + 1, b[1], b[2] + 1, b[3], 1, 1);
+        for (int y = b[1]; y <= b[3]; y++)
+            for (int x = b[0]; x <= b[2]; x++) {
+                SetVegetation(x, y, 0, VEG_GRASS_TALL);
+                WEAR(x, y, 0) = 0;
+            }
+    }
+    BuildEntrances();
+    BuildGraph();
+    InvalidateLighting();
+    pastureMarked = -1;
+    for (int k = 0; k < PASTURE_PENS; k++) {
+        const int* b = pastureBox[k];
+        for (int c = 0; c < pastureCows[k]; c++) {
+            int x = b[0] + 1 + (c * 3) % (b[2] - b[0] - 1), y = b[1] + 1 + c % (b[3] - b[1] - 1);
+            int idx = SpawnLivestockAt(SPECIES_COW, x, y, 1, true);
+            if (k == 2 && c == 0 && idx >= 0) { animals[idx].markedForHunt = true; pastureMarked = idx; }
+        }
+        pastureStart[k] = PastureHerd(k);
+    }
+    SpawnMoverAt(pastureBox[2][2] - 1, pastureBox[2][3] - 1, 1);   // the worker in pen 2
+    // A stone by the worker: it must not be thrown at a cow
+    int st = SpawnItemWithMaterial((pastureBox[2][2] - 0.5f) * CELL_SIZE, (pastureBox[2][3] - 0.5f) * CELL_SIZE, 1.0f,
+                                   ITEM_SHARP_STONE, DefaultMaterialForItemType(ITEM_SHARP_STONE));
+    (void)st;
+    pastureT0 = gameTime;
+    pastureLastDay = -1;
+    pastureThrows0 = throwCount;
+    currentViewZ = 1;
+    AddMessage("Pasture: a roomy pen (2 cows), an overstocked one (6), and one where a worker slaughters a marked cow", GREEN);
+}
+
+static float PastureDays(void) { return (gameTime - pastureT0) / GameHoursToGameSeconds(24.0f); }
+
+static void PastureTickStats(void) {
+    int day = (int)PastureDays();
+    if (day == pastureLastDay) return;
+    pastureLastDay = day;
+    printf("day %2d:", day);
+    for (int k = 0; k < PASTURE_PENS; k++) {
+        float full = 0.0f; int n = 0, young = 0;
+        for (int i = 0; i < animalCount; i++) {
+            if (!animals[i].active || !animalLife[i].tame) continue;
+            int x = (int)(animals[i].x / CELL_SIZE), y = (int)(animals[i].y / CELL_SIZE);
+            const int* b = pastureBox[k];
+            if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) continue;
+            n++; full += animalLife[i].fullness; if (AnimalIsYoung(i)) young++;
+        }
+        printf("  pen %d: %2d cows (%d young), %3.0f%% full, grass %3d", k, n, young, n ? full / n * 100.0f : 0.0f, PastureGrass(k));
+    }
+    printf("\n");
+}
+
+static void PasturePrintStats(void) {
+    PastureTickStats();
+    printf("Pasture after %.1f game days:\n", PastureDays());
+    for (int k = 0; k < PASTURE_PENS; k++) printf("  pen %d: %d -> %d cows\n", k, pastureStart[k], PastureHerd(k));
+    int carcasses = 0;
+    for (int i = 0; i < itemHighWaterMark; i++) if (items[i].active && items[i].type == ITEM_CARCASS) carcasses++;
+    printf("  carcasses %d, stones thrown %ld\n", carcasses, throwCount - pastureThrows0);
+}
+
+static bool PastureCheck(char* why, int whyLen) {
+    if (pastureMarked < 0) { snprintf(why, (size_t)whyLen, "no cow was marked"); return false; }
+    if (animals[pastureMarked].active && animalLife[pastureMarked].tame && animals[pastureMarked].markedForHunt) {
+        snprintf(why, (size_t)whyLen, "the marked cow is still alive"); return false;
+    }
+    if (throwCount != pastureThrows0) { snprintf(why, (size_t)whyLen, "%ld stones thrown at the herd", throwCount - pastureThrows0); return false; }
+    if (PastureDays() >= 15.0f) {
+        if (PastureHerd(0) <= pastureStart[0]) {
+            snprintf(why, (size_t)whyLen, "the roomy pen didn't grow: %d -> %d", pastureStart[0], PastureHerd(0)); return false;
+        }
+        if (PastureHerd(1) >= pastureStart[1]) {
+            snprintf(why, (size_t)whyLen, "nobody starved in the overstocked pen: %d -> %d", pastureStart[1], PastureHerd(1)); return false;
+        }
+    }
+    int v = RunStateAudit(false);
+    if (v != 0) { RunStateAudit(true); snprintf(why, (size_t)whyLen, "state audit: %d violations", v); return false; }
+    return true;
+}
+
 // collapse: structural support. Three charges on fuses take the foot out of three structures:
 // a granite pillar with an arm at the top (2 s), a granite roof slab on one pillar with a
 // mover under it (3 s), a wooden deck on one post with a log on it (4 s). Each piece creaks
@@ -7393,6 +7524,8 @@ static const Scenario scenarios[] = {
                    NULL,        SetupThrowing, ThrowingTickStats, ThrowingPrintStats, ThrowingCheck, 40, 32},
     {"throwscare", "Three movers throw stones at grazers: a hit dazes, then it runs from the thrower; a near miss scares",
                    NULL,        SetupThrowScare, ThrowScareTickStats, ThrowScarePrintStats, ThrowScareCheck, 40, 32},
+    {"pasture",    "Livestock: cows in three walled pens graze, get hungry, have calves; an overstocked pen starves; a worker slaughters a marked cow",
+                   NULL,        SetupPasture, PastureTickStats, PasturePrintStats, PastureCheck, 30, 20},
     {"throwhunt",  "Hunting deer that outrun people: a hunter with stones dazes them from a distance, one without can only chase",
                    NULL,        SetupThrowHunt, ThrowHuntTickStats, ThrowHuntPrintStats, ThrowHuntCheck, 40, 32},
     {"soak",       "Six walled basins with a puddle and a pond on grass, dirt, sand, clay, concrete, roofed concrete, no rain: how fast the water goes (soil-moisture.md)",

@@ -9,6 +9,8 @@
 #include "../entities/mover.h"  // For CELL_SIZE, movers[], moverCount
 #include "../../experiments/steering/steering.h"
 #include <stdlib.h>
+#include <string.h>
+#include "../core/event_log.h"
 #include <math.h>
 
 // Globals
@@ -27,18 +29,84 @@ static float animalDazeTimer[MAX_ANIMALS];
 static float animalVelX[MAX_ANIMALS], animalVelY[MAX_ANIMALS];   // measured each tick
 float animalFleeSpeed = 1.3f;
 
+// Livestock (animals.h)
+AnimalLife animalLife[MAX_ANIMALS];
+const SpeciesDef speciesDefs[SPECIES_COUNT] = {
+    [SPECIES_WILD] = { "Grazer", "Grazer", 0.0f, 0.25f },
+    [SPECIES_COW]  = { "Cow",    "Calf",   96.0f, 0.2f },   // grown in 4 days; 5 bites a day
+};
+float livestockHungerHours = 24.0f;
+float livestockStarveHours = 72.0f;
+float livestockBreedDays = 6.0f;
+float grazeRegrowHours = 48.0f;
+
+void AnimalLifeReset(int idx) {
+    if (idx < 0 || idx >= MAX_ANIMALS) return;
+    memset(&animalLife[idx], 0, sizeof(animalLife[idx]));
+    animalLife[idx].fullness = 1.0f;
+}
+
+bool AnimalIsYoung(int idx) {
+    if (idx < 0 || idx >= MAX_ANIMALS) return false;
+    const AnimalLife* l = &animalLife[idx];
+    return l->species != SPECIES_WILD && l->species < SPECIES_COUNT &&
+           l->ageHours < speciesDefs[l->species].adultHours;
+}
+
+const char* AnimalName(int idx) {
+    if (idx < 0 || idx >= MAX_ANIMALS) return "Animal";
+    const AnimalLife* l = &animalLife[idx];
+    if (l->species != SPECIES_WILD && l->species < SPECIES_COUNT)
+        return AnimalIsYoung(idx) ? speciesDefs[l->species].youngName : speciesDefs[l->species].name;
+    return animals[idx].type == ANIMAL_PREDATOR ? "Predator" : "Grazer";
+}
+
+int CountWildAnimals(void) {
+    int n = 0;
+    for (int i = 0; i < animalCount; i++) if (animals[i].active && !animalLife[i].tame) n++;
+    return n;
+}
+
+// Grass grows on the ground cell: the dirt under an animal standing on it (z - 1), or the cell
+// itself on a z 0 map (designations.c reads it the same way)
+static int GrassZ(int x, int y, int z) {
+    return (z > 0 && CellIsSolid(GRID(x, y, z - 1))) ? z - 1 : z;
+}
+static VegetationType GrassAt(int x, int y, int z) {
+    VegetationType v = GetVegetation(x, y, GrassZ(x, y, z));
+    return v <= VEG_GRASS_TALLER ? v : VEG_NONE;   // reeds aren't grazed
+}
+
+// Is this animal looking for food? Wild grazers always graze; tame ones until they're full
+static bool AnimalWantsGrass(const Animal* a) {
+    int idx = (int)(a - animals);
+    return !animalLife[idx].tame || animalLife[idx].fullness < 0.9f;
+}
+
+// One bite: the grass goes down a level (and grows back, groundwear.c) and the animal fills up
+static void AnimalBite(Animal* a, int cx, int cy, int cz) {
+    int gz = GrassZ(cx, cy, cz);
+    float regrowWear = grazeRegrowHours / (wearRecoveryInterval > 0 ? wearRecoveryInterval : 1.0f) * wearDecayRate;
+    if (!GrazeGround(cx, cy, gz, (int)regrowWear)) return;
+    AnimalLife* l = &animalLife[a - animals];
+    if (l->tame && l->species < SPECIES_COUNT) {
+        l->fullness += speciesDefs[l->species].fullnessPerBite;
+        if (l->fullness > 1.0f) l->fullness = 1.0f;
+    }
+}
+
 // Shared context steering instance (cleared per-animal per-tick)
 static ContextSteering steeringCtx;
 static bool steeringCtxInitialized = false;
 
-void SpawnAnimal(AnimalType type, int spawnZ, AnimalBehavior behavior) {
+int SpawnAnimal(AnimalType type, int spawnZ, AnimalBehavior behavior) {
     // Find a free slot
     int slot = -1;
     for (int i = 0; i < animalCount; i++) {
         if (!animals[i].active) { slot = i; break; }
     }
     if (slot < 0) {
-        if (animalCount >= MAX_ANIMALS) return;
+        if (animalCount >= MAX_ANIMALS) return -1;
         slot = animalCount++;
     }
 
@@ -72,9 +140,12 @@ void SpawnAnimal(AnimalType type, int spawnZ, AnimalBehavior behavior) {
             animalScareTimer[slot] = animalDazeTimer[slot] = 0.0f;
             animalVelX[slot] = animalVelY[slot] = 0.0f;
             if (type == ANIMAL_PREDATOR) a->speed = 80.0f;
-            return;
+            AnimalLifeReset(slot);
+            return slot;
         }
     }
+    if (slot == animalCount - 1 && !animals[slot].active) animalCount--;   // no cell: give the slot back
+    return -1;
 }
 
 // An animal at a given cell (for maps with height, where SpawnAnimal's one z level doesn't
@@ -106,7 +177,29 @@ int SpawnAnimalAt(AnimalType type, AnimalBehavior behavior, int cx, int cy, int 
     a->reservedByHunter = -1;
     animalScareTimer[slot] = animalDazeTimer[slot] = 0.0f;
     animalVelX[slot] = animalVelY[slot] = 0.0f;
+    AnimalLifeReset(slot);
     return slot;
+}
+
+int SpawnLivestockAt(AnimalSpecies species, int cx, int cy, int cz, bool adult) {
+    if (species <= SPECIES_WILD || species >= SPECIES_COUNT) return -1;
+    int idx = SpawnAnimalAt(ANIMAL_GRAZER, BEHAVIOR_STEERING_GRAZER, cx, cy, cz);
+    if (idx < 0) return -1;
+    MakeLivestock(idx, species, adult);
+    return idx;
+}
+
+void MakeLivestock(int idx, AnimalSpecies species, bool adult) {
+    if (idx < 0 || idx >= animalCount || species <= SPECIES_WILD || species >= SPECIES_COUNT) return;
+    animals[idx].type = ANIMAL_GRAZER;
+    animals[idx].behavior = BEHAVIOR_STEERING_GRAZER;
+    AnimalLife* l = &animalLife[idx];
+    l->species = (uint8_t)species;
+    l->tame = 1;
+    l->fullness = 1.0f;
+    l->ageHours = adult ? speciesDefs[species].adultHours : 0.0f;
+    // A spawned adult waits a while before its first young, so a new herd doesn't calve at once
+    l->breedHours = livestockBreedDays * 24.0f * (adult ? 0.5f + 0.5f * (float)(rand() % 1000) / 1000.0f : 1.0f);
 }
 
 void ClearAnimals(void) {
@@ -115,6 +208,7 @@ void ClearAnimals(void) {
         animals[i].active = false;
         animalScareTimer[i] = animalDazeTimer[i] = 0.0f;
         animalVelX[i] = animalVelY[i] = 0.0f;
+        AnimalLifeReset(i);
     }
 }
 
@@ -153,6 +247,12 @@ void AnimalVelocity(int animalIdx, float* vx, float* vy) {
 }
 
 // The scare source if this animal is scared (pixels)
+// Moved last tick (pixels per game second above a slow shuffle)
+static bool AnimalMoving(const Animal* a) {
+    int i = (int)(a - animals);
+    return animalVelX[i] * animalVelX[i] + animalVelY[i] * animalVelY[i] > 4.0f * 4.0f;
+}
+
 static bool AnimalScareFrom(const Animal* a, float* x, float* y) {
     int i = (int)(a - animals);
     if (animalScareTimer[i] <= 0.0f) return false;
@@ -213,11 +313,19 @@ static bool AnimalCellBlocked(int x, int y, int z) {
     return CellBlocksMovement(cell) || cell == CELL_DOOR || (CELL_FLAGS(x, y, z) & CELL_FLAG_WORKSHOP_BLOCK);
 }
 
-// Scan nearby cells for highest vegetation walkable cell
+static bool AnimalLineClear(float fx, float fy, int tx, int ty, int z);
+static bool AnimalRouteStep(int cx, int cy, int z, int tx, int ty, int* outX, int* outY);
+
+// Scan nearby cells for the best grass to walk to: taller grass, closer, ties broken at random
+// (a plain "first tallest" walked every grazer into the top-left corner of a field and kept it
+// there once that grass was eaten). Grass in plain sight from (fx, fy) (pixels) first; grass
+// behind something (a wall, a doorway) only when none is in sight and a short route leads there
+// (grass on the far side of a pen wall pulled penned cows into the corner, starving, before).
 // Returns true if found, sets outX/outY
-static bool ScanForGrass(int cx, int cy, int cz, int radius, int* outX, int* outY) {
-    int bestX = -1, bestY = -1;
-    int bestVeg = 0;
+static bool ScanForGrassFrom(float fx, float fy, int cz, int radius, int* outX, int* outY) {
+    int cx = (int)(fx / CELL_SIZE), cy = (int)(fy / CELL_SIZE);
+    int bestX = -1, bestY = -1, bestScore = -1000000;
+    int hidX = -1, hidY = -1, hidScore = -1000000;
 
     for (int dy = -radius; dy <= radius; dy++) {
         for (int dx = -radius; dx <= radius; dx++) {
@@ -227,21 +335,35 @@ static bool ScanForGrass(int cx, int cy, int cz, int radius, int* outX, int* out
             if (!IsCellNudgeableAt(cz, ny, nx)) continue;   // walkable, no closed door
             if (GetWaterLevel(nx, ny, cz) > 0) continue;
 
-            int veg = (int)GetVegetation(nx, ny, cz);
-            if (veg > bestVeg) {
-                bestVeg = veg;
-                bestX = nx;
-                bestY = ny;
+            int veg = (int)GrassAt(nx, ny, cz);
+            if (veg <= 0) continue;
+            int dist = abs(dx) > abs(dy) ? abs(dx) : abs(dy);
+            int score = veg * 4 - dist * 3 + rand() % 3;
+            if (score <= bestScore && score <= hidScore) continue;
+            if (AnimalLineClear(fx, fy, nx, ny, cz)) {
+                if (score > bestScore) { bestScore = score; bestX = nx; bestY = ny; }
+            } else if (score > hidScore) {
+                hidScore = score; hidX = nx; hidY = ny;
             }
         }
     }
 
-    if (bestVeg > 0) {
+    if (bestX >= 0) {
         *outX = bestX;
         *outY = bestY;
         return true;
     }
+    int sx, sy;
+    if (hidX >= 0 && AnimalRouteStep(cx, cy, cz, hidX, hidY, &sx, &sy)) {
+        *outX = hidX;
+        *outY = hidY;
+        return true;
+    }
     return false;
+}
+
+static bool ScanForGrass(int cx, int cy, int cz, int radius, int* outX, int* outY) {
+    return ScanForGrassFrom((cx + 0.5f) * CELL_SIZE, (cy + 0.5f) * CELL_SIZE, cz, radius, outX, outY);
 }
 
 // Check if the target cell is still valid for walking to
@@ -273,8 +395,9 @@ static void BehaviorSimpleGrazer(Animal* a, float dt) {
     int cx = (int)(a->x / CELL_SIZE);
     int cy = (int)(a->y / CELL_SIZE);
 
-    // Trample ground
-    if (cx >= 0 && cx < gridWidth && cy >= 0 && cy < gridHeight) {
+    // Trample ground, while on the move (as movers do): standing or grazing on a cell every tick
+    // wore it to bare dirt for days (a resting herd ruined its own pasture)
+    if (cx >= 0 && cx < gridWidth && cy >= 0 && cy < gridHeight && AnimalMoving(a)) {
         TrampleGround(cx, cy, cz);
     }
 
@@ -374,7 +497,7 @@ static void BehaviorSimpleGrazer(Animal* a, float dt) {
             // Arrived
             a->x = targetX;
             a->y = targetY;
-            VegetationType veg = GetVegetation(a->targetCellX, a->targetCellY, cz);
+            VegetationType veg = GrassAt(a->targetCellX, a->targetCellY, cz);
             if (veg > VEG_NONE) {
                 a->state = ANIMAL_GRAZING;
                 a->stateTimer = 0.0f;
@@ -397,12 +520,9 @@ static void BehaviorSimpleGrazer(Animal* a, float dt) {
         a->grazeTimer += dt;
         if (a->grazeTimer >= GameHoursToGameSeconds(ANIMAL_GRAZE_TIME_GH)) {
             a->grazeTimer = 0.0f;
-            VegetationType veg = GetVegetation(cx, cy, cz);
-            if (veg > VEG_NONE) {
-                SetVegetation(cx, cy, cz, veg - 1);
-            }
+            AnimalBite(a, cx, cy, cz);
             // Check if more to eat here
-            veg = GetVegetation(cx, cy, cz);
+            VegetationType veg = GrassAt(cx, cy, cz);
             if (veg > VEG_NONE) {
                 // Keep grazing
             } else {
@@ -553,8 +673,9 @@ static void BehaviorSteeringGrazer(Animal* a, float dt) {
     int cx = (int)(a->x / CELL_SIZE);
     int cy = (int)(a->y / CELL_SIZE);
 
-    // Trample ground
-    if (cx >= 0 && cx < gridWidth && cy >= 0 && cy < gridHeight) {
+    // Trample ground, while on the move (as movers do): standing or grazing on a cell every tick
+    // wore it to bare dirt for days (a resting herd ruined its own pasture)
+    if (cx >= 0 && cx < gridWidth && cy >= 0 && cy < gridHeight && AnimalMoving(a)) {
         TrampleGround(cx, cy, cz);
     }
 
@@ -576,7 +697,8 @@ static void BehaviorSteeringGrazer(Animal* a, float dt) {
         }
     }
     // Detect hunter mover as predator-level threat
-    if (a->reservedByHunter >= 0 && IsMoverHunting(a->reservedByHunter)) {
+    bool tame = animalLife[a - animals].tame;   // the colony's: lets people come close
+    if (!tame && a->reservedByHunter >= 0 && IsMoverHunting(a->reservedByHunter)) {
         Mover* hunter = &movers[a->reservedByHunter];
         if ((int)hunter->z == cz) {
             float dx = hunter->x - a->x;
@@ -611,9 +733,16 @@ static void BehaviorSteeringGrazer(Animal* a, float dt) {
 
     // --- Interest: seek grass (suppressed when panicked) ---
     bool followingRoute = false;   // walking a grid route (through a doorway): no wall danger rays
-    if (!panicked) {
+    // Hungry and standing on grass: stop and eat it before looking further (picking a new best
+    // cell every tick kept grazers walking past the grass, too fast to ever graze)
+    bool settle = !panicked && AnimalWantsGrass(a) && cx >= 0 && cx < gridWidth && cy >= 0 && cy < gridHeight &&
+                  GrassAt(cx, cy, cz) > VEG_NONE;
+    if (!panicked && !settle) {
         int grassX, grassY;
-        bool foundGrass = ScanForGrass(cx, cy, cz, ANIMAL_SCAN_RADIUS, &grassX, &grassY);
+        bool foundGrass = AnimalWantsGrass(a) && ScanForGrassFrom(a->x, a->y, cz, ANIMAL_SCAN_RADIUS, &grassX, &grassY);
+        // A hungry tame animal grazed its patch bare: look further across its pen
+        if (!foundGrass && animalLife[a - animals].tame && AnimalWantsGrass(a))
+            foundGrass = ScanForGrassFrom(a->x, a->y, cz, ANIMAL_SCAN_RADIUS * 3, &grassX, &grassY);
         if (foundGrass) {
             Vector2 grassPos = { (grassX + 0.5f) * CELL_SIZE, (grassY + 0.5f) * CELL_SIZE };
             int stepX, stepY;
@@ -635,7 +764,7 @@ static void BehaviorSteeringGrazer(Animal* a, float dt) {
     }
 
     // --- Interest: velocity momentum (stronger when fleeing to maintain escape direction) ---
-    ctx_interest_velocity(&steeringCtx, boid.vel, panicked ? 0.5f : 0.3f);
+    if (!settle) ctx_interest_velocity(&steeringCtx, boid.vel, panicked ? 0.5f : 0.3f);
 
     // --- Danger: walls ---
     Wall walls[STEERING_MAX_WALLS];
@@ -700,7 +829,7 @@ static void BehaviorSteeringGrazer(Animal* a, float dt) {
     // --- Danger: movers (flee) ---
     Vector2 moverPositions[64];
     int nearMoverCount = 0;
-    for (int i = 0; i < moverCount && nearMoverCount < 64; i++) {
+    for (int i = 0; i < moverCount && nearMoverCount < 64 && !tame; i++) {
         Mover* m = &movers[i];
         if (!m->active) continue;
         if ((int)m->z != cz) continue;
@@ -731,6 +860,7 @@ static void BehaviorSteeringGrazer(Animal* a, float dt) {
         boid.vel.x *= 0.9f;
         boid.vel.y *= 0.9f;
     }
+    if (settle) { boid.vel.x *= 0.8f; boid.vel.y *= 0.8f; }   // pushed by the herd: still slows to graze
 
     // Hard wall collision resolution (prevents walking through walls)
     if (wallCount > 0) {
@@ -771,13 +901,13 @@ static void BehaviorSteeringGrazer(Animal* a, float dt) {
     cy = (int)(a->y / CELL_SIZE);
     if (cx >= 0 && cx < gridWidth && cy >= 0 && cy < gridHeight) {
         if (currentSpeed < STEERING_GRAZE_SPEED_THRESHOLD) {
-            VegetationType veg = GetVegetation(cx, cy, cz);
-            if (veg > VEG_NONE) {
+            VegetationType veg = GrassAt(cx, cy, cz);
+            if (veg > VEG_NONE && AnimalWantsGrass(a)) {
                 a->grazeTimer += dt;
                 a->state = ANIMAL_GRAZING;
                 if (a->grazeTimer >= GameHoursToGameSeconds(ANIMAL_GRAZE_TIME_GH)) {
                     a->grazeTimer = 0.0f;
-                    SetVegetation(cx, cy, cz, veg - 1);
+                    AnimalBite(a, cx, cy, cz);
                 }
                 return; // Don't update state below
             }
@@ -814,8 +944,9 @@ static void BehaviorPredator(Animal* a, float dt) {
     int cx = (int)(a->x / CELL_SIZE);
     int cy = (int)(a->y / CELL_SIZE);
 
-    // Trample ground
-    if (cx >= 0 && cx < gridWidth && cy >= 0 && cy < gridHeight) {
+    // Trample ground, while on the move (as movers do): standing or grazing on a cell every tick
+    // wore it to bare dirt for days (a resting herd ruined its own pasture)
+    if (cx >= 0 && cx < gridWidth && cy >= 0 && cy < gridHeight && AnimalMoving(a)) {
         TrampleGround(cx, cy, cz);
     }
 
@@ -1015,7 +1146,7 @@ static void AnimalRespawnTick(float dt) {
     if (respawnTimer < GameHoursToGameSeconds(animalSpawnIntervalGH)) return;
     respawnTimer = 0.0f;
 
-    int active = CountActiveAnimals();
+    int active = CountWildAnimals();   // the colony's own animals don't hold the wild ones back
     if (active >= animalTargetPopulation) return;
 
     // Count predators
@@ -1043,12 +1174,59 @@ static void AnimalRespawnTick(float dt) {
 // Main tick dispatch
 // ============================================================================
 
+// Hunger, growing up, young, starving: tame animals only (wild ones keep their old rules)
+static void LivestockLifeTick(int i, float dt) {
+    AnimalLife* l = &animalLife[i];
+    if (!l->tame || l->species <= SPECIES_WILD || l->species >= SPECIES_COUNT) return;
+    float hours = dt / GameHoursToGameSeconds(1.0f);
+    Animal* a = &animals[i];
+    l->ageHours += hours;
+    if (l->breedHours > 0.0f) l->breedHours -= hours;
+    if (livestockHungerHours > 0.0f) {
+        l->fullness -= hours / livestockHungerHours;
+        if (l->fullness < 0.0f) l->fullness = 0.0f;
+    }
+    if (l->fullness <= 0.0f) {
+        l->starveHours += hours;
+        if (livestockStarveHours > 0.0f && l->starveHours >= livestockStarveHours) {
+            EventLog("Animal %d (%s) starved at (%d,%d,%d)", i, AnimalName(i),
+                     (int)(a->x / CELL_SIZE), (int)(a->y / CELL_SIZE), (int)a->z);
+            KillAnimal(i);
+            return;
+        }
+    } else if (l->fullness > 0.25f) {
+        l->starveHours = 0.0f;
+    }
+    // Young: a fed adult with another adult of its kind close by, every livestockBreedDays
+    if (l->breedHours > 0.0f || l->fullness < 0.6f || AnimalIsYoung(i) || livestockBreedDays <= 0.0f) return;
+    int mate = -1;
+    float reach = CELL_SIZE * 6.0f;
+    for (int j = 0; j < animalCount && mate < 0; j++) {
+        if (j == i || !animals[j].active || animalLife[j].species != l->species || !animalLife[j].tame) continue;
+        if (AnimalIsYoung(j) || (int)animals[j].z != (int)a->z) continue;
+        float dx = animals[j].x - a->x, dy = animals[j].y - a->y;
+        if (dx * dx + dy * dy <= reach * reach) mate = j;
+    }
+    if (mate < 0) return;
+    int cx = (int)(a->x / CELL_SIZE), cy = (int)(a->y / CELL_SIZE), cz = (int)a->z;
+    int young = SpawnLivestockAt((AnimalSpecies)l->species, cx, cy, cz, false);
+    l->breedHours = livestockBreedDays * 24.0f;
+    l->fullness -= 0.2f;   // carrying and feeding the young costs her
+    if (young >= 0) {
+        animals[young].x = a->x + CELL_SIZE * 0.2f;
+        animals[young].y = a->y;
+        EventLog("Animal %d (%s) had young: %d at (%d,%d,%d)", i, AnimalName(i), young, cx, cy, cz);
+    }
+}
+
 void AnimalsTick(float dt) {
     AnimalRespawnTick(dt);
 
     for (int i = 0; i < animalCount; i++) {
         Animal* a = &animals[i];
         if (!a->active) continue;
+        LivestockLifeTick(i, dt);
+        if (!a->active) continue;   // starved
 
         if (animalScareTimer[i] > 0.0f) {
             animalScareTimer[i] -= dt;

@@ -2,6 +2,7 @@
 #define ANIMALS_H
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #define MAX_ANIMALS 256
 #define ANIMAL_SPEED 60.0f
@@ -46,6 +47,53 @@ typedef struct {
     int reservedByHunter;    // Mover index, -1 = none
 } Animal;
 
+// Livestock (docs/todo/gameplay/autarky-chains.md "Livestock"). Kept beside Animal so the saved
+// Animal struct doesn't change; saved as its own block (v130). Species 0 = wild: the old grazer /
+// predator, no hunger, no breeding. Append only: saves store the number.
+typedef enum {
+    SPECIES_WILD = 0,
+    SPECIES_COW,
+    SPECIES_COUNT
+} AnimalSpecies;
+
+typedef struct {
+    uint8_t species;      // AnimalSpecies
+    uint8_t tame;         // the colony's: doesn't flee people, not part of the wild respawn
+    uint8_t pad[2];
+    float fullness;       // 0..1: grazing fills it, time empties it (tame animals)
+    float starveHours;    // game hours spent empty; past livestockStarveHours it dies
+    float ageHours;       // game hours since it was born (or spawned as an adult)
+    float breedHours;     // game hours until it can have young again
+} AnimalLife;
+
+typedef struct {
+    const char* name;      // "Cow"
+    const char* youngName; // "Calf"
+    float adultHours;      // game hours from birth to grown up (can breed, full size)
+    float fullnessPerBite; // fullness one grass level gives
+} SpeciesDef;
+
+extern AnimalLife animalLife[MAX_ANIMALS];
+extern const SpeciesDef speciesDefs[SPECIES_COUNT];
+
+// Settings (settings.c, group Entities/Animals/Livestock; saved: saveload.c SETTINGS_TABLE)
+extern float livestockHungerHours;   // game hours for a full animal to become empty
+extern float livestockStarveHours;   // game hours empty before it dies
+extern float livestockBreedDays;     // game days between young, for a fed adult with a mate
+extern float grazeRegrowHours;       // game hours a grazed grass level takes to grow back
+
+// A tame animal of a species at a cell, grown up (adult) or just born. Returns its index, -1
+// when the pool is full.
+int SpawnLivestockAt(AnimalSpecies species, int cx, int cy, int cz, bool adult);
+// Turn animal idx (a grazer) into the colony's animal of a species
+void MakeLivestock(int idx, AnimalSpecies species, bool adult);
+static inline bool AnimalTame(int idx) { return idx >= 0 && idx < MAX_ANIMALS && animalLife[idx].tame; }
+bool AnimalIsYoung(int idx);
+const char* AnimalName(int idx);   // "Cow", "Calf", "Grazer", "Predator"
+int CountWildAnimals(void);
+// Fresh life for a slot (wild, nothing else): every spawn calls it
+void AnimalLifeReset(int idx);
+
 // Globals
 extern Animal animals[MAX_ANIMALS];
 extern int animalCount;
@@ -54,7 +102,7 @@ extern int animalTargetPopulation;
 extern float animalSpawnIntervalGH;   // game hours between respawn attempts (not saved)
 
 // Core functions
-void SpawnAnimal(AnimalType type, int z, AnimalBehavior behavior);
+int SpawnAnimal(AnimalType type, int z, AnimalBehavior behavior);   // index, -1 when none placed
 void SpawnAnimalAtEdge(AnimalType type, int z, AnimalBehavior behavior);
 int SpawnAnimalAt(AnimalType type, AnimalBehavior behavior, int x, int y, int z);
 void AnimalsTick(float dt);

@@ -554,6 +554,11 @@ bool SaveWorld(const char* filename) {
     // Animals (v42+)
     fwrite(&animalCount, sizeof(animalCount), 1, f);
     fwrite(animals, sizeof(Animal), animalCount, f);
+    fwrite(animalLife, sizeof(AnimalLife), animalCount, f);   // v130: livestock
+    fwrite(&livestockHungerHours, sizeof(float), 1, f);
+    fwrite(&livestockStarveHours, sizeof(float), 1, f);
+    fwrite(&livestockBreedDays, sizeof(float), 1, f);
+    fwrite(&grazeRegrowHours, sizeof(float), 1, f);
 
     // Trains (v88+: Train has multi-car trail fields)
     fwrite(&trainCount, sizeof(trainCount), 1, f);
@@ -1597,6 +1602,15 @@ bool LoadWorld(const char* filename) {
     fread(&animalCount, sizeof(animalCount), 1, f);
     if (animalCount > 0) {
         fread(animals, sizeof(Animal), animalCount, f);
+    }
+    // Livestock (v130+); older saves: every animal wild
+    for (int i = 0; i < MAX_ANIMALS; i++) AnimalLifeReset(i);
+    if (version >= V130_LIVESTOCK) {
+        if (animalCount > 0) fread(animalLife, sizeof(AnimalLife), animalCount, f);
+        fread(&livestockHungerHours, sizeof(float), 1, f);
+        fread(&livestockStarveHours, sizeof(float), 1, f);
+        fread(&livestockBreedDays, sizeof(float), 1, f);
+        fread(&grazeRegrowHours, sizeof(float), 1, f);
     }
 
     // Trains (v88+: Train has multi-car trail fields; v97+: freight)

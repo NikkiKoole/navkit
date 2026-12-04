@@ -1,6 +1,6 @@
 # Autarky chains: burgers, cola and clothing from your own land
 
-Status: **idea** (written 2026-12-04, from reading the code; nothing built for it yet).
+Status: **partial** (written 2026-12-04; livestock slice 1 built the same day, see "Livestock: built").
 
 The user asked: how far are we from a 20th-century bio-industry autarky that grows its own
 hamburgers, cola and simple clothing? This doc says what closes today, what's missing, and a
@@ -76,6 +76,36 @@ field: one loop.
 
 Then milk (clay pot), eggs (chickens), manure -> compost; then straw from the wheat harvest as
 winter feed. Estimate for 1-4: a few sessions; the gate is the trickiest (movers leave doors open).
+
+## Livestock: built (2026-12-04, slice 1, save v130)
+
+- **Cows** (`SPECIES_COW`): tame animals the colony owns. `AnimalLife` beside `Animal` (species,
+  tame, fullness, starve hours, age, breed timer), saved as its own block after the animals (v130;
+  older saves: every animal wild). `SpawnLivestockAt`, `MakeLivestock`, console `animal cow [n]`.
+- **Hunger**: fullness empties in `livestockHungerHours` (24); a bite of grass gives 0.2; empty for
+  `livestockStarveHours` (72) and it dies (carcass). Full cows stop grazing.
+- **Young**: a fed (60%+) grown cow with another grown cow within 6 cells has a calf every
+  `livestockBreedDays` (6); calves grow up in 4 days.
+- **Tame**: doesn't flee people or a hunter coming for it; not counted by the wild respawn.
+- **Slaughter**: mark it like a hunt; the worker walks up (no stones) and kills it -> carcass ->
+  butcher.
+- **Grass that grows back** (`GrazeGround`, groundwear.c): a bite lowers the grass a level and sets
+  ground wear so it regrows after `grazeRegrowHours` (48) per level (seasons, dry soil apply).
+  Worn non-dirt soils recover too now.
+- **Fixed on the way** (wild grazers too): grazers read grass on their own cell, but it lives on
+  the ground cell below (z - 1): on island / field maps they never grazed. The grass scan took the
+  first tallest cell (all walked into the top-left corner) and grass behind walls (penned cows
+  starved pushing into the wall): now taller + nearer + random ties, in sight first. Animals
+  trampled their cell every tick even standing still (a resting herd wore its pasture to dirt):
+  now only while moving, as movers.
+- **Scenario `pasture`**: three walled pens. The roomy one booms and busts on its own (2 -> 8 cows,
+  grass grazed bare, starving down to 4, grass back, calves again: carrying capacity emerges); the
+  overstocked one dies out, its grass returns ~2 weeks later; a worker slaughters a marked cow.
+  `--check` (in scenarios-check): slaughtered without stones; from 15 days also grew / starved.
+
+**Next**: pens with a gate (doors movers open stay open: animals walk out), hay from a trough
+(winter: no regrowth), species in the butcher table (a cow gives more than 3 meat), cow / calf
+look (drawn like any grazer today; `rendering.c` has another session's work in it), milk.
 
 ## Proposed order
 

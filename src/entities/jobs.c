@@ -3200,7 +3200,8 @@ JobRunResult RunJob_Hunt(Job* job, void* moverPtr, float dt) {
 
     if (job->step == HUNT_STEP_CHASING) {
         // Throwing: with a stone in hand, from far enough, at an animal that isn't dazed yet
-        if (huntThrowStones && !AnimalDazed(animalIdx) && (int)mover->z == animalCellZ) {
+        // (not at the colony's own animals: they stand still, the worker walks up to slaughter)
+        if (huntThrowStones && !AnimalTame(animalIdx) && !AnimalDazed(animalIdx) && (int)mover->z == animalCellZ) {
             float tdx = (target->x - mover->x) / CELL_SIZE, tdy = (target->y - mover->y) / CELL_SIZE;
             bool far = tdx * tdx + tdy * tdy >= HUNT_THROW_MIN * HUNT_THROW_MIN;
             int held = job->carryingItem;
@@ -9349,7 +9350,7 @@ int WorkGiver_Hunt(int moverIdx) {
     m->needsRepath = true;
 
     // A stone to throw first (hands, pockets, or lying close by)
-    if (huntThrowStones) HuntFetchStone(job, m, moverIdx, ThrowFindItem(moverIdx, HUNT_STONE_RADIUS));
+    if (huntThrowStones && !AnimalTame(bestIdx)) HuntFetchStone(job, m, moverIdx, ThrowFindItem(moverIdx, HUNT_STONE_RADIUS));
 
     RemoveMoverFromIdleList(moverIdx);
 

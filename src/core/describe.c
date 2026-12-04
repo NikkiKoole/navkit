@@ -738,7 +738,26 @@ void DescribeAnimal(int idx, DescLines* out) {
     static const char* typeNames[] = {"Grazer", "Predator"};
     static const char* behaviorNames[] = {"Simple", "Steering", "Predator"};
 
-    DescAdd(out, DESC_TITLE, "Animal #%d (%s, %s)", idx, typeNames[a->type], behaviorNames[a->behavior]);
+    const AnimalLife* life = &animalLife[idx];
+    if (life->tame) DescAdd(out, DESC_TITLE, "%s #%d", AnimalName(idx), idx);
+    else DescAdd(out, DESC_TITLE, "Animal #%d (%s, %s)", idx, typeNames[a->type], behaviorNames[a->behavior]);
+    if (life->tame) {
+        float days = life->ageHours / 24.0f;
+        if (AnimalIsYoung(idx)) DescAdd(out, DESC_INFO, "Young: %.1f days old, grown at %.0f", days,
+                                        speciesDefs[life->species].adultHours / 24.0f);
+        else DescAdd(out, DESC_MUTED, "Grown up (%.1f days old)", days);
+        int pct = (int)(life->fullness * 100.0f + 0.5f);
+        if (life->fullness <= 0.0f)
+            DescAdd(out, DESC_BAD, "Starving (%.0f of %.0f h)", life->starveHours, livestockStarveHours);
+        else if (life->fullness < 0.3f) DescAdd(out, DESC_WARN, "Hungry (%d%% full)", pct);
+        else if (life->fullness < 0.9f) DescAdd(out, DESC_NORMAL, "Fed (%d%% full)", pct);
+        else DescAdd(out, DESC_GOOD, "Full (%d%%)", pct);
+        if (!AnimalIsYoung(idx) && livestockBreedDays > 0.0f) {
+            if (life->breedHours > 0.0f) DescAdd(out, DESC_MUTED, "Next young in %.1f days at the soonest", life->breedHours / 24.0f);
+            else if (life->fullness < 0.6f) DescAdd(out, DESC_MUTED, "Too hungry for young");
+            else DescAdd(out, DESC_MUTED, "Ready for young (needs another close by)");
+        }
+    }
     int cellX = (int)(a->x / CELL_SIZE), cellY = (int)(a->y / CELL_SIZE);
     DescAdd(out, DESC_NORMAL, "Pos: cell (%d,%d) z%.0f", cellX, cellY, a->z);
     DescAdd(out, a->state == ANIMAL_GRAZING ? DESC_GOOD : (a->state == ANIMAL_WALKING ? DESC_INFO : DESC_MUTED),
@@ -756,7 +775,7 @@ void DescribeAnimal(int idx, DescLines* out) {
 
     if (AnimalDazed(idx)) DescAdd(out, DESC_WARN, "Dazed (hit by a stone)");
     else if (AnimalScared(idx)) DescAdd(out, DESC_WARN, "Scared: running");
-    if (a->markedForHunt) DescAdd(out, DESC_BAD, "Marked for Hunt");
+    if (a->markedForHunt) DescAdd(out, DESC_BAD, life->tame ? "Marked for slaughter" : "Marked for Hunt");
     if (a->reservedByHunter >= 0) DescAdd(out, DESC_SOFT_BAD, "Hunter: Mover #%d", a->reservedByHunter);
 }
 

@@ -120,6 +120,28 @@ void DroughtWear(int x, int y, int z, int amount) {
     UpdateSurfaceFromWear(x, y, z, false);
 }
 
+bool GrazeGround(int x, int y, int z, int regrowWear) {
+    if (x < 0 || x >= gridWidth || y < 0 || y >= gridHeight || z < 0 || z >= gridDepth) return false;
+    VegetationType veg = GetVegetation(x, y, z);
+    int need;   // wear that shows the level below this one (VegLevelForWear)
+    switch (veg) {
+        case VEG_GRASS_TALLER: need = wearTallerToTall; break;
+        case VEG_GRASS_TALL:   need = wearTallToNormal; break;
+        case VEG_GRASS:        need = wearTallToNormal; break;      // normal grass: down to short
+        case VEG_GRASS_SHORT:  need = wearNormalToTrampled; break;
+        default: return false;                                     // bare, reeds
+    }
+    if (!groundWearEnabled) { SetVegetation(x, y, z, veg == VEG_GRASS_TALLER ? VEG_GRASS_TALL : veg - 1); return true; }
+    int oldWear = WEAR(x, y, z);
+    int newWear = (oldWear > need ? oldWear : need) + (regrowWear > 0 ? regrowWear : 0);
+    if (newWear > WearCap()) newWear = WearCap();
+    WEAR(x, y, z) = newWear;
+    if (oldWear == 0 && newWear > 0) wearActiveCells++;
+    UpdateSurfaceFromWear(x, y, z, false);
+    if (GetVegetation(x, y, z) == veg) SetVegetation(x, y, z, veg - 1);   // normal grass: wear says short already
+    return true;
+}
+
 // Check if there's a tree or sapling within distance
 static bool HasNearbyTree(int x, int y, int z, int dist) {
     for (int dz = -1; dz <= dist; dz++) {  // Check up to dist levels above
@@ -240,7 +262,8 @@ static void UpdateGroundWearRow(int y, int z, float vegRate) {
             // Skip if on fire - don't regrow grass while burning
             if (fireRun && HasFire(x, y, z)) continue;
         
-            if (isDirt) {
+            // Other soils only get wear from grazing (GrazeGround): they recover the same way
+            if (isDirt || LAYER_AT(wearGrid, ci) > 0) {
                 // Decay wear (modulated by seasonal vegetation growth); grass doesn't grow back
                 // on dry or parched ground (moisture.c)
                 int effectiveDecay = (int)(wearDecayRate * vegRate);
