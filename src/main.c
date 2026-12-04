@@ -2413,7 +2413,7 @@ int main(int argc, char** argv) {
         }
 
 #if PROFILER_ENABLED
-        DrawProfilerPanel(GetScreenWidth() - 50, 135);  // Below time widget
+        if (devUI) DrawProfilerPanel(GetScreenWidth() - 50, 135);  // Below time widget, dev UI only
 #endif
 
         DrawSelectionHighlight();   // src/render/inspector.c
