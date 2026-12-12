@@ -231,8 +231,7 @@ butcher workshop and its yield table (`butchering.c`, one default row today), Co
 
 **Step 0, baseline (2026-12-12, before any of it):** `--headless --game town --set townStarter 6
 --ticks 1209600 --day-budget --exec-end "town list"` (56 days, 21 min wall clock, 1.06 ms/tick).
-12 people, nobody starved or stuck, 4 without a job (12 jobs for 12 people at 6 homes: the
-count includes off-shift?), 607 harvests, stock 1718 wheat / 26 flour / 34 bread, imported 320
+12 people, nobody starved or stuck, 4 without a job (the lots offer 8 jobs, 0 free), 607 harvests, stock 1718 wheat / 26 flour / 34 bread, imported 320
 wheat + **2700 flour** (the mill can't keep up while wheat piles up: 1718 in stock), 0 bread
 wasted, 6 straw, 231 compost loads spread. Day budget per person (avg): sleep 7.2 h, work 2.9,
 walking to work 1.8, walking to needs 4.0 (bed 1.6), eat 0.7, idle 5.7; meals 1.4 / drinks
