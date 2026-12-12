@@ -219,12 +219,15 @@ butcher workshop and its yield table (`butchering.c`, one default row today), Co
 Order: 0-1-2 first (a pasture that lasts a year is the base of everything else), then 3-4 (the
 burger), then 5.
 
-**Questions for the user before step 1:**
-- Does the starter street get a pasture and a butcher, or does the player draw them?
-- Is automatic culling fine (Town runs itself), or do you want to mark cows yourself?
-- Bulls / sexes, or any adult cow can calve (as now)?
-- Burgers at the butcher's or in their own diner lot?
-- Cow and calf tiles: will you draw them, or do I make stand-ins?
+**The user's answers (2026-12-12):**
+- The player draws the pasture, the butcher and later a milker / cheesemaker lot: the starter
+  street doesn't get them.
+- Culling: not decided yet (automatic or marked by hand). Build the butcher so both can work
+  (a lot setting), decide when step 3 is played.
+- Livestock gets sexes: a calf needs a bull in the herd. Goes with step 1 (the pasture's
+  starting herd: cows and a bull).
+- Burgers are made at their own place (a diner lot), not at the butcher's.
+- Cow, bull and calf: stand-in looks for now.
 
 ## Proposed order
 
