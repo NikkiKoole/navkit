@@ -1836,12 +1836,7 @@ int main(int argc, char** argv) {
         if (!paused) {
             UpdatePathStats();
             if (pathStatsUpdated) {
-                int blockedCount = 0;
-                for (int i = 0; i < moverCount; i++) {
-                    if (movers[i].active && movers[i].pathLength == 0) {
-                        blockedCount++;
-                    }
-                }
+                int blockedCount = CountBlockedMovers();
                 if (blockedCount > 0) {
                     AddMessage(TextFormat("%d mover%s blocked", blockedCount, blockedCount == 1 ? "" : "s"), ORANGE);
                 }

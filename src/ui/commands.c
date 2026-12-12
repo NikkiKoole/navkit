@@ -168,6 +168,24 @@ static void RunTp(const CmdValue* v) {
     Say(GREEN, "Teleported to %d, %d, z%d", x, y, z);
 }
 
+// ---- blocked ----
+// Movers that want to go somewhere but haven't moved for a while (what the "N movers blocked"
+// message counts): number, cell, goal, job, free-time state, seconds without progress
+static void RunBlocked(const CmdValue* v) {
+    (void)v;
+    int n = 0;
+    for (int i = 0; i < moverCount; i++) {
+        if (!MoverLooksBlocked(i)) continue;
+        Mover* m = &movers[i];
+        Console_Printf(ORANGE, "#%d at %d,%d,%d goal %d,%d,%d job %d free %d path %d still %.1fs%s",
+                       i, (int)(m->x / CELL_SIZE), (int)(m->y / CELL_SIZE), (int)m->z,
+                       m->goal.x, m->goal.y, m->goal.z, m->currentJobId, (int)m->freetimeState,
+                       m->pathLength, m->timeWithoutProgress, m->needsRepath ? " (repath)" : "");
+        n++;
+    }
+    Say(n ? ORANGE : GREEN, "%d mover%s blocked", n, n == 1 ? "" : "s");
+}
+
 // ---- reveal ----
 static void RunReveal(const CmdValue* v) {
     (void)v;
@@ -1234,6 +1252,8 @@ static const CommandDef commandTable[] = {
            { .name = "y", .type = CARG_INT, .optional = true, .lo = 0, .hi = 4095 },
            { .name = "z", .type = CARG_INT, .optional = true, .lo = 0, .hi = 255 } },
       RunThrow, NULL },
+    { "blocked", "Entities/Movers", "List movers that want to go somewhere (job, need, path) but haven't moved for 2 s",
+      0, { { 0 } }, RunBlocked, NULL },
     { "support", "World/Explosions", "Count structure cells not connected to the ground (they fall when something next to them changes)",
       0, { { 0 } }, RunSupport, NULL },
     { "cutscene", "Rendering & Debug", "Play the test cutscene", 0, { { 0 } }, RunCutscene, NULL },

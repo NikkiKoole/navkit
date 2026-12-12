@@ -1691,6 +1691,26 @@ static bool MoverWalkingToNeed(const Mover* m) {
     }
 }
 
+// Blocked = it has somewhere to go (a job, a need, a path) and isn't there, yet hasn't moved for
+// STUCK_REPATH_TIME. Movers sitting, sleeping, drinking or idle have no path and are not blocked
+// (the old "N movers blocked" message counted every pathless mover: 26 in a quiet town).
+bool MoverLooksBlocked(int moverIdx) {
+    const Mover* m = &movers[moverIdx];
+    if (!m->active) return false;
+    bool wantsToGo = m->currentJobId >= 0 || MoverWalkingToNeed(m) || m->pathLength > 0;
+    if (!wantsToGo) return false;
+    int cx = (int)(m->x / CELL_SIZE), cy = (int)(m->y / CELL_SIZE), cz = (int)m->z;
+    if (m->goal.x == cx && m->goal.y == cy && m->goal.z == cz) return false;   // there: working / using it
+    if (MoverYieldingFor(moverIdx) >= 0 || MoverHeldByTransit(moverIdx)) return false;   // waiting on purpose
+    return m->timeWithoutProgress > STUCK_REPATH_TIME;
+}
+
+int CountBlockedMovers(void) {
+    int n = 0;
+    for (int i = 0; i < moverCount; i++) if (MoverLooksBlocked(i)) n++;
+    return n;
+}
+
 void UpdateMovers(void) {
     float dt = gameDeltaTime;  // Use game time so movers scale with gameSpeed
     float dayLengthSpeedScale = 60.0f / dayLength;  // Normalize movement per game-hour

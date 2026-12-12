@@ -297,6 +297,40 @@ describe(goal_arrival) {
     }
 }
 
+describe(blocked_movers) {
+    // The "N movers blocked" message: was every mover without a path, so a town where people
+    // sat, slept and drank said "26 movers blocked" with nobody stuck.
+    it("a mover with nowhere to go, or at its goal, is not blocked; one walled off from its job is") {
+        InitTestGridFromAscii(
+            "..#.\n"
+            "..#.\n");
+        BuildEntrances();
+        BuildGraph();
+        ClearMovers();
+        Mover* idle = &movers[0];
+        InitMover(idle, 0.5f * CELL_SIZE, 0.5f * CELL_SIZE, 0.0f, (Point){0, 0, 0}, 100.0f);
+        Mover* drinking = &movers[1];   // at the tap it walked to: no path, goal = its cell
+        InitMover(drinking, 1.5f * CELL_SIZE, 0.5f * CELL_SIZE, 0.0f, (Point){1, 0, 0}, 100.0f);
+        drinking->freetimeState = FREETIME_SEEKING_TAP;
+        Mover* walled = &movers[2];     // its job is across the wall
+        InitMover(walled, 0.5f * CELL_SIZE, 1.5f * CELL_SIZE, 0.0f, (Point){3, 1, 0}, 100.0f);
+        walled->currentJobId = 0;
+        walled->needsRepath = true;
+        walled->repathCooldown = 1000;
+        moverCount = 3;
+        for (int i = 0; i < 3; i++) movers[i].timeWithoutProgress = STUCK_REPATH_TIME + 1.0f;
+        expect(!MoverLooksBlocked(0));
+        expect(!MoverLooksBlocked(1));
+        expect(MoverLooksBlocked(2));
+        expect(CountBlockedMovers() == 1);
+        walled->timeWithoutProgress = 0.5f;   // only just stopped: not yet
+        expect(!MoverLooksBlocked(2));
+        drinking->freetimeState = FREETIME_NONE;
+        walled->currentJobId = -1;
+        walled->needsRepath = false;
+    }
+}
+
 describe(wading_out_of_water) {
     it("a mover whose cell floods wades to the nearest dry cell") {
         InitTestGridFromAscii(
@@ -3253,6 +3287,7 @@ int main(int argc, char* argv[]) {
     test(ladder_queue_cost);
     test(avoidance_levels);
     test(goal_arrival);
+    test(blocked_movers);
     test(wading_out_of_water);
     test(swimming);
     return summary();

@@ -276,6 +276,9 @@ int MoverYieldingFor(int moverIdx);  // who it is waiting for at a narrow entran
 // (TryFinalApproach in jobs.c).
 #define MOVER_REACH (CELL_SIZE * 0.75f)
 bool MoverCanReach(const Mover* m, float x, float y, int z);
+// Wants to be somewhere else (job, need, path) but hasn't moved for STUCK_REPATH_TIME
+bool MoverLooksBlocked(int moverIdx);
+int CountBlockedMovers(void);
 // Transit legs (1-wide train, 2-wide cart): the mover keeps its goal, its path leads to the platform.
 // On a leg its walk isn't over (jobs: IsPathExhausted); held (waiting / riding) its job and need wait.
 bool MoverOnTransitLeg(int moverIdx);
