@@ -180,9 +180,51 @@ Survival / island offer it with sticks or planks.
   straw), a hay barn / stack, seasons in a scenario (winter: no regrowth, cows live on hay).
 
 **Next**: Town's pasture (lens: Town, hamburgerland), cheese / butter, butcher yields per
-species, cow / calf look.
-(winter: no regrowth), species in the butcher table (a cow gives more than 3 meat), cow / calf
-look (drawn like any grazer today), milk.
+species, cow / calf look. Plan below.
+
+## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
+
+Goal: a town that raises its own burger by itself, like farm -> mill -> bakery -> market
+already runs. Each step is a new lot kind (`LotKind` in `town.h`, appended: it is saved as a
+number) or a rule in `TownTick`, each with a scenario in `scenarios-check`. What exists to build
+on: tame cows (`SpawnLivestockAt`, `MakeLivestock`), breeding capped by grass, pens of railings +
+`CELL_GATE`, troughs filled by the refuel job, `JOBTYPE_MILK`, slaughter by marking, the
+butcher workshop and its yield table (`butchering.c`, one default row today), Cook Meat,
+`ITEM_BURGER` (City 1999 stock only), Town's straw (`townStraw`, now all to compost).
+
+0. **Baseline.** Headless starter town, 56 days, `--day-budget` + `town list`: bread, hunger,
+   imports, straw and compost. Numbers to compare every later step against.
+1. **Pasture lot** (`LOT_PASTURE`). Stamped like the farm: a railing ring with a gate on the road
+   side, a trough near the gate, a hay store (straw, dried grass), a tap. Starts with a few cows;
+   the grass rule keeps the herd to what the lot feeds. Herders are its workers (`beds` from the
+   pasture size): fill the trough, milk, only inside their lot on shift (`TownJobAllowed`).
+   Scenario `townpasture`: 30 days, herd steady, no cow out, trough used when grass runs low.
+2. **Hay from the farms.** Straw goes to the pasture's hay store first, the rest to compost (a
+   setting for the split). Winter check: a season with no regrowth, cows live on straw, compost
+   still keeps the fields fed. Later maybe a hay crop (mown grass field).
+3. **Butcher lot** (`LOT_BUTCHER`): butcher workshop + stove + a cold store. The town culls by
+   itself: a `TownTick` rule marks a cow for slaughter when the herd is over what the pasture
+   feeds (oldest adult first; setting for the margin), so the herd stays steady and meat comes
+   out at the grass's pace. Per-species yields: a cow gives more than a rabbit (cow ~8 meat + 1
+   hide; tune against the herd's growth). Meat cooked at the stove.
+4. **Burgers.** Recipe "Make Burgers": bread + cooked meat -> burger (at the butcher's counter or a
+   diner lot). The market sells more than bread: its bread-only rule becomes a list of town foods
+   (bread, burger, milk), so people pick one up. Check: burgers eaten per day, bread imports,
+   nobody hungrier than the baseline.
+5. **Milk to the market.** Herders' pots go to the market's chilled shelves, empty pots back (pot
+   return exists). Milk spoils in 2 days: later a dairy (cheese, butter) to keep it.
+6. **Later:** hides -> tanning -> leather (exists; pays off with wear and tear), cow / calf look,
+   manure into the compost.
+
+Order: 0-1-2 first (a pasture that lasts a year is the base of everything else), then 3-4 (the
+burger), then 5.
+
+**Questions for the user before step 1:**
+- Does the starter street get a pasture and a butcher, or does the player draw them?
+- Is automatic culling fine (Town runs itself), or do you want to mark cows yourself?
+- Bulls / sexes, or any adult cow can calve (as now)?
+- Burgers at the butcher's or in their own diner lot?
+- Cow and calf tiles: will you draw them, or do I make stand-ins?
 
 ## Proposed order
 
