@@ -1638,6 +1638,7 @@ int main(int argc, char** argv) {
         }
 
         if (LoadWorld(actualFile)) {
+            GameAfterLoad();
             printf("Loaded: %s\n", loadFile);
             fflush(stdout);
         } else {
@@ -1824,6 +1825,7 @@ int main(int argc, char** argv) {
                 }
 
                 if (actualFile && LoadWorld(actualFile)) {
+                    GameAfterLoad();
                     AddMessage(TextFormat("Loaded: %s", path), GREEN);
                     paused = true;
                 } else if (actualFile) {

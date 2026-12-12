@@ -1914,7 +1914,10 @@ bool LoadWorld(const char* filename) {
         fread(&toiletsPlumbed, sizeof(bool), 1, f);
         fread(runningGameName, 1, SAVED_GAME_NAME_LEN, f);
         runningGameName[SAVED_GAME_NAME_LEN - 1] = '\0';   // GameCurrent() picks it up
-    } else if (gameMode == GAME_MODE_SURVIVAL) {
+    } else {
+        runningGameName[0] = '\0';   // no game saved: not the one running before the load
+    }
+    if (version < V115_GAME_RULES && gameMode == GAME_MODE_SURVIVAL) {
         // Older survival saves: survival's rules (games.c SetSurvivalRules)
         talkEnabled = true;
         autoGatherings = true;

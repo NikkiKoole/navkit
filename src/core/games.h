@@ -63,6 +63,9 @@ const GameDef* GameCurrent(void);            // last game started, or NULL
 // The game whose tools/HUD apply now: the last one started, or (after loading a
 // save or at startup) the one matching gameMode.
 const GameDef* GameActive(void);
+// After a load: the saved game's screen too (dev overlay on or off, build "how"), as starting it
+// does. A save without a game name (before v115, scenarios) keeps the screen as it is.
+void GameAfterLoad(void);
 GameToolContext GameToolContextNow(void);   // scans items once
 // What the game does with a tool when the dev UI is off (with it on every tool is offered:
 // it is the cheat overlay). recipe: a CONSTRUCTION_* the tool would build, -1 = the tool at

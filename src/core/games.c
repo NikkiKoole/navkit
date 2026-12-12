@@ -894,6 +894,14 @@ const GameDef* GameActive(void) {
     return GameFind(gameMode == GAME_MODE_SURVIVAL ? "survival" : "sandbox");
 }
 
+void GameAfterLoad(void) {
+    const GameDef* g = GameCurrent();
+    if (!g) return;
+    devUI = g->devUI;          // a town loaded from the sandbox overlay came back with every tool
+    buildNow = g->buildNow;
+    if (!devUI) InputMode_ExitToNormal();
+}
+
 void GamePrintList(void) {
     printf("Games:\n");
     for (int i = 0; i < GAME_COUNT; i++)

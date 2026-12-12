@@ -690,7 +690,7 @@ static void RunSave(const CmdValue* v) {
 }
 static void RunLoad(const CmdValue* v) {
     (void)v;
-    if (LoadWorld("saves/debug_save.bin")) { InputMode_Reset(); Say(GREEN, "World loaded"); }
+    if (LoadWorld("saves/debug_save.bin")) { InputMode_Reset(); GameAfterLoad(); Say(GREEN, "World loaded"); }
 }
 static void RunAudit(const CmdValue* v) {
     (void)v;
