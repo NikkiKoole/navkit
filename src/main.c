@@ -1129,6 +1129,22 @@ static int RunHeadless(const char* loadFile, const char* scenarioName, const cha
             printf("\nNo active mover %s (%d movers)\n", argv[i + 1], moverCount);
     }
 
+    // --describe-animal N|all: an animal as the game describes it (DescribeAnimal), after the run
+    for (int i = 1; i + 1 < argc; i++) {
+        if (strcmp(argv[i], "--describe-animal") != 0) continue;
+        bool all = strcmp(argv[i + 1], "all") == 0;
+        int only = all ? -1 : atoi(argv[i + 1]);
+        for (int ai = 0; ai < animalCount; ai++) {
+            if ((!all && ai != only) || !animals[ai].active) continue;
+            DescLines d;
+            DescribeAnimal(ai, &d);
+            printf("\n");
+            for (int l = 0; l < d.count; l++) printf("%s\n", d.lines[l].text);
+        }
+        if (!all && (only < 0 || only >= animalCount || !animals[only].active))
+            printf("\nNo active animal %s (%d animals)\n", argv[i + 1], animalCount);
+    }
+
     // The simulation activity counters (water/fire/smoke/steam cells): the windowed loop checks
     // them every 60 s; a headless run checks once at the end and prints any drift
     if (!ValidateSimActivityCounts()) printf("Simulation activity counters drifted (see the warnings above)\n");

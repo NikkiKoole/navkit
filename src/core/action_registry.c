@@ -1527,6 +1527,19 @@ const ActionDef ACTION_REGISTRY[] = {
         .canErase = true
     },
     {
+        .action = ACTION_DRAW_LOT_PASTURE,
+        .hints = { "L-drag a pasture along a road: grass, railings, a gate, a trough, a herd (7x7 or more)", "R-drag remove lots" },
+        .name = "PASTURE",
+        .barDisplayText = "Pasture",
+        .barKey = 'p',
+        .barUnderlinePos = 0,
+        .requiredMode = MODE_DRAW,
+        .requiredSubMode = SUBMODE_NONE,
+        .parentAction = ACTION_DRAW_TOWN,
+        .canDrag = true,
+        .canErase = true
+    },
+    {
         .action = ACTION_DRAW_LOT_MARKET,
         .hints = { "L-drag a supermarket along a road: all bread goes there, people pick it up", "R-drag remove lots" },
         .name = "SUPERMARKET",

@@ -1629,6 +1629,26 @@ void DescribeLot(int lot, DescLines* out) {
             DescAdd(out, DESC_NORMAL, "Toilets: %d (%d in use)", n, busy);
             break;
         }
+        case LOT_PASTURE: {
+            TownHerd h = TownHerdOf(lot);
+            DescAdd(out, h.cows + h.bulls + h.young == 0 ? DESC_WARN : DESC_NORMAL, "Herd: %d cow%s, %d bull%s, %d calf%s",
+                    h.cows, h.cows == 1 ? "" : "s", h.bulls, h.bulls == 1 ? "" : "s", h.young, h.young == 1 ? "" : "s");
+            if (h.cows > 0 && h.bulls == 0) DescAdd(out, DESC_WARN, "No bull: no calves");
+            int grass = 0, cells = 0;
+            for (int y = L->y1 + 1; y < L->y2; y++)
+                for (int x = L->x1 + 1; x < L->x2; x++) {
+                    cells++;
+                    if (L->z > 0) { int v = (int)GetVegetation(x, y, L->z - 1); if (v >= VEG_GRASS_SHORT && v <= VEG_GRASS_TALLER) grass++; }
+                }
+            DescAdd(out, DESC_NORMAL, "Grass on %d of %d cells", grass, cells);
+            for (int i = 0; i < L->furnCount; i++) {
+                const Furniture* f = &furniture[L->furn[i]];
+                if (f->active && f->type == FURNITURE_TROUGH)
+                    DescAdd(out, furnitureFeed[L->furn[i]] <= 0.0f ? DESC_SOFT_WARN : DESC_NORMAL, "Trough: hay for %d bites", (int)furnitureFeed[L->furn[i]]);
+            }
+            DescAdd(out, DESC_NORMAL, "Hay store: %d", TownLotStock(lot, ITEM_DRIED_GRASS) + TownLotStock(lot, ITEM_STRAW));
+            break;
+        }
         case LOT_MARKET: {
             int bread = TownLotStock(lot, ITEM_BREAD), room = TownLotStoreRoom(lot);
             DescAdd(out, bread == 0 ? DESC_WARN : DESC_NORMAL, "Bread on the shelves: %d", bread);

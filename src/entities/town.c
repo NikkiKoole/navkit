@@ -17,6 +17,7 @@
 #include "../core/time.h"
 #include "../simulation/mood.h"
 #include <string.h>
+#include "animals.h"
 
 TownRoad townRoads[TOWN_MAX_ROADS];
 int townRoadCount = 0;
@@ -59,6 +60,7 @@ const char* TownLotKindName(LotKind k) {
         case LOT_BARRACKS: return "Barracks";
         case LOT_TOILETS: return "Toilets";
         case LOT_MARKET: return "Supermarket";
+        case LOT_PASTURE: return "Pasture";
         default: return "?";
     }
 }
@@ -718,6 +720,89 @@ static void TownFurnishFarm(TownLot* L) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Pasture: the whole lot is grass in a railing ring, a gate in the middle of the road side. Just
+// inside the gate: a trough on one side, a tap on the other, a hay store in the front corner.
+// Cells counted from the road: u along the front, v into the lot (0 = the ring on the road side).
+// ---------------------------------------------------------------------------
+
+int townPastureCellsPerCow = 50;   // ~one cow per 40-50 grass cells without traffic (pasture scenario)
+
+static void TownLotCell(const TownLot* L, int u, int v, int* x, int* y) {
+    switch (L->front) {
+        case SIDE_N: *x = L->x1 + u; *y = L->y1 + v; break;
+        case SIDE_S: *x = L->x2 - u; *y = L->y2 - v; break;
+        case SIDE_W: *x = L->x1 + v; *y = L->y2 - u; break;
+        case SIDE_E: default: *x = L->x2 - v; *y = L->y1 + u; break;
+    }
+}
+
+static void TownFurnishPasture(TownLot* L) {
+    int z = L->z;
+    bool frontNS = L->front == SIDE_N || L->front == SIDE_S;
+    int w = frontNS ? L->x2 - L->x1 + 1 : L->y2 - L->y1 + 1;   // along the road
+    int d = frontNS ? L->y2 - L->y1 + 1 : L->x2 - L->x1 + 1;   // into the lot
+    int gateU = w / 2, gx, gy;
+    TownLotCell(L, gateU, 0, &gx, &gy);
+    L->doorX = gx; L->doorY = gy;
+    for (int y = L->y1; y <= L->y2; y++)
+        for (int x = L->x1; x <= L->x2; x++) {
+            bool ring = x == L->x1 || x == L->x2 || y == L->y1 || y == L->y2;
+            if (!ring) {   // fresh grass on the ground below the walking level
+                if (z > 0 && GetVegetation(x, y, z - 1) < VEG_GRASS_TALL) SetVegetation(x, y, z - 1, VEG_GRASS_TALL);
+                continue;
+            }
+            GRID(x, y, z) = (x == gx && y == gy) ? CELL_GATE : CELL_RAILING;
+            SetWallMaterial(x, y, z, MAT_OAK);
+            ClearWallNatural(x, y, z);
+            MarkChunkDirty(x, y, z);
+        }
+    int tx, ty, px, py;
+    TownLotCell(L, gateU + 1, 1, &tx, &ty);
+    int trough = SpawnFurniture(tx, ty, z, FURNITURE_TROUGH, MAT_OAK);
+    if (trough >= 0 && L->furnCount < TOWN_MAX_LOT_FURN) { L->furn[L->furnCount++] = trough; townFurnOwner[trough] = TOWN_OWNER_PUBLIC; }
+    TownLotCell(L, gateU - 1, 1, &px, &py);
+    int tap = SpawnFurniture(px, py, z, FURNITURE_TAP, MAT_GRANITE);
+    if (tap >= 0 && L->furnCount < TOWN_MAX_LOT_FURN) { L->furn[L->furnCount++] = tap; townFurnOwner[tap] = TOWN_OWNER_PUBLIC; }
+    // The hay store: the front corner inside the ring, two cells along the road
+    int hx1, hy1, hx2, hy2;
+    TownLotCell(L, 1, 1, &hx1, &hy1);
+    TownLotCell(L, 2, 1, &hx2, &hy2);
+    int sx = hx1 < hx2 ? hx1 : hx2, sy = hy1 < hy2 ? hy1 : hy2;
+    int sp = CreateStockpile(sx, sy, z, abs(hx2 - hx1) + 1, abs(hy2 - hy1) + 1);
+    if (sp >= 0) {
+        for (int t = 0; t < ITEM_TYPE_COUNT; t++) SetStockpileFilter(sp, (ItemType)t, ItemIsFodder((ItemType)t));
+        L->stores[L->storeCount++] = sp;
+    }
+    // The starting herd: a bull and cows, one per townPastureCellsPerCow grass cells (two at least)
+    int inside = (w - 2) * (d - 2);
+    int herd = townPastureCellsPerCow > 0 ? inside / townPastureCellsPerCow : 2;
+    if (herd < 2) herd = 2;
+    for (int c = 0; c < herd; c++) {
+        int cx, cy;
+        TownLotCell(L, 1 + (c * 3) % (w - 2), 2 + (c * 2) % (d - 3 > 0 ? d - 3 : 1), &cx, &cy);
+        int idx = SpawnLivestockAt(SPECIES_COW, cx, cy, z, true);
+        if (c == 0) LivestockSetMale(idx, true);
+    }
+    // Herders: one per six head
+    L->beds = (herd + 5) / 6;
+}
+
+TownHerd TownHerdOf(int lot) {
+    TownHerd h = {0, 0, 0};
+    if (lot < 0 || lot >= townLotHighWater || !townLots[lot].active) return h;
+    const TownLot* L = &townLots[lot];
+    for (int i = 0; i < animalCount; i++) {
+        if (!animals[i].active || !AnimalTame(i) || (int)animals[i].z != L->z) continue;
+        int x = (int)(animals[i].x / CELL_SIZE), y = (int)(animals[i].y / CELL_SIZE);
+        if (x < L->x1 || x > L->x2 || y < L->y1 || y > L->y2) continue;
+        if (AnimalIsYoung(i)) h.young++;
+        else if (AnimalIsMale(i)) h.bulls++;
+        else h.cows++;
+    }
+    return h;
+}
+
 int TownAddLot(LotKind kind, int x1, int y1, int x2, int y2, int z, const char** why) {
     const char* dummy;
     if (!why) why = &dummy;
@@ -732,6 +817,7 @@ int TownAddLot(LotKind kind, int x1, int y1, int x2, int y2, int z, const char**
             if (!TownGroundOk(x, y, z)) { *why = "not flat open ground"; return -1; }
             if (kind == LOT_FARM && !IsFarmableSoil(x, y, z)) { *why = "not farmable soil"; return -1; }
         }
+    if (kind == LOT_PASTURE && (w < 7 || h < 7)) { *why = "a pasture is at least 7x7"; return -1; }
     if (TownMoverIn(x1, y1, x2, y2, z)) { *why = "someone is standing there"; return -1; }
     // Front: the side with the most road along it
     TownSide best = SIDE_N;
@@ -751,7 +837,7 @@ int TownAddLot(LotKind kind, int x1, int y1, int x2, int y2, int z, const char**
     memset(L, 0, sizeof(*L));
     *L = (TownLot){ .active = true, .kind = kind, .x1 = x1, .y1 = y1, .x2 = x2, .y2 = y2, .z = z, .front = best,
                     .fridge = -1, .stockpile = -1, .supplyItem = -1 };
-    if (kind != LOT_FARM) TownStampShell(L);
+    if (kind != LOT_FARM && kind != LOT_PASTURE) TownStampShell(L);
     if (kind == LOT_HOME) { TownFurnishHome(L); TownHomePantry(L); }
     else if (kind == LOT_BARRACKS) { TownFurnishBarracks(L); TownHomePantry(L); }
     else if (kind == LOT_WORK) TownFurnishBakery(L);
@@ -759,6 +845,7 @@ int TownAddLot(LotKind kind, int x1, int y1, int x2, int y2, int z, const char**
     else if (kind == LOT_GRANARY) TownFurnishGranary(L);
     else if (kind == LOT_TOILETS) TownFurnishToilets(L);
     else if (kind == LOT_MARKET) TownFurnishMarket(L);
+    else if (kind == LOT_PASTURE) TownFurnishPasture(L);
     else TownFurnishFarm(L);
     return slot;
 }
@@ -1239,6 +1326,11 @@ void TownTick(float dt) {
             for (int y = L->y1; y <= L->y2; y++)
                 for (int x = L->x1; x <= L->x2; x++)
                     if (FARM(x, y, L->z).tilled && L->z > 0) SoilWetAtLeast(x, y, L->z - 1, WATER_POUR_MOISTURE);   // the soil below the farm cell
+        // A pasture's grass the same way: without rain (town weather is off) the soil goes parched
+        // and drought wears the grass to bare dirt in days: the whole herd starved by day 12
+        if (L->kind == LOT_PASTURE && townIrrigation && L->z > 0)
+            for (int y = L->y1 + 1; y < L->y2; y++)
+                for (int x = L->x1 + 1; x < L->x2; x++) SoilWetAtLeast(x, y, L->z - 1, WATER_POUR_MOISTURE);
     }
     for (int l = 0; l < townLotHighWater; l++) {
         if (!townLots[l].active) continue;
@@ -1318,7 +1410,7 @@ static void TownRelinkLot(TownLot* L) {
     }
     L->supplyItem = -1;
     ItemType supplyType = L->kind == LOT_WORK ? ITEM_FLOUR : ITEM_WHEAT;
-    if (TownIsWorkplace(L->kind))
+    if (L->kind == LOT_WORK || L->kind == LOT_MILL)
         for (int i = 0; i < itemHighWaterMark; i++)
             if (items[i].active && items[i].type == supplyType && items[i].state == ITEM_ON_GROUND && (int)items[i].z == L->z
                 && (int)(items[i].x / CELL_SIZE) == L->supplyX && (int)(items[i].y / CELL_SIZE) == L->supplyY)

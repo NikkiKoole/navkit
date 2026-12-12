@@ -195,6 +195,25 @@ species, cow / calf look. Plan below.
   two cows check the grass rule in the same hour and both calve. Nobody starves.
 - Test: `test_butchering` "livestock_sexes".
 
+## Town pasture lot (built 2026-12-12, step 1 of the plan below, save v136)
+
+- `LOT_PASTURE` (town.c `TownFurnishPasture`; tool Pasture next to Farm, key p; console
+  `town pasture x1 y1 x2 y2`; at least 7x7). The whole lot is grass in a railing ring, a gate in
+  the middle of the road side; just inside it a trough, a tap and a 2-cell hay store (dried grass,
+  straw). Starts with a herd: a bull, then cows, one head per `townPastureCellsPerCow` (50) grass
+  cells, two at least. Herders are its workers, one per six head. The inspector: herd (cows, bulls,
+  calves; "No bull: no calves"), grass cells, trough, hay store (`TownHerdOf`).
+- Three things killed the first herds, all fixed or parked:
+  - **Drought**: town weather is off (no rain), so the soil went parched and drought wore the
+    grass to dirt in days. Pastures are kept wet like the farms (`townIrrigation`).
+  - **Wolves**: wild animals respawn at the map edge; predators hunted the herd through the
+    railings (scared cows don't eat). The town game now turns wild animal respawn off.
+  - **Winter**: a town year is 28 days; grass hardly grows back from mid-autumn into winter, and a
+    herd of 6 on 208 cells eats it bare and starves around day 18. That is step 2 (hay).
+- Scenario `townpasture` (in scenarios-check; grass grows all year in it): a 18x15 pasture and
+  a home for two. 120 days: 4 head grow to 5 and hold, ~90% full, none out, a herder hired.
+- Debug: headless `--describe-animal N|all`.
+
 ## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
 
 Goal: a town that raises its own burger by itself, like farm -> mill -> bakery -> market

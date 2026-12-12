@@ -5076,6 +5076,76 @@ static bool TownCompostCheck(char* why, int whyLen) {
     return true;
 }
 
+// townpasture: a town pasture lot (town.c TownFurnishPasture) along a road, a home for two: the
+// railing ring and gate keep the herd in while people pass the gate, a herder is hired, the herd
+// grazes and stays fed (docs/todo/gameplay/autarky-chains.md "Plan: livestock in Town", step 1)
+static int townPastureLot = -1;
+static int townPastureStart = 0, townPastureMin = 0, townPastureOut = 0;
+
+static int TownPastureHead(void) {
+    TownHerd h = TownHerdOf(townPastureLot);
+    return h.cows + h.bulls + h.young;
+}
+
+static void SetupTownPasture(void) {
+    hungerEnabled = thirstEnabled = energyEnabled = bladderEnabled = false;
+    animalRespawnEnabled = false;   // as the town game: no wolves
+    seasonalAmplitude = 0;   // grass grows back all year (restored by the next scenario): a town
+                             // winter starves a herd without hay (step 2 of the plan)
+    endlessMoverMode = false;
+    weatherEnabled = false;
+    dayLength = 60.0f;
+    dayNumber = 1;   // spring
+    for (int y = 0; y < gridHeight; y++)
+        for (int x = 0; x < gridWidth; x++) SetVegetation(x, y, 0, VEG_GRASS_TALL);
+    TownAddRoad(0, 1, gridWidth - 1, 3, 1, NULL);
+    TownAddLot(LOT_HOME, 2, 4, 8, 9, 1, NULL);
+    townPastureLot = TownAddLot(LOT_PASTURE, 11, 4, 28, 18, 1, NULL);
+    BuildEntrances();
+    BuildGraph();
+    InvalidateLighting(); InvalidateRooms();
+    for (int i = 0; i < 2; i++) SpawnMoverAt(4 + i * 2, 2, 1);
+    townPastureStart = townPastureMin = TownPastureHead();
+    townPastureOut = 0;
+    currentViewZ = 1;
+    AddMessage("Town pasture: a pasture lot with its herd, a home for two along the road", GREEN);
+}
+
+static void TownPastureTickStats(void) {
+    if (townPastureLot < 0) return;
+    int head = TownPastureHead();
+    if (head < townPastureMin) townPastureMin = head;
+    int out = 0;
+    for (int i = 0; i < animalCount; i++)
+        if (animals[i].active && AnimalTame(i) && TownLotAt((int)(animals[i].x / CELL_SIZE), (int)(animals[i].y / CELL_SIZE), (int)animals[i].z) != townPastureLot)
+            out++;
+    if (out > townPastureOut) townPastureOut = out;
+}
+
+static void TownPasturePrintStats(void) {
+    if (townPastureLot < 0) { printf("Town pasture: the lot was refused\n"); return; }
+    TownHerd h = TownHerdOf(townPastureLot);
+    float full = 0.0f;
+    int n = 0;
+    for (int i = 0; i < animalCount; i++)
+        if (animals[i].active && AnimalTame(i)) { full += animalLife[i].fullness; n++; }
+    printf("Town pasture: day %d, herd %d cows %d bulls %d young (started %d, lowest %d), %.0f%% full, most outside at once %d, herders %d of %d\n",
+           dayNumber, h.cows, h.bulls, h.young, townPastureStart, townPastureMin, n ? 100.0f * full / n : 0.0f,
+           townPastureOut, TownWorkers(townPastureLot), townLots[townPastureLot].beds);
+}
+
+static bool TownPastureCheck(char* why, int whyLen) {
+    if (townPastureLot < 0) { snprintf(why, (size_t)whyLen, "the pasture lot was refused"); return false; }
+    TownHerd h = TownHerdOf(townPastureLot);
+    if (h.bulls < 1 || h.cows < 1) { snprintf(why, (size_t)whyLen, "herd %d cows %d bulls (want a bull and cows)", h.cows, h.bulls); return false; }
+    if (townPastureMin < townPastureStart) { snprintf(why, (size_t)whyLen, "the herd fell from %d to %d", townPastureStart, townPastureMin); return false; }
+    if (townPastureOut > 0) { snprintf(why, (size_t)whyLen, "%d animals got out of the pasture", townPastureOut); return false; }
+    if (TownWorkers(townPastureLot) < 1) { snprintf(why, (size_t)whyLen, "no herder hired"); return false; }
+    int v = RunStateAudit(false);
+    if (v != 0) { RunStateAudit(true); snprintf(why, (size_t)whyLen, "state audit: %d violations", v); return false; }
+    return true;
+}
+
 // ---------------------------------------------------------------------------
 // field: the field game's map (field_gen.c) as a scenario, for checks: settings fieldRelief and
 // fieldWater pick the kind. Prints the soils, plants, trees, water and walkable areas; the check
@@ -7783,6 +7853,8 @@ static const Scenario scenarios[] = {
                    NULL,        SetupCrops, NULL, CropsPrintStats, NULL, 32, 32, CropsLiveTick},
     {"towncompost", "Town: a worn-out farm field (fertility 30) and 18 straw: straw onto the compost pile, a heap rots, farmhands spread the compost (vision/town.md)",
                    NULL,        SetupTownCompost, NULL, TownCompostPrintStats, TownCompostCheck, 32, 32},
+    {"townpasture", "Town: a pasture lot (railings, gate, trough, a bull and cows) along a road and a home for two: the herd stays in, a herder is hired (gameplay/autarky-chains.md)",
+                   NULL,        SetupTownPasture, TownPastureTickStats, TownPasturePrintStats, TownPastureCheck, 32, 24},
     {"field",      "The field game's map (soils, mixed grass, trees, ground moisture), kind from settings fieldRelief and fieldWater; checks nothing is cut off as generated",
                    NULL,        SetupFieldScenario, NULL, FieldPrintStats, FieldCheck, 64, 64},
     {"rainfall",   "The soak basins without water: a day of steady rain, then dry weather: what soaks in, what stands, how it dries (rainWater, soil-moisture.md)",

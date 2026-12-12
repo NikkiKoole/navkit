@@ -10,7 +10,7 @@
 #include "../entities/mover.h"
 
 // Current save version (bump when save format changes)
-#define CURRENT_SAVE_VERSION 135
+#define CURRENT_SAVE_VERSION 136
 
 // Minimum supported save version (older saves are rejected)
 #define MIN_SAVE_VERSION 82
@@ -194,6 +194,9 @@ _Static_assert(offsetof(Item, firstChild) == ITEM_V107_SIZE, "Item v107 layout m
 // v135: livestock sexes. AnimalLife.male takes one of its two pad bytes (no layout change). Older
 // saves: every other grown tame animal not giving milk becomes a bull, so their herds still calve.
 #define V135_LIVESTOCK_SEX 135
+// v136: LOT_PASTURE (a town lot kind, appended). No layout change: the version keeps older builds
+// off saves that hold pastures.
+#define V136_PASTURE 136
 #define V127_ITEM_TYPE_COUNT 86
 #define V132_ITEM_TYPE_COUNT 87
 #define V122_MAX_STOCKPILES 64

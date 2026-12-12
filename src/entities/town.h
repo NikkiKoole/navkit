@@ -24,13 +24,15 @@
 typedef struct { int x1, y1, x2, y2, z; } TownRoad;   // z = the walking level on it
 
 // Saved as a number: append only. LOT_WORK is the bakery.
-typedef enum { LOT_HOME, LOT_WORK, LOT_MILL, LOT_FARM, LOT_GRANARY, LOT_BARRACKS, LOT_TOILETS, LOT_MARKET, LOT_KIND_COUNT } LotKind;
+typedef enum { LOT_HOME, LOT_WORK, LOT_MILL, LOT_FARM, LOT_GRANARY, LOT_BARRACKS, LOT_TOILETS, LOT_MARKET, LOT_PASTURE, LOT_KIND_COUNT } LotKind;
 // LOT_TOILETS: a public toilet building (workplaces have none: their staff walk there).
 // LOT_MARKET: a supermarket: bread shelves; while a town has one, every loaf goes there (home
 // fridges stop storing bread) and people pick theirs up there (free for now)
 // Where people live: a home, or a barracks (a dormitory: many beds, a tap and a pantry, no toilet)
 #define TownIsResidence(k) ((k) == LOT_HOME || (k) == LOT_BARRACKS)
-#define TownIsWorkplace(k) ((k) == LOT_WORK || (k) == LOT_MILL || (k) == LOT_FARM)   // jobs, opening hours
+// LOT_PASTURE: grass inside a railing ring with a gate on the road side, a trough, a hay store and
+// a tap; starts with a herd (a bull, the rest cows); its workers are herders (fill the trough, milk).
+#define TownIsWorkplace(k) ((k) == LOT_WORK || (k) == LOT_MILL || (k) == LOT_FARM || (k) == LOT_PASTURE)   // jobs, opening hours
 #define TOWN_FARM_CELLS_PER_HAND 24   // a farmhand tends ~24 cells (weeds go heavy in ~21 h; a tend takes 0.4 h)
 typedef enum { SIDE_N, SIDE_E, SIDE_S, SIDE_W } TownSide;
 
@@ -56,6 +58,10 @@ extern TownLot townLots[TOWN_MAX_LOTS];
 extern int townLotHighWater;   // lots [0, townLotHighWater) may be active
 
 const char* TownLotKindName(LotKind k);
+// A pasture's herd: grown cows, bulls and young of livestock standing inside the lot
+typedef struct { int cows, bulls, young; } TownHerd;
+TownHerd TownHerdOf(int lot);
+extern int townPastureCellsPerCow;   // setting: grass cells a pasture gets per starting cow
 
 void ClearTown(void);   // forgets roads and lots (the world itself is reset separately)
 

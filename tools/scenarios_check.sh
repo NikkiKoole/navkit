@@ -136,6 +136,8 @@ done <<'EOF'
 18  | 0 | --set townArrivalGH 0.1 --set townStarter 6 --game town
 # towncompost: a worn-out town field; the check: two compost heaps made from 18 straw, four loads spread (six by ~4200 ticks)
 0   | 0 | --scenario towncompost
+# townpasture: a town pasture lot; the check: the herd stays in its railings and doesn't shrink, a herder is hired
+0   | 0 | --scenario townpasture
 # field (field_gen.c): no movers; the check: the map as generated is one walkable piece
 0   | 0 | --set fieldRelief 1 --set fieldWater 2 --scenario field
 0   | 0 | --set fieldRelief 0 --set fieldWater 1 --scenario field

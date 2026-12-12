@@ -324,6 +324,9 @@ hooks for headless runs (ladders uses them for queue length).
 and its type, goal, the next point of its path, free-time state, job, talk, activity. For "how did it
 get there" questions (a scenario's check log names the mover; its describe lines start with `#N`).
 
+`--describe-animal N|all` (any headless run) prints an animal's describe lines after the run (sex, age,
+hunger, young, milk, position, state).
+
 `--validate [N]` (any headless run) checks the sim activity counters against the grids every N
 ticks (default 600; the windowed game does it every 60 s) and prints any drift. `--check` always
 validates once at the end and fails on drift, so `make scenarios-check` covers it.

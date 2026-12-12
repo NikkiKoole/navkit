@@ -651,6 +651,9 @@ static void StartTown(void) {
     // harsh one). Winter still stops it. No weather: rain on a flat map with no drainage floods
     // the whole town (water 7/7 everywhere after a week); irrigated farms get their water anyway.
     weatherEnabled = false;
+    // No wild animals: wolves from the map edge hunted a pasture's herd (scared cows don't eat,
+    // the whole herd starved), and a town has no wildlife
+    animalRespawnEnabled = false;
     baseSurfaceTemp = 12;
     seasonalAmplitude = 10;
     diurnalAmplitude = 4;
@@ -801,6 +804,7 @@ static const GameTool townTools[] = {
     {HUD_TAB_BUILD, "Toilets", ACTION_DRAW_LOT_TOILETS, -1, NULL},
     {HUD_TAB_BUILD, "Supermarket", ACTION_DRAW_LOT_MARKET, -1, NULL},
     {HUD_TAB_NATURE, "Farm",  ACTION_DRAW_LOT_FARM, -1, NULL},
+    {HUD_TAB_NATURE, "Pasture", ACTION_DRAW_LOT_PASTURE, -1, NULL},
 };
 #undef BASIC_TOOLS
 #define TOOLS(list) list, (int)(sizeof(list) / sizeof(list[0]))
