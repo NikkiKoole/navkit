@@ -835,7 +835,7 @@ static void RunCopyMap(const CmdValue* v) {
 }
 
 // ---- entities: animals, agents, scattered items, stockpiles ----
-static const char* const animalChoices[] = { "grazer", "steering", "predator", "cow" };
+static const char* const animalChoices[] = { "grazer", "steering", "predator", "cow", "bull" };
 // SpawnAnimal picks a random dry walkable cell on one level and gives up quietly when that
 // level has none (air, ladders, water): try the viewed level first, then the nearest others
 static bool SpawnAnimalNear(int kind, int z0) {
@@ -848,7 +848,12 @@ static bool SpawnAnimalNear(int kind, int z0) {
                 case 0: SpawnAnimal(ANIMAL_GRAZER, z, BEHAVIOR_SIMPLE_GRAZER); break;
                 case 1: SpawnAnimal(ANIMAL_GRAZER, z, BEHAVIOR_STEERING_GRAZER); break;
                 case 2: SpawnAnimal(ANIMAL_PREDATOR, z, BEHAVIOR_PREDATOR); break;
-                case 3: MakeLivestock(SpawnAnimal(ANIMAL_GRAZER, z, BEHAVIOR_STEERING_GRAZER), SPECIES_COW, true); break;
+                case 3: case 4: {
+                    int idx = SpawnAnimal(ANIMAL_GRAZER, z, BEHAVIOR_STEERING_GRAZER);
+                    MakeLivestock(idx, SPECIES_COW, true);
+                    if (kind == 4) LivestockSetMale(idx, true);
+                    break;
+                }
             }
             if (CountActiveAnimals() > before) return true;
         }

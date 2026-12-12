@@ -338,6 +338,37 @@ describe(edibility) {
     }
 }
 
+describe(livestock_sexes) {
+    // v135: a cow calves only with a bull near; bulls give no milk; calves are either
+    it("a cow calves with a bull near, not with only cows; a bull gives no milk") {
+        float savedGrass = livestockBreedGrass;
+        livestockBreedGrass = 0.0f;   // grass doesn't matter here
+        for (int withBull = 0; withBull < 2; withBull++) {
+            InitTestGrid(10, 10);
+            ClearAnimals();
+            int cow = SpawnLivestockAt(SPECIES_COW, 5, 5, 0, true);
+            int other = SpawnLivestockAt(SPECIES_COW, 6, 5, 0, true);
+            expect(cow >= 0 && other >= 0);
+            expect(!AnimalIsMale(cow));   // spawned adults are cows
+            if (withBull) LivestockSetMale(other, true);
+            animalLife[cow].breedHours = 0.0f;
+            animalLife[other].breedHours = 0.0f;
+            int before = animalCount;
+            AnimalsTick(0.01f);
+            expect((animalCount > before) == (withBull == 1));
+            if (withBull) {
+                expect(strcmp(AnimalName(other), "Bull") == 0);
+                expect(animalLife[cow].milkHours > 0.0f);   // she gives milk after the calf
+                LivestockStartMilk(other);
+                expect(animalLife[other].milkHours == 0.0f);
+                animalLife[other].udder = 1.0f;
+                expect(!LivestockReadyToMilk(other));
+            }
+        }
+        livestockBreedGrass = savedGrass;
+    }
+}
+
 int main(int argc, char* argv[]) {
     test_verbose = c89spec_parse_args(argc, argv);
 
@@ -348,6 +379,7 @@ int main(int argc, char* argv[]) {
     test(kill_animal);
     test(butcher_craft_job);
     test(edibility);
+    test(livestock_sexes);
 
     return summary();
 }

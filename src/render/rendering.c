@@ -2506,6 +2506,8 @@ static void DrawAnimals(void) {
         Color animalColor;
         if (a->behavior == BEHAVIOR_PREDATOR) {
             animalColor = (Color){ 180, 180, 190, 255 };  // Light grey wolf
+        } else if (AnimalTame(i)) {   // livestock stand-ins: light cow, dark bull, calf drawn small
+            animalColor = AnimalIsMale(i) ? (Color){ 110, 62, 40, 255 } : (Color){ 205, 180, 150, 255 };
         } else if (a->behavior == BEHAVIOR_STEERING_GRAZER) {
             animalColor = (Color){ 60, 80, 140, 255 };    // Blue cow
         } else {
@@ -2528,7 +2530,7 @@ static void DrawAnimals(void) {
         // Advance animation phase
         if (gameSpeed > 0.0f) a->animPhase += GetFrameTime();
 
-        float animalSize = size * 0.8f;
+        float animalSize = size * (AnimalIsYoung(i) ? 0.55f : 0.8f);
 
         // Draw body (small triangle)
         Rectangle bodySrc = SpriteGetRect(SPRITE_small_triangle);

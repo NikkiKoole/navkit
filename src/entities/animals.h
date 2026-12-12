@@ -59,7 +59,8 @@ typedef enum {
 typedef struct {
     uint8_t species;      // AnimalSpecies
     uint8_t tame;         // the colony's: doesn't flee people, not part of the wild respawn
-    uint8_t pad[2];
+    uint8_t male;         // a bull: no calves, no milk; a cow needs one near for young (v135)
+    uint8_t pad;
     float fullness;       // 0..1: grazing fills it, time empties it (tame animals)
     float starveHours;    // game hours spent empty; past livestockStarveHours it dies
     float ageHours;       // game hours since it was born (or spawned as an adult)
@@ -73,6 +74,7 @@ typedef struct {
     const char* youngName; // "Calf"
     float adultHours;      // game hours from birth to grown up (can breed, full size)
     float fullnessPerBite; // fullness one grass level gives
+    const char* maleName;  // "Bull" (a grown male)
 } SpeciesDef;
 
 extern AnimalLife animalLife[MAX_ANIMALS];
@@ -97,6 +99,10 @@ int SpawnLivestockAt(AnimalSpecies species, int cx, int cy, int cz, bool adult);
 void MakeLivestock(int idx, AnimalSpecies species, bool adult);
 static inline bool AnimalTame(int idx) { return idx >= 0 && idx < MAX_ANIMALS && animalLife[idx].tame; }
 bool AnimalIsYoung(int idx);
+// Sex (livestock): a female has young and gives milk, only with a grown male of her kind near.
+// Spawned adults are female unless set; young are male or female at random.
+static inline bool AnimalIsMale(int idx) { return idx >= 0 && idx < MAX_ANIMALS && animalLife[idx].male; }
+void LivestockSetMale(int idx, bool male);
 // Can the grass in sight around tame animal idx feed its herd plus one young? Fills in the grass
 // levels counted and the herd (its kind, itself included) when the pointers aren't NULL.
 bool LivestockGrassForYoung(int idx, int* outGrass, int* outHerd);

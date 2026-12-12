@@ -6592,6 +6592,7 @@ static void SetupPasture(void) {
         for (int c = 0; c < pastureCows[k]; c++) {
             int x = b[0] + 1 + (c * 3) % (b[2] - b[0] - 1), y = b[1] + 1 + c % (b[3] - b[1] - 1);
             int idx = SpawnLivestockAt(SPECIES_COW, x, y, 1, true);
+            if (c == 1) LivestockSetMale(idx, true);   // a bull in every pen of two or more
             if (k == 2 && c == 0 && idx >= 0) { animals[idx].markedForHunt = true; pastureMarked = idx; }
         }
         pastureStart[k] = PastureHerd(k);

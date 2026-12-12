@@ -1627,6 +1627,16 @@ bool LoadWorld(const char* filename) {
                 l->ageHours = old.ageHours; l->breedHours = old.breedHours;
             }
         }
+        if (version < V135_LIVESTOCK_SEX) {   // before sexes: half the grown herd (not milking) bulls
+            bool bull = false;
+            for (int i = 0; i < animalCount; i++) {
+                AnimalLife* l = &animalLife[i];
+                l->male = 0; l->pad = 0;
+                if (!l->tame || AnimalIsYoung(i) || l->milkHours > 0.0f) continue;
+                l->male = bull ? 1 : 0;
+                bull = !bull;
+            }
+        }
         fread(&livestockHungerHours, sizeof(float), 1, f);
         fread(&livestockStarveHours, sizeof(float), 1, f);
         fread(&livestockBreedDays, sizeof(float), 1, f);

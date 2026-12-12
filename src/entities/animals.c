@@ -32,8 +32,8 @@ float animalFleeSpeed = 1.3f;
 // Livestock (animals.h)
 AnimalLife animalLife[MAX_ANIMALS];
 const SpeciesDef speciesDefs[SPECIES_COUNT] = {
-    [SPECIES_WILD] = { "Grazer", "Grazer", 0.0f, 0.25f },
-    [SPECIES_COW]  = { "Cow",    "Calf",   96.0f, 0.2f },   // grown in 4 days; 5 bites a day
+    [SPECIES_WILD] = { "Grazer", "Grazer", 0.0f, 0.25f, "Grazer" },
+    [SPECIES_COW]  = { "Cow",    "Calf",   96.0f, 0.2f, "Bull" },   // grown in 4 days; 5 bites a day
 };
 float livestockHungerHours = 24.0f;
 float livestockStarveHours = 72.0f;
@@ -44,15 +44,21 @@ float livestockUdderHours = 12.0f;
 int milkingsDone = 0;
 int milkUnitsMade = 0;
 
-void LivestockStartMilk(int idx) {
+void LivestockSetMale(int idx, bool male) {
     if (idx < 0 || idx >= MAX_ANIMALS || !animalLife[idx].tame) return;
+    animalLife[idx].male = male ? 1 : 0;
+    if (male) { animalLife[idx].milkHours = 0.0f; animalLife[idx].udder = 0.0f; }
+}
+
+void LivestockStartMilk(int idx) {
+    if (idx < 0 || idx >= MAX_ANIMALS || !animalLife[idx].tame || animalLife[idx].male) return;
     animalLife[idx].milkHours = livestockMilkDays * 24.0f;
 }
 
 bool LivestockReadyToMilk(int idx) {
     if (idx < 0 || idx >= animalCount || !animals[idx].active) return false;
     const AnimalLife* l = &animalLife[idx];
-    return l->tame && l->species == SPECIES_COW && l->milkHours > 0.0f && l->udder >= 1.0f &&
+    return l->tame && l->species == SPECIES_COW && !l->male && l->milkHours > 0.0f && l->udder >= 1.0f &&
            !AnimalIsYoung(idx) && animals[idx].reservedByHunter < 0 && !animals[idx].markedForHunt;
 }
 float grazeRegrowHours = 48.0f;
@@ -74,7 +80,8 @@ const char* AnimalName(int idx) {
     if (idx < 0 || idx >= MAX_ANIMALS) return "Animal";
     const AnimalLife* l = &animalLife[idx];
     if (l->species != SPECIES_WILD && l->species < SPECIES_COUNT)
-        return AnimalIsYoung(idx) ? speciesDefs[l->species].youngName : speciesDefs[l->species].name;
+        return AnimalIsYoung(idx) ? speciesDefs[l->species].youngName
+             : l->male ? speciesDefs[l->species].maleName : speciesDefs[l->species].name;
     return animals[idx].type == ANIMAL_PREDATOR ? "Predator" : "Grazer";
 }
 
@@ -1322,9 +1329,9 @@ static void LivestockLifeTick(int i, float dt) {
             if (l->udder > 1.0f) l->udder = 1.0f;
         }
     }
-    // Young: a fed adult with another adult of its kind close by, every livestockBreedDays, when
+    // Young: a fed grown cow with a grown bull of her kind close by, every livestockBreedDays, when
     // the grass around can feed one more (else a pen booms and its whole herd starves at once)
-    if (l->breedHours > 0.0f || l->fullness < 0.6f || AnimalIsYoung(i) || livestockBreedDays <= 0.0f) return;
+    if (l->male || l->breedHours > 0.0f || l->fullness < 0.6f || AnimalIsYoung(i) || livestockBreedDays <= 0.0f) return;
     if (!LivestockGrassForYoung(i, NULL, NULL)) {
         l->breedHours = 12.0f;   // look again in half a day
         return;
@@ -1333,6 +1340,7 @@ static void LivestockLifeTick(int i, float dt) {
     float reach = CELL_SIZE * 6.0f;
     for (int j = 0; j < animalCount && mate < 0; j++) {
         if (j == i || !animals[j].active || animalLife[j].species != l->species || !animalLife[j].tame) continue;
+        if (!animalLife[j].male) continue;   // a bull
         if (AnimalIsYoung(j) || (int)animals[j].z != (int)a->z) continue;
         float dx = animals[j].x - a->x, dy = animals[j].y - a->y;
         if (dx * dx + dy * dy <= reach * reach) mate = j;
@@ -1340,6 +1348,7 @@ static void LivestockLifeTick(int i, float dt) {
     if (mate < 0) return;
     int cx = (int)(a->x / CELL_SIZE), cy = (int)(a->y / CELL_SIZE), cz = (int)a->z;
     int young = SpawnLivestockAt((AnimalSpecies)l->species, cx, cy, cz, false);
+    if (young >= 0) LivestockSetMale(young, rand() % 2 == 0);
     l->breedHours = livestockBreedDays * 24.0f;
     l->fullness -= 0.2f;   // carrying and feeding the young costs her
     LivestockStartMilk(i);

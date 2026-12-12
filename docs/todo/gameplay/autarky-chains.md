@@ -182,6 +182,19 @@ Survival / island offer it with sticks or planks.
 **Next**: Town's pasture (lens: Town, hamburgerland), cheese / butter, butcher yields per
 species, cow / calf look. Plan below.
 
+## Sexes (built 2026-12-12, save v135)
+
+- `AnimalLife.male` (one of its pad bytes: no layout change). A grown cow has a calf only with a
+  grown bull of her kind within 6 cells (and the grass rule above); bulls give no milk. Calves are
+  bull or cow at random; spawned adults are cows unless set (`LivestockSetMale`). Console
+  `animal bull`. Names: Cow / Bull / Calf. Older saves: every other grown tame animal that isn't
+  giving milk becomes a bull, so their herds still calve.
+- Stand-in look: cows light, bulls dark brown, calves drawn small.
+- `pasture` (a bull in every pen of two or more): the roomy pen (a cow and a bull) grows to 5 and
+  holds there for 500+ days, ~85% full, grass grazed as it grows (~20). One more than before:
+  two cows check the grass rule in the same hour and both calve. Nobody starves.
+- Test: `test_butchering` "livestock_sexes".
+
 ## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
 
 Goal: a town that raises its own burger by itself, like farm -> mill -> bakery -> market
