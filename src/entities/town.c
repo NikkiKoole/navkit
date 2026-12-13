@@ -764,13 +764,18 @@ static void TownFurnishPasture(TownLot* L) {
     TownLotCell(L, gateU - 1, 1, &px, &py);
     int tap = SpawnFurniture(px, py, z, FURNITURE_TAP, MAT_GRANITE);
     if (tap >= 0 && L->furnCount < TOWN_MAX_LOT_FURN) { L->furn[L->furnCount++] = tap; townFurnOwner[tap] = TOWN_OWNER_PUBLIC; }
-    // The hay store: the front corner inside the ring, two cells along the road
-    int hx1, hy1, hx2, hy2;
-    TownLotCell(L, 1, 1, &hx1, &hy1);
-    TownLotCell(L, 2, 1, &hx2, &hy2);
-    int sx = hx1 < hx2 ? hx1 : hx2, sy = hy1 < hy2 ? hy1 : hy2;
-    int sp = CreateStockpile(sx, sy, z, abs(hx2 - hx1) + 1, abs(hy2 - hy1) + 1);
-    if (sp >= 0) {
+    // The hay stores: the front row inside the ring, either side of the tap and trough. Winter lives on them: a cow eats ~5 bites a day, a straw is
+    // FEED_BITES_PER_ITEM bites, a cell holds a stack of 20 straw
+    int spans[2][2] = {{1, gateU - 2}, {gateU + 2, w - 2}};
+    for (int s = 0; s < 2 && L->storeCount < TOWN_MAX_LOT_STORES; s++) {
+        int u1 = spans[s][0], u2 = spans[s][1];
+        if (u2 < u1) continue;
+        int hx1, hy1, hx2, hy2;
+        TownLotCell(L, u1, 1, &hx1, &hy1);
+        TownLotCell(L, u2, 1, &hx2, &hy2);
+        int sx = hx1 < hx2 ? hx1 : hx2, sy = hy1 < hy2 ? hy1 : hy2;
+        int sp = CreateStockpile(sx, sy, z, abs(hx2 - hx1) + 1, abs(hy2 - hy1) + 1);
+        if (sp < 0) continue;
         for (int t = 0; t < ITEM_TYPE_COUNT; t++) SetStockpileFilter(sp, (ItemType)t, ItemIsFodder((ItemType)t));
         L->stores[L->storeCount++] = sp;
     }
@@ -1163,6 +1168,34 @@ static int TownFarmStrawRoom(const TownLot* L) {
     return 0;   // no pile (a farm from an older save): no straw
 }
 
+// Straw the pastures' hay stores still have room for: their room minus the fodder in the
+// pastures and the straw lying in farms past what their compost piles keep (on its way over)
+int townHayStraw = 2;
+static int TownHayRoom(void) {
+    int room = 0;
+    for (int l = 0; l < townLotHighWater; l++) {
+        const TownLot* L = &townLots[l];
+        if (!L->active) continue;
+        if (L->kind == LOT_PASTURE)
+            room += TownLotStoreRoom(l) - TownLotStock(l, ITEM_STRAW) - TownLotStock(l, ITEM_DRIED_GRASS);
+        else if (L->kind == LOT_FARM) {
+            int extra = TownLotStock(l, ITEM_STRAW) - TownFarmStrawRoom(L);
+            if (extra > 0) room -= extra;
+        }
+    }
+    return room;
+}
+
+// A pasture's hay is the herd's: no workshop off the pasture takes it (the farms' compost piles
+// emptied the hay stores before winter). Cheap when there is no town.
+bool TownWorkshopMayTake(int wsX, int wsY, int wsZ, int itemIdx) {
+    if (townLotHighWater == 0 || itemIdx < 0 || itemIdx >= MAX_ITEMS || !items[itemIdx].active) return true;
+    const Item* it = &items[itemIdx];
+    int lot = TownLotAt((int)(it->x / CELL_SIZE), (int)(it->y / CELL_SIZE), (int)it->z);
+    if (lot < 0 || townLots[lot].kind != LOT_PASTURE) return true;
+    return TownLotAt(wsX, wsY, wsZ) == lot;
+}
+
 void TownNoteHarvest(int x, int y, int z) {
     int lot = TownLotAt(x, y, z);
     if (lot < 0 || townLots[lot].kind != LOT_FARM) return;
@@ -1171,6 +1204,10 @@ void TownNoteHarvest(int x, int y, int z) {
     if (townStraw <= 0 || FARM(x, y, z).desiredCropType != CROP_WHEAT) return;
     int keep = TownFarmStrawRoom(&townLots[lot]) - TownLotStock(lot, ITEM_STRAW);
     int n = townStraw < keep ? townStraw : keep;
+    if (n < 0) n = 0;
+    // and hay for the pastures, while their hay stores have room (haulers carry it over)
+    int hay = TownHayRoom();
+    n += townHayStraw < hay ? townHayStraw : (hay > 0 ? hay : 0);
     if (n <= 0) return;
     int idx = SpawnItem(x * CELL_SIZE + CELL_SIZE * 0.5f, y * CELL_SIZE + CELL_SIZE * 0.5f, (float)z, ITEM_STRAW);
     if (idx >= 0) items[idx].stackCount = n;

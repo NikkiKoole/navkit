@@ -121,6 +121,8 @@ void TownNoteHarvest(int x, int y, int z);        // jobs.c: a crop was harveste
 // compost pile in the field's back corner turns straw and rotten food into compost, and town farm
 // cells take a load while it all soaks in (TownFertilizeBelow), so fertility no longer runs down.
 extern int townStraw;                             // straw a wheat harvest on a town farm leaves (setting; 0 = none)
+bool TownWorkshopMayTake(int wsX, int wsY, int wsZ, int itemIdx);   // workshops.c: a workshop here may fetch this item (not a pasture's hay)
+extern int townHayStraw;                          // more straw a wheat harvest leaves while pasture hay stores have room (setting)
 extern int townComposted;                         // loads of compost spread on town farms (not saved)
 int  TownFertilizeBelow(int x, int y, int z);     // jobs.c farm cache: fertilize a cell below this
 void TownNoteCompost(int x, int y, int z);        // jobs.c: a load of compost was spread here

@@ -817,6 +817,8 @@ static const Setting settings[] = {
       "Town: weeds on town farms grow at this share of the normal pace (1 = like survival plots: heavy a day after weeding; 0.2 = about once a crop).", NULL),
     SET_INT("townStraw", "Straw per harvest", "Town", townStraw, 0.1f, 0, 10,
       "Town: straw a wheat harvest on a town farm leaves, for the farm's compost pile (9 straw -> 3 compost, +80 fertility a load; a harvest takes 20). It lies where the wheat dropped until the pile takes it; past two heaps' worth lying in the farm it is left on the stubble. 0 = none: fertility runs down.", NULL),
+    SET_INT("townHayStraw", "Hay straw per harvest", "Town", townHayStraw, 0.1f, 0, 10,
+      "Town: straw a wheat harvest on a town farm leaves for the pastures on top of the compost straw, while their hay stores have room. Haulers carry it to the hay stores, herders fill the trough from them: the herd's food in winter, when the grass hardly grows (a cow eats ~5 bites a day, a straw is 4). Spare compost straw goes there too (haulers take straw lying past what the pile keeps), so 0 still fills them, only slower.", NULL),
     SET_INT("townPastureCellsPerCow", "Pasture cells per cow", "Town", townPastureCellsPerCow, 0.1f, 10, 200,
       "Town: a new pasture starts with one head (a bull, then cows) per this many grass cells inside its railings, two at least. A cow needs about 40-50 cells to graze on by herself; fewer and the grass runs out.", NULL),
     SET_BOOL("townIrrigation", "Irrigated farms", "Town", townIrrigation,

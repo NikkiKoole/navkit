@@ -5147,6 +5147,104 @@ static bool TownPastureCheck(char* why, int whyLen) {
 }
 
 // ---------------------------------------------------------------------------
+// townhay: hay from the farm for the pasture's winter (step 2 of "Plan: livestock in Town",
+// docs/todo/gameplay/autarky-chains.md). Mid-autumn, the grass hardly grows back and the pasture
+// is grazed down; the farm's wheat is ripe. The harvest leaves compost straw and townHayStraw more
+// while the pasture's hay stores have room, haulers carry it over, the trough is topped up from
+// it and the herd eats from the trough. Three people without homes: anyone does any work.
+// Check: hay reached the pasture, cows ate from the trough, the herd didn't shrink. A long run
+// (--ticks 1200000, the end of winter) is the real test; scenarios-check runs the first 3000 ticks.
+static int townHayFarm = -1, townHayPasture = -1, townHayStart = 0, townHayMin = 0, townHayMost = 0;
+static int townHayBitesBefore = 0;
+
+static int TownHayHead(void) {
+    TownHerd h = TownHerdOf(townHayPasture);
+    return h.cows + h.bulls + h.young;
+}
+
+static int TownHayInPasture(void) {
+    return TownLotStock(townHayPasture, ITEM_STRAW) + TownLotStock(townHayPasture, ITEM_DRIED_GRASS);
+}
+
+static void SetupTownHay(void) {
+    hungerEnabled = thirstEnabled = energyEnabled = bladderEnabled = false;
+    animalRespawnEnabled = false;
+    endlessMoverMode = false;
+    weatherEnabled = false;
+    dayLength = 60.0f;
+    dayNumber = 2 * daysPerSeason + 3;   // mid-autumn: the grass's slowest time
+    townStraw = 2;
+    townHayStraw = 2;
+    for (int y = 0; y < gridHeight; y++)
+        for (int x = 0; x < gridWidth; x++) SetVegetation(x, y, 0, VEG_GRASS_TALL);
+    TownAddRoad(0, 1, gridWidth - 1, 3, 1, NULL);
+    townHayFarm = TownAddLot(LOT_FARM, 2, 4, 13, 12, 1, NULL);
+    townHayPasture = TownAddLot(LOT_PASTURE, 16, 4, 33, 18, 1, NULL);
+    if (townHayFarm < 0 || townHayPasture < 0) return;
+    const TownLot* F = &townLots[townHayFarm];
+    for (int y = F->y1; y <= F->y2; y++)
+        for (int x = F->x1; x <= F->x2; x++) {
+            if (!HasFarmDesignation(x, y, 1)) continue;
+            CancelDesignation(x, y, 1);   // tilled and sown already
+            FarmCell* fc = &FARM_MUT(x, y, 1);
+            fc->tilled = 1;
+            fc->fertility = 200;
+            fc->weedLevel = 0;
+            fc->desiredCropType = CROP_WHEAT;
+            fc->cropType = CROP_WHEAT;
+            fc->growthStage = CROP_STAGE_RIPE;
+            farmActiveCells++;
+        }
+    const TownLot* P = &townLots[townHayPasture];
+    for (int y = P->y1 + 1; y < P->y2; y++)   // grazed down
+        for (int x = P->x1 + 1; x < P->x2; x++) SetVegetation(x, y, 0, VEG_NONE);
+    BuildEntrances();
+    BuildGraph();
+    InvalidateLighting(); InvalidateRooms();
+    for (int i = 0; i < 3; i++) SpawnMoverAt(4 + i * 3, 2, 1);
+    townHayStart = townHayMin = TownHayHead();
+    townHayMost = 0;
+    townHayBitesBefore = troughBites;
+    currentViewZ = 1;
+    AddMessage("Town hay: mid-autumn, a grazed-down pasture and a farm with ripe wheat: straw for the hay store", GREEN);
+}
+
+static void TownHayTickStats(void) {
+    if (townHayPasture < 0) return;
+    int head = TownHayHead();
+    if (head < townHayMin) townHayMin = head;
+    int hay = TownHayInPasture();
+    if (hay > townHayMost) townHayMost = hay;
+}
+
+static void TownHayPrintStats(void) {
+    if (townHayPasture < 0) { printf("Town hay: a lot was refused\n"); return; }
+    TownHerd h = TownHerdOf(townHayPasture);
+    float full = 0.0f, feed = 0.0f;
+    int n = 0;
+    for (int i = 0; i < animalCount; i++)
+        if (animals[i].active && AnimalTame(i)) { full += animalLife[i].fullness; n++; }
+    const TownLot* P = &townLots[townHayPasture];
+    for (int i = 0; i < P->furnCount; i++)
+        if (furniture[P->furn[i]].active && furniture[P->furn[i]].type == FURNITURE_TROUGH) feed += furnitureFeed[P->furn[i]];
+    printf("Town hay: day %d (%s), herd %d cows %d bulls %d young (started %d, lowest %d), %.0f%% full, "
+           "hay in pasture %d (most %d, room %d), trough %.0f bites, %d bites from troughs, straw %d, compost loads %d\n",
+           dayNumber, GetSeasonName(GetCurrentSeason()), h.cows, h.bulls, h.young, townHayStart, townHayMin,
+           n ? 100.0f * full / n : 0.0f, TownHayInPasture(), townHayMost, TownLotStoreRoom(townHayPasture), feed,
+           troughBites - townHayBitesBefore, TownTotalStock(ITEM_STRAW), townComposted);
+}
+
+static bool TownHayCheck(char* why, int whyLen) {
+    if (townHayFarm < 0 || townHayPasture < 0) { snprintf(why, (size_t)whyLen, "a lot was refused"); return false; }
+    if (townHayMost <= 0) { snprintf(why, (size_t)whyLen, "no hay reached the pasture"); return false; }
+    if (troughBites - townHayBitesBefore <= 0) { snprintf(why, (size_t)whyLen, "no cow ate from the trough"); return false; }
+    if (townHayMin < townHayStart) { snprintf(why, (size_t)whyLen, "the herd fell from %d to %d", townHayStart, townHayMin); return false; }
+    int v = RunStateAudit(false);
+    if (v != 0) { RunStateAudit(true); snprintf(why, (size_t)whyLen, "state audit: %d violations", v); return false; }
+    return true;
+}
+
+// ---------------------------------------------------------------------------
 // field: the field game's map (field_gen.c) as a scenario, for checks: settings fieldRelief and
 // fieldWater pick the kind. Prints the soils, plants, trees, water and walkable areas; the check
 // fails if any walkable area is cut off from the rest.
@@ -7853,6 +7951,8 @@ static const Scenario scenarios[] = {
                    NULL,        SetupCrops, NULL, CropsPrintStats, NULL, 32, 32, CropsLiveTick},
     {"towncompost", "Town: a worn-out farm field (fertility 30) and 18 straw: straw onto the compost pile, a heap rots, farmhands spread the compost (vision/town.md)",
                    NULL,        SetupTownCompost, NULL, TownCompostPrintStats, TownCompostCheck, 32, 32},
+    {"townhay", "Town: mid-autumn, a grazed-down pasture and a farm with ripe wheat: harvest straw goes to the pasture's hay store, the trough is filled from it (gameplay/autarky-chains.md)",
+                   NULL,        SetupTownHay, TownHayTickStats, TownHayPrintStats, TownHayCheck, 36, 24},
     {"townpasture", "Town: a pasture lot (railings, gate, trough, a bull and cows) along a road and a home for two: the herd stays in, a herder is hired (gameplay/autarky-chains.md)",
                    NULL,        SetupTownPasture, TownPastureTickStats, TownPasturePrintStats, TownPastureCheck, 32, 24},
     {"field",      "The field game's map (soils, mixed grass, trees, ground moisture), kind from settings fieldRelief and fieldWater; checks nothing is cut off as generated",

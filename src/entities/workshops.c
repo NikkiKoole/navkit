@@ -545,6 +545,7 @@ int FindNearestFuelItem(Workshop* ws, int searchRadius) {
 }
 
 bool WorkshopTakesInputFrom(const Workshop* ws, int itemIdx) {
+    if (!TownWorkshopMayTake(ws->x, ws->y, ws->z, itemIdx)) return false;   // town: a pasture's hay is the herd's
     if (ws->linkedInputCount <= 0) return true;
     if (itemIdx < 0 || itemIdx >= MAX_ITEMS || !items[itemIdx].active) return false;
     int root = itemIdx;

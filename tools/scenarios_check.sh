@@ -138,6 +138,8 @@ done <<'EOF'
 0   | 0 | --scenario towncompost
 # townpasture: a town pasture lot; the check: the herd stays in its railings and doesn't shrink, a herder is hired
 0   | 0 | --scenario townpasture
+# townhay: mid-autumn, ripe wheat by a grazed-down pasture; the check: harvest straw reached the hay store, cows ate from the trough, the herd didn't shrink
+0   | 0 | --scenario townhay
 # field (field_gen.c): no movers; the check: the map as generated is one walkable piece
 0   | 0 | --set fieldRelief 1 --set fieldWater 2 --scenario field
 0   | 0 | --set fieldRelief 0 --set fieldWater 1 --scenario field

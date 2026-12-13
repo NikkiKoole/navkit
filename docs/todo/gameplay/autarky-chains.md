@@ -209,10 +209,37 @@ species, cow / calf look. Plan below.
   - **Wolves**: wild animals respawn at the map edge; predators hunted the herd through the
     railings (scared cows don't eat). The town game now turns wild animal respawn off.
   - **Winter**: a town year is 28 days; grass hardly grows back from mid-autumn into winter, and a
-    herd of 6 on 208 cells eats it bare and starves around day 18. That is step 2 (hay).
+    herd of 6 on 208 cells eats it bare and starves around day 18. Fixed by step 2 (hay, below).
 - Scenario `townpasture` (in scenarios-check; grass grows all year in it): a 18x15 pasture and
   a home for two. 120 days: 4 head grow to 5 and hold, ~90% full, none out, a herder hired.
 - Debug: headless `--describe-animal N|all`.
+
+## Hay for the pasture's winter (built 2026-12-13, step 2 of the plan below)
+
+- The hay store is now the whole front row inside the railings, either side of the tap and
+  trough (an 18-wide pasture: 13 cells, 130 straw = 520 bites; a cow eats ~5 bites a day, a straw
+  is 4). Pastures drawn before this keep their 2-cell store.
+- A town farm's wheat harvest leaves `townHayStraw` (2) straw on top of the compost straw while
+  the pastures' hay stores have room (`TownHayRoom`: their room minus the fodder in pastures and
+  the straw lying in farms past what their compost piles keep). Haulers carry it over; the trough
+  is topped up from it by the refuel job (herders on shift, anyone off shift).
+- A pasture's hay is the herd's: no workshop off the pasture takes fodder lying in it
+  (`TownWorkshopMayTake`, asked by `WorkshopTakesInputFrom`). Without it the farm's compost pile
+  emptied the hay store before winter (123 -> 25 straw from day 10 to day 24).
+- The split is not a hard one: haulers also carry spare compost straw to the hay stores, so
+  `townHayStraw 0` still fills them, only slower (94 against 133 by day 25 in `townhay`). The
+  compost piles still get theirs: a farm keeps two heaps' worth lying and refills it.
+- Scenario `townhay` (in scenarios-check, 3000 ticks): mid-autumn, a grazed-down pasture next to a
+  farm with ripe wheat. 45000 ticks (to spring, day 29): 4 head the whole way, ~90% full, 299
+  bites from the trough, 88 straw left.
+- Starter town + an 18x14 pasture on the street (`--game town --set townStarter 6 --exec "town
+  pasture 33 49 50 62"`): 3 head through the first winter into spring (day 29). Hay store 123
+  (day 10), 116 (day 18), 99 (day 24), 83 (day 29); compost loads spread as before (126 by day 18).
+- **Open:** in that run the grass is gone by summer (35 of 192 cells on day 10, 1 on day 18), so
+  the herd lives on hay nearly all year and never calves (the grass rule). The `townpasture`
+  scenario (no seasons, no town around it) holds 5 head on the grass. Why the town's pasture goes
+  bare (summer growth, traffic through the gate, moisture?) is the next thing to look at, before
+  step 3: the butcher wants calves to cull.
 
 ## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
 
