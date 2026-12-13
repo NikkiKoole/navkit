@@ -27,6 +27,7 @@ float townArrivalGH = 0.5f;
 int townFlourDelivery = 20;
 int townImported[ITEM_TYPE_COUNT];
 int townWasted[ITEM_TYPE_COUNT];
+int townLotWasted[TOWN_MAX_LOTS];   // rotten food thrown out per lot (not saved): where the waste is
 int townSeedKept = 0;   // wheat set aside as seed (not saved)
 int townStraw = 2;
 int townComposted = 0;  // loads of compost spread on town farms (not saved)
@@ -80,6 +81,7 @@ void ClearTown(void) {
     townCulled = 0;
     memset(townImported, 0, sizeof(townImported));
     memset(townWasted, 0, sizeof(townWasted));
+    memset(townLotWasted, 0, sizeof(townLotWasted));
     townSeedKept = 0;
     townComposted = 0;
 }
@@ -390,6 +392,33 @@ static int TownBreadTarget(void) {
     int t = (TownLotCount(LOT_HOME) + TownLotCount(LOT_BARRACKS)) * townBreadPerHome;
     return t > 0 ? t : townBreadPerHome;
 }
+
+// Baking to demand: loaves the town used a day (bread eaten + burgers, each a loaf), averaged over
+// the last days, times townBreadDays of stock, capped by the per-home target. With a diner people
+// ate fewer loaves, the bakery still baked to the per-home stock and 33 loaves rotted on the
+// supermarket's shelves by day 20. Not saved: after a load it starts again from the per-home target.
+int townBreadDays = 2;
+static float townBreadPerDay = -1.0f;
+static int townBreadDayMark = -1, townBreadUsedMark = 0;
+static int TownBreadUsed(void) { return mealsEaten[ITEM_BREAD] + mealsEaten[ITEM_BURGER]; }
+static void TownTrackBreadUse(void) {
+    if (townBreadDayMark < 0 || TownBreadUsed() < townBreadUsedMark) {   // first tick, or a reset
+        townBreadDayMark = dayNumber; townBreadUsedMark = TownBreadUsed(); townBreadPerDay = -1.0f;
+        return;
+    }
+    if (dayNumber == townBreadDayMark) return;
+    float used = (float)(TownBreadUsed() - townBreadUsedMark) / (float)(dayNumber - townBreadDayMark);
+    townBreadPerDay = townBreadPerDay < 0.0f ? used : 0.6f * townBreadPerDay + 0.4f * used;
+    townBreadDayMark = dayNumber; townBreadUsedMark = TownBreadUsed();
+}
+static int TownBakeTarget(void) {
+    int cap = TownBreadTarget();
+    if (townBreadPerDay < 0.0f) return cap;   // no full day measured yet
+    int t = (int)ceilf(townBreadPerDay * (float)townBreadDays);
+    if (t < townBreadPerHome) t = townBreadPerHome;   // a floor: a quiet day mustn't stop the ovens
+    return t < cap ? t : cap;
+}
+int TownBakeTargetNow(void) { return TownBakeTarget(); }
 
 static void TownLotWorkshop(TownLot* L, int u, int v, WorkshopType type) {
     if (L->wsCount >= TOWN_MAX_LOT_WS) return;
@@ -815,8 +844,9 @@ static void TownLotStoreTypes(TownLot* L, int u1, int v1, int u2, int v2, const 
     for (int i = 1; i < n; i++) SetStockpileFilter(L->stores[L->storeCount - 1], types[i], true);
 }
 
-// Butcher: butcher blocks and stoves along the back wall (Butcher Cow: a cow carcass -> 8 raw
-// meat and a hide; Cook Meat at the stove until townMeatTarget), the carcass store left of the
+// Butcher: butcher blocks and stoves along the back wall (Butcher Cow: a cow carcass -> cowMeatYield
+// raw meat and a hide; Cook Meat Batch at the stove until townMeatTarget: cooking all of it was tried
+// and rotted more (32 against 13 in a year): the chilled meat store holds 10, the rest lay by the stove), the carcass store left of the
 // door (ranks high: the slaughtered cow comes here from the pasture), the meat store right of it
 int townMeatTarget = 24;
 static void TownFurnishButcher(TownLot* L) {
@@ -895,16 +925,23 @@ static void TownFurnishDiner(TownLot* L) {
     L->beds = counters > 0 ? 1 : 0;   // a cook
     // The kitchen store ranks above the supermarket and the pantries (8): bread and meat come here
     // first (at 7 the bread went to the pantries next door and was eaten as bread). Stacks of 5:
-    // a diner without meat holds a few loaves, not the town's bread.
+    // a diner without meat holds a few loaves, not the town's bread. Bread and meat on cells of
+    // their own (the last kitchen cell is the meat's): sharing, the bread filled every slot, the
+    // butcher's 20 cooked meat never fitted in and the loaves rotted waiting (30 by day 20).
+    // The bread store is the lot's first store (TownTick finds it there).
     static const ItemType inputs[] = { ITEM_BREAD, ITEM_COOKED_MEAT };
     if (doorU - 1 >= 0) {
+        int meatU = doorU - 1 >= 1 ? doorU - 1 : -1;   // one cell only: shared, as before
+        int breadEnd = meatU >= 0 ? meatU - 1 : doorU - 1;
         int before = L->storeCount;
-        TownLotStoreTypes(L, 0, 0, doorU - 1, 0, inputs, 2);
-        if (L->storeCount > before) {
-            SetStockpilePriority(L->stores[L->storeCount - 1], 8);
-            SetStockpileMaxStackSize(L->stores[L->storeCount - 1], 5);
-            for (int u = 0; u <= doorU - 1; u++) TownLotFurn(L, u, 0, FURNITURE_FRIDGE, MAT_IRON);   // chilled
+        TownLotStoreTypes(L, 0, 0, breadEnd, 0, inputs, meatU >= 0 ? 1 : 2);
+        if (meatU >= 0) TownLotStore(L, meatU, 0, meatU, 0, ITEM_COOKED_MEAT);
+        for (int s = before; s < L->storeCount; s++) {
+            SetStockpilePriority(L->stores[s], 8);
+            SetStockpileMaxStackSize(L->stores[s], 5);
         }
+        if (L->storeCount > before)
+            for (int u = 0; u <= doorU - 1; u++) TownLotFurn(L, u, 0, FURNITURE_FRIDGE, MAT_IRON);   // chilled
     }
     if (doorU + 1 < w) {
         int before = L->storeCount;
@@ -1314,9 +1351,11 @@ static void TownThrowOutRotten(void) {
         bool carcass = it->type == ITEM_COW_CARCASS || it->type == ITEM_CARCASS;   // not edible, rots all the same
         if (!it->active || it->condition != CONDITION_ROTTEN || (!ItemIsEdible(it->type) && !carcass)) continue;
         if (it->reservedBy >= 0 || (it->state != ITEM_ON_GROUND && it->state != ITEM_IN_STOCKPILE)) continue;
-        if (TownLotAt((int)(it->x / CELL_SIZE), (int)(it->y / CELL_SIZE), (int)it->z) < 0) continue;
+        int lot = TownLotAt((int)(it->x / CELL_SIZE), (int)(it->y / CELL_SIZE), (int)it->z);
+        if (lot < 0) continue;
         townWasted[it->type] += it->stackCount;
-        EventLog("Town: %d rotten %s thrown out", it->stackCount, ItemName(it->type));
+        townLotWasted[lot] += it->stackCount;
+        EventLog("Town: %d rotten %s thrown out at lot %d", it->stackCount, ItemName(it->type), lot);
         DeleteItem(i);
     }
 }
@@ -1571,7 +1610,8 @@ void TownTick(float dt) {
     TownKeepSeed();
     // Bakeries' targets follow the number of homes; irrigated farms stay wet (a stand-in for a
     // well and watering: rain alone leaves the soil dry, wheat then grows at a third of its pace)
-    int breadTarget = TownBreadTarget();
+    TownTrackBreadUse();
+    int breadTarget = TownBakeTarget();
     int cookedMeat = TownStockAll(ITEM_COOKED_MEAT);
     // A supermarket takes all the bread: the pantries stop storing it (what they hold moves on
     // there), and people pick a loaf up at the shop. Without one, the haulers fill the pantries.
@@ -1599,11 +1639,10 @@ void TownTick(float dt) {
             // loaves rotted waiting (138 wasted in a year) while the bakery sent more. Without
             // meat the bread goes back out to the shop.
             bool meatAround = cookedMeat > 0;
-            for (int i = 0; i < L->storeCount; i++) {
-                int sp = L->stores[i];
-                if (!stockpiles[sp].active || !stockpiles[sp].allowedTypes[ITEM_COOKED_MEAT]) continue;
-                if (stockpiles[sp].allowedTypes[ITEM_BREAD] != meatAround) SetStockpileFilter(sp, ITEM_BREAD, meatAround);
-            }
+            int sp = L->storeCount > 0 ? L->stores[0] : -1;   // the kitchen's bread store
+            if (sp >= 0 && stockpiles[sp].active && !stockpiles[sp].allowedTypes[ITEM_BURGER] &&
+                stockpiles[sp].allowedTypes[ITEM_BREAD] != meatAround)
+                SetStockpileFilter(sp, ITEM_BREAD, meatAround);
         }
         if (L->kind == LOT_FARM && townIrrigation)
             for (int y = L->y1; y <= L->y2; y++)
@@ -1736,7 +1775,14 @@ static bool TownReadSection(FILE* f, bool apply) {
     return true;
 }
 
-bool TownLoad(FILE* f) { return TownReadSection(f, true); }
+// The rule isn't in the save: a save with town lots is a town (burgers on a plate, as StartTown
+// sets it); any other save gets the default back. Loaded town saves had their diner burgers
+// leaving leftovers again (30 rotted at the diner).
+bool TownLoad(FILE* f) {
+    bool ok = TownReadSection(f, true);
+    burgerWrappers = townLotHighWater == 0;
+    return ok;
+}
 
 void TownSaveKeeps(FILE* f) {
     fwrite(&townLotHighWater, sizeof(int), 1, f);

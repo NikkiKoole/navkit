@@ -342,9 +342,24 @@ species, cow / calf look. Plan below.
 
   Burgers are ~1 meal in 7. One 18x14 pasture gives ~2 cows a year (the herd calves in spring,
   holds at its keep of 4 through the rest): more burgers want more or bigger pastures.
-- Open: 49 loaves rotted between days 10 and 20 (none in runs without the diner); where is not
-  pinned down yet (the bakery still bakes to its target while people eat burgers instead?). Herd
-  turnover is slow (no calves from summer on: the grass). Milk to the market is step 5.
+- Food waste (2026-12-13, after the user's "conserve food better"): each lot counts the rotten
+  food thrown out on it (`townLotWasted`, describe "Rotted here: N", event log names the lot).
+  The 49 loaves were 33 on the supermarket's shelves and 14 in the diner's kitchen. Fixes:
+  - **Baking to demand**: the bakeries bake up to `townBreadDays` (2) days of what the town used
+    lately (loaves eaten + burgers, a day's average), capped by Bread per home. The bakery
+    describes its target. A plain town with this: 0 wasted, enough bread.
+  - **Kitchen cells apart**: the kitchen shared one store for bread and meat; the bread filled
+    every slot, the butcher's cooked meat never fitted in, the loaves rotted waiting. The last
+    kitchen cell is the meat's now.
+  - **Town saves keep burgers on a plate** (`TownLoad` sets `burgerWrappers` from whether the save
+    has town lots): loaded town saves left leftovers at the diner again.
+  - Tried and reverted: the butcher cooking all its raw meat (32 rotted against 13: the chilled
+    meat store holds 10 cooked, the rest lies by the stove).
+  - A year now: 26 loaves wasted (was 49; supermarket 11, was 33), 76 burgers.
+- Open: the butcher's meat store is small for a 40-meat cow (cooked meat by the stove rots).
+  Ways to keep food longer, as offered to the user: fridges in the pantries/shop, spoiling by
+  temperature (cellars, winter), preserved foods (smoked/salted meat, cheese, rusk). Herd turnover
+  is slow (no calves from summer on: the grass). Milk to the market is step 5.
 
 ## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
 

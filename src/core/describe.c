@@ -1573,6 +1573,7 @@ void DescribeLot(int lot, DescLines* out) {
                 DescAdd(out, DESC_NORMAL, "Flour in store: %d", TownLotStock(lot, ITEM_FLOUR));
                 DescAdd(out, DESC_NORMAL, "Bread on the shelf: %d", TownLotStock(lot, ITEM_BREAD));
                 DescAdd(out, DESC_INFO, "Baked so far: %d batches (%d loaves)", made, units);
+                DescAdd(out, DESC_MUTED, "Bakes up to %d loaves in town (%d days of what was used lately)", TownBakeTargetNow(), townBreadDays);
             } else {
                 DescAdd(out, DESC_NORMAL, "Wheat in the granary: %d", TownLotStock(lot, ITEM_WHEAT));
                 DescAdd(out, DESC_INFO, "Ground so far: %d batches (%d flour)", made, units);
@@ -1691,6 +1692,7 @@ void DescribeLot(int lot, DescLines* out) {
         }
         default: break;
     }
+    if (townLotWasted[lot] > 0) DescAdd(out, DESC_WARN, "Rotted here: %d food thrown out", townLotWasted[lot]);
 }
 
 void DescribeTownOverview(char* buf, int len) {

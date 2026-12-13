@@ -809,6 +809,8 @@ static const Setting settings[] = {
       "Town: homes already standing on the main street when the game starts (0 = an empty street).", NULL),
     SET_INT("townGroceries", "Newcomer's groceries", "Town", townGroceries, 0.1f, 0, 10,
       "Town: loaves a newcomer brings for their pantry, so a new town doesn't starve before the first bake.", NULL),
+    SET_INT("townBreadDays", "Days of bread", "Town", townBreadDays, 1.0f, 1, 10,
+      "The bakeries bake up to this many days of what the town used lately (loaves eaten plus burgers), never more than Bread per home allows. Bread keeps 5 days.", NULL),
     SET_INT("townBreadPerHome", "Bread per home", "Town", townBreadPerHome, 0.1f, 1, 20,
       "Town: bakeries bake until the pantries hold this many loaves per home (a Do Until X bill).", NULL),
     SET_INT("townFlourTarget", "Flour in store", "Town", townFlourTarget, 0.5f, 4, 200,
