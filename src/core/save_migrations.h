@@ -10,7 +10,7 @@
 #include "../entities/mover.h"
 
 // Current save version (bump when save format changes)
-#define CURRENT_SAVE_VERSION 137
+#define CURRENT_SAVE_VERSION 138
 
 // Minimum supported save version (older saves are rejected)
 #define MIN_SAVE_VERSION 82
@@ -201,6 +201,8 @@ _Static_assert(offsetof(Item, firstChild) == ITEM_V107_SIZE, "Item v107 layout m
 // StockpileV136, V136_ITEM_TYPE_COUNT types); LOT_BUTCHER appended; after the town section each
 // lot's keep number (pastures: the herd the butcher culls down to, 0 = from the grass).
 #define V137_BUTCHER 137
+// v138: LOT_DINER (a town lot kind, appended). No layout change: keeps older builds off saves with diners.
+#define V138_DINER 138
 #define V127_ITEM_TYPE_COUNT 86
 #define V132_ITEM_TYPE_COUNT 87
 #define V136_ITEM_TYPE_COUNT 88

@@ -63,6 +63,7 @@ typedef struct {
     bool cloudRain;                    // rain only under clouds (rainfall turns it off)
     bool weather;
     float visitsPerDay, visitStayMin, visitStayMax;   // visit.h (scenario visiting)
+    bool burgerWrappers;   // items.h: the town game turns it off
 } ScenarioSettings;
 
 static ScenarioSettings savedSettings;
@@ -91,7 +92,7 @@ static void SnapshotOrRestoreSettings(void) {
                                            trainSpeed, supportEnabled, animalFleeSpeed, huntThrowStones,
                                            animalRespawnEnabled,
                                            baseSurfaceTemp, seasonalAmplitude, diurnalAmplitude, ambientSurfaceTemp, cloudRain, weatherEnabled,
-                                           visitsPerDay, visitStayMinHours, visitStayMaxHours};
+                                           visitsPerDay, visitStayMinHours, visitStayMaxHours, burgerWrappers};
         haveSavedSettings = true;
         return;
     }
@@ -124,6 +125,7 @@ static void SnapshotOrRestoreSettings(void) {
     visitsPerDay = savedSettings.visitsPerDay;
     visitStayMinHours = savedSettings.visitStayMin;
     visitStayMaxHours = savedSettings.visitStayMax;
+    burgerWrappers = savedSettings.burgerWrappers;
 }
 
 // The startup map: 32x32x16, z=0 natural dirt with tall grass, air above (walk on z=1).
@@ -5249,9 +5251,9 @@ static bool TownHayCheck(char* why, int whyLen) {
 // docs/todo/gameplay/autarky-chains.md). An 18x15 pasture keeps 4 head (one per ~45 grass cells);
 // it holds 8: its own 4 (a bull, 3 cows) and 2 more bulls and 2 more cows. A butcher lot and two
 // homes (four people) along the road. The butcher culls one at a time while the town holds less meat
-// than townMeatTarget (40 = five cows, more than the herd's surplus): the two spare bulls, then the
+// than townMeatTarget (five cows' meat, more than the herd's surplus): the two spare bulls, then the
 // two oldest cows, and stops at the keep: a bull and three cows. A cow carcass
-// gives 8 raw meat and a hide; the stove cooks it. Check: the herd came down to its keep (calves
+// gives cowMeatYield (40) raw meat and a hide; the stove cooks it four at a time. Check: the herd came down to its keep (calves
 // apart), never under a bull and two cows, a cow butchered, nobody culled past the target.
 static int townButcherPasture = -1, townButcherLot = -1;
 static int townButcherMinBulls = 99, townButcherMinCows = 99, townButcherStartHead = 0;
@@ -5264,7 +5266,7 @@ static void SetupTownButcher(void) {
     weatherEnabled = false;
     dayLength = 60.0f;
     dayNumber = 1;
-    townMeatTarget = 40;   // five cows: more than the herd is over its keep
+    townMeatTarget = 5 * cowMeatYield;   // five cows: more than the herd is over its keep
     for (int y = 0; y < gridHeight; y++)
         for (int x = 0; x < gridWidth; x++) SetVegetation(x, y, 0, VEG_GRASS_TALL);
     TownAddRoad(0, 1, gridWidth - 1, 3, 1, NULL);
@@ -5315,10 +5317,98 @@ static bool TownButcherCheck(char* why, int whyLen) {
         return false;
     }
     if (h.cows + h.bulls > keep) { snprintf(why, (size_t)whyLen, "%d grown head left, keep %d", h.cows + h.bulls, keep); return false; }
-    if (townCulled > (townMeatTarget + 7) / 8) { snprintf(why, (size_t)whyLen, "%d culled for a target of %d meat", townCulled, townMeatTarget); return false; }
+    int perCow = cowMeatYield > 0 ? cowMeatYield : 1;
+    if (townCulled > (townMeatTarget + perCow - 1) / perCow) { snprintf(why, (size_t)whyLen, "%d culled for a target of %d meat", townCulled, townMeatTarget); return false; }
     // 3000 ticks: the culls, a cow or two butchered (the cook starts after; 6000: 17 cooked, 7 raw)
     int meat = TownTotalStock(ITEM_RAW_MEAT) + TownTotalStock(ITEM_COOKED_MEAT);
-    if (meat < 8) { snprintf(why, (size_t)whyLen, "%d meat (want a cow butchered: 8)", meat); return false; }
+    if (meat < cowMeatYield) { snprintf(why, (size_t)whyLen, "%d meat (want a cow butchered: %d)", meat, cowMeatYield); return false; }
+    int v = RunStateAudit(false);
+    if (v != 0) { RunStateAudit(true); snprintf(why, (size_t)whyLen, "state audit: %d violations", v); return false; }
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// townburger: a diner (step 4 of "Plan: livestock in Town", docs/todo/gameplay/autarky-chains.md)
+// with bread and cooked meat in its kitchen, two homes, four hungry people and nothing else to
+// eat. The cook makes burgers (a loaf and a cooked meat each) until townBurgerTarget, people pick
+// them up from the chilled shelf, sit at the tables. Check: burgers made and eaten, nobody ate
+// from the kitchen (TownMayEat), no wrappers or leftovers (burgerWrappers off, as the town game).
+static int townBurgerLot = -1, townBurgerMealsBefore[3];
+
+static void SetupTownBurger(void) {
+    hungerEnabled = true;
+    thirstEnabled = energyEnabled = bladderEnabled = false;
+    animalRespawnEnabled = false;
+    endlessMoverMode = false;
+    weatherEnabled = false;
+    burgerWrappers = false;
+    dayLength = 60.0f;
+    dayNumber = 1;
+    townBurgerTarget = 12;
+    TownAddRoad(0, 1, gridWidth - 1, 3, 1, NULL);
+    TownAddLot(LOT_HOME, 1, 4, 7, 9, 1, NULL);
+    TownAddLot(LOT_HOME, 8, 4, 14, 9, 1, NULL);
+    townBurgerLot = TownAddLot(LOT_DINER, 16, 4, 24, 11, 1, NULL);
+    if (townBurgerLot < 0) return;
+    const TownLot* L = &townLots[townBurgerLot];
+    int cx = (L->x1 + L->x2) / 2, cy = (L->y1 + L->y2) / 2;   // dropped off in the middle: the haulers store it
+    // What the kitchen holds (3 cells, stacks of 5): more bread would go on to the pantries
+    int b = SpawnItem((cx + 0.5f) * CELL_SIZE, (cy + 0.5f) * CELL_SIZE, 1.0f, ITEM_BREAD);
+    if (b >= 0) items[b].stackCount = 6;
+    for (int k = 0; k < 2; k++) {
+        int mi = SpawnItem((cx - 1 + k * 2 + 0.5f) * CELL_SIZE, (cy - 1 + 0.5f) * CELL_SIZE, 1.0f, ITEM_COOKED_MEAT);
+        if (mi >= 0) items[mi].stackCount = 3;
+    }
+    BuildEntrances();
+    BuildGraph();
+    InvalidateLighting(); InvalidateRooms();
+    for (int i = 0; i < 4; i++) {
+        SpawnMoverAt(3 + i * 3, 2, 1);
+        movers[moverCount - 1].hunger = 0.35f;   // hungry soon
+    }
+    townBurgerMealsBefore[0] = mealsEaten[ITEM_BURGER];
+    townBurgerMealsBefore[1] = mealsEaten[ITEM_BREAD];
+    townBurgerMealsBefore[2] = mealsEaten[ITEM_COOKED_MEAT];
+    currentViewZ = 1;
+    AddMessage("Town burger: a diner with bread and cooked meat in its kitchen, two homes, four hungry people", GREEN);
+}
+
+static int TownBurgersMade(void) {
+    if (townBurgerLot < 0) return 0;
+    const TownLot* L = &townLots[townBurgerLot];
+    int n = 0;
+    for (int i = 0; i < L->wsCount; i++) {
+        const Workshop* w = &workshops[L->ws[i]];
+        if (w->active && w->billCount > 0) n += w->bills[0].completedCount;
+    }
+    return n;
+}
+
+static void TownBurgerPrintStats(void) {
+    if (townBurgerLot < 0) { printf("Town burger: the diner was refused\n"); return; }
+    int litter = 0;
+    for (int i = 0; i < itemHighWaterMark; i++)
+        if (items[i].active && (items[i].type == ITEM_WRAPPER || items[i].type == ITEM_LEFTOVERS)) litter++;
+    printf("Town burger: day %d, %d burgers made, eaten %d burgers, %d bread, %d cooked meat; on the shelf %d, "
+           "kitchen %d bread %d meat; wrappers/leftovers %d; cook %d of %d\n",
+           dayNumber, TownBurgersMade(), mealsEaten[ITEM_BURGER] - townBurgerMealsBefore[0],
+           mealsEaten[ITEM_BREAD] - townBurgerMealsBefore[1], mealsEaten[ITEM_COOKED_MEAT] - townBurgerMealsBefore[2],
+           TownLotStock(townBurgerLot, ITEM_BURGER), TownLotStock(townBurgerLot, ITEM_BREAD),
+           TownLotStock(townBurgerLot, ITEM_COOKED_MEAT), litter, TownWorkers(townBurgerLot), townLots[townBurgerLot].beds);
+}
+
+static bool TownBurgerCheck(char* why, int whyLen) {
+    if (townBurgerLot < 0) { snprintf(why, (size_t)whyLen, "the diner was refused"); return false; }
+    int eaten = mealsEaten[ITEM_BURGER] - townBurgerMealsBefore[0];
+    int raided = (mealsEaten[ITEM_BREAD] - townBurgerMealsBefore[1]) + (mealsEaten[ITEM_COOKED_MEAT] - townBurgerMealsBefore[2]);
+    if (TownBurgersMade() < 4) { snprintf(why, (size_t)whyLen, "%d burgers made (want 4)", TownBurgersMade()); return false; }
+    if (eaten < 2) { snprintf(why, (size_t)whyLen, "%d burgers eaten (want 2)", eaten); return false; }
+    if (raided > 0) { snprintf(why, (size_t)whyLen, "%d meals taken from the diner's kitchen", raided); return false; }
+    for (int i = 0; i < itemHighWaterMark; i++)
+        if (items[i].active && (items[i].type == ITEM_WRAPPER || items[i].type == ITEM_LEFTOVERS)) {
+            snprintf(why, (size_t)whyLen, "a %s lies about (a diner burger comes on a plate)", ItemName(items[i].type));
+            return false;
+        }
     int v = RunStateAudit(false);
     if (v != 0) { RunStateAudit(true); snprintf(why, (size_t)whyLen, "state audit: %d violations", v); return false; }
     return true;
@@ -8031,6 +8121,8 @@ static const Scenario scenarios[] = {
                    NULL,        SetupCrops, NULL, CropsPrintStats, NULL, 32, 32, CropsLiveTick},
     {"towncompost", "Town: a worn-out farm field (fertility 30) and 18 straw: straw onto the compost pile, a heap rots, farmhands spread the compost (vision/town.md)",
                    NULL,        SetupTownCompost, NULL, TownCompostPrintStats, TownCompostCheck, 32, 32},
+    {"townburger", "Town: a diner with bread and cooked meat in its kitchen, two homes, four hungry people: burgers made and eaten, the kitchen left alone (gameplay/autarky-chains.md)",
+                   NULL,        SetupTownBurger, NULL, TownBurgerPrintStats, TownBurgerCheck, 32, 24},
     {"townbutcher", "Town: a pasture 3 head past its keep, a butcher and two homes: the town culls spare bulls then the oldest cow, while it wants meat (gameplay/autarky-chains.md)",
                    NULL,        SetupTownButcher, TownButcherTickStats, TownButcherPrintStats, TownButcherCheck, 44, 24},
     {"townhay", "Town: mid-autumn, a grazed-down pasture and a farm with ripe wheat: harvest straw goes to the pasture's hay store, the trough is filled from it (gameplay/autarky-chains.md)",

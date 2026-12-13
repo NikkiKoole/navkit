@@ -1662,6 +1662,15 @@ void DescribeLot(int lot, DescLines* out) {
             else if (head >= keep) DescAdd(out, DESC_MUTED, "At its keep: no butcher to cull");
             break;
         }
+        case LOT_DINER: {
+            int burgers = TownLotStock(lot, ITEM_BURGER);
+            DescAdd(out, burgers == 0 ? DESC_WARN : DESC_NORMAL, "Burgers on the shelf: %d (makes until %d)", burgers, townBurgerTarget);
+            int bread = TownLotStock(lot, ITEM_BREAD), meat = TownLotStock(lot, ITEM_COOKED_MEAT);
+            DescAdd(out, bread == 0 || meat == 0 ? DESC_SOFT_WARN : DESC_NORMAL, "In the kitchen: %d bread, %d cooked meat", bread, meat);
+            if (meat == 0 && TownTotalStock(ITEM_COOKED_MEAT) == 0) DescAdd(out, DESC_MUTED, "No cooked meat in town: a butcher and a pasture make it");
+            DescAdd(out, DESC_MUTED, "Free: people take a burger when hungry");
+            break;
+        }
         case LOT_BUTCHER: {
             int cows = TownLotStock(lot, ITEM_COW_CARCASS) + TownLotStock(lot, ITEM_CARCASS);
             int raw = TownTotalStock(ITEM_RAW_MEAT), cooked = TownTotalStock(ITEM_COOKED_MEAT);

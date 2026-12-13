@@ -104,9 +104,10 @@ describe(yield_table) {
         expect(yield->products[1].count == 1);
     }
 
-    it("a cow carcass gives 8 raw meat and a hide") {
+    it("a cow carcass gives cowMeatYield raw meat and a hide") {
         const ButcherYieldDef* yield = GetButcherYieldFor(ITEM_COW_CARCASS, MAT_NONE);
-        expect(yield->products[0].type == ITEM_RAW_MEAT && yield->products[0].count == 8);
+        expect(yield->products[0].type == ITEM_RAW_MEAT && yield->products[0].count == cowMeatYield);
+        expect(cowMeatYield > 3);   // more than a wild grazer
         expect(yield->products[1].type == ITEM_HIDE && yield->products[1].count == 1);
         expect(GetButcherYieldFor(ITEM_CARCASS, MAT_NONE)->products[0].count == 3);
     }

@@ -24,5 +24,6 @@ typedef struct {
 const ButcherYieldDef* GetButcherYield(MaterialType carcassMaterial);
 // By carcass item: a cow carcass has its own yield (8 meat, a hide), others go by material
 const ButcherYieldDef* GetButcherYieldFor(ItemType carcassType, MaterialType carcassMaterial);
+extern int cowMeatYield;   // setting cowMeat: raw meat a cow carcass gives
 
 #endif

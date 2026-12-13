@@ -96,17 +96,21 @@ uint8_t DefaultMaterialForItemType(ItemType type) {
 // Forward declaration — implemented in containers.c (included after items.c in unity build)
 void SpillContainerContents(int containerIdx);
 
+// Game rule: a burger comes in a wrapper and big (leftovers), as at a City 1999 stand. The town's
+// diner serves it on a plate: no wrapper, no leftovers (the town has no bins or garbage round)
+bool burgerWrappers = true;
+
 ItemType ItemLeavesBehind(ItemType type) {
     switch (type) {
         case ITEM_SODA:  return ITEM_EMPTY_CAN;
         case ITEM_SNACK: return ITEM_WRAPPER;
-        case ITEM_BURGER: return ITEM_WRAPPER;
+        case ITEM_BURGER: return burgerWrappers ? ITEM_WRAPPER : ITEM_NONE;
         default:         return ITEM_NONE;
     }
 }
 
 int ItemLeftoverUnits(ItemType type, float need) {
-    if (type != ITEM_BURGER) return 0;
+    if (type != ITEM_BURGER || !burgerWrappers) return 0;
     if (need < 0.0f) need = 0.0f;
     float rest = ItemNutrition(type) - need;
     if (rest < 1.5f * LEFTOVER_UNIT_NUTRITION) return 0;   // a bite or two: eaten anyway

@@ -104,7 +104,7 @@ int ropeMakerRecipeCount = sizeof(ropeMakerRecipes) / sizeof(ropeMakerRecipes[0]
 // Butcher recipes: carcass processing (output handled by yield table, not recipe)
 Recipe butcherRecipes[] = {
     { "Butcher Carcass", ITEM_CARCASS, 1, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_NONE, 0, 3.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0 },
-    { "Butcher Cow",     ITEM_COW_CARCASS, 1, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_NONE, 0, 5.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0 },
+    { "Butcher Cow",     ITEM_COW_CARCASS, 1, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_NONE, 0, 2.5f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0 },
 };
 int butcherRecipeCount = sizeof(butcherRecipes) / sizeof(butcherRecipes[0]);
 
@@ -179,12 +179,15 @@ Recipe stoveRecipes[] = {
     { "Cook Lentils",ITEM_LENTILS, 2, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_COOKED_LENTILS, 1, ITEM_NONE, 0, 1.5f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
     // A batch: a town bakery's stoves (town.c) feed ~20 people per baker. Appended: bills store the index.
     { "Bake Loaves", ITEM_FLOUR, 4, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_BREAD, 4, ITEM_NONE, 0, 2.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, CAP_PREP_SURFACE, 0 },
+    // A batch: a town butcher's stove (a cow is 40 meat: one at a time it rotted in the queue)
+    { "Cook Meat Batch", ITEM_RAW_MEAT, 4, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_COOKED_MEAT, 4, ITEM_NONE, 0, 2.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
 };
 int stoveRecipeCount = sizeof(stoveRecipes) / sizeof(stoveRecipes[0]);
 
 // Counter recipes: 1x1 prep station (no heat, just assembly)
 Recipe counterRecipes[] = {
     { "Make Sandwich", ITEM_BREAD, 1, ITEM_COOKED_MEAT, 1, ITEM_NONE, 0, ITEM_SANDWICH, 1, ITEM_NONE, 0, 1.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
+    { "Make Burger",   ITEM_BREAD, 1, ITEM_COOKED_MEAT, 1, ITEM_NONE, 0, ITEM_BURGER, 1, ITEM_NONE, 0, 1.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
 };
 int counterRecipeCount = sizeof(counterRecipes) / sizeof(counterRecipes[0]);
 

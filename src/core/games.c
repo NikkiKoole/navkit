@@ -654,6 +654,7 @@ static void StartTown(void) {
     // No wild animals: wolves from the map edge hunted a pasture's herd (scared cows don't eat,
     // the whole herd starved), and a town has no wildlife
     animalRespawnEnabled = false;
+    burgerWrappers = false;   // the diner serves burgers on a plate: no wrappers, no leftovers
     baseSurfaceTemp = 12;
     seasonalAmplitude = 10;
     diurnalAmplitude = 4;
@@ -806,6 +807,7 @@ static const GameTool townTools[] = {
     {HUD_TAB_NATURE, "Farm",  ACTION_DRAW_LOT_FARM, -1, NULL},
     {HUD_TAB_NATURE, "Pasture", ACTION_DRAW_LOT_PASTURE, -1, NULL},
     {HUD_TAB_BUILD, "Butcher", ACTION_DRAW_LOT_BUTCHER, -1, NULL},
+    {HUD_TAB_BUILD, "Diner", ACTION_DRAW_LOT_DINER, -1, NULL},
 };
 #undef BASIC_TOOLS
 #define TOOLS(list) list, (int)(sizeof(list) / sizeof(list[0]))

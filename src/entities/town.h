@@ -24,7 +24,7 @@
 typedef struct { int x1, y1, x2, y2, z; } TownRoad;   // z = the walking level on it
 
 // Saved as a number: append only. LOT_WORK is the bakery.
-typedef enum { LOT_HOME, LOT_WORK, LOT_MILL, LOT_FARM, LOT_GRANARY, LOT_BARRACKS, LOT_TOILETS, LOT_MARKET, LOT_PASTURE, LOT_BUTCHER, LOT_KIND_COUNT } LotKind;
+typedef enum { LOT_HOME, LOT_WORK, LOT_MILL, LOT_FARM, LOT_GRANARY, LOT_BARRACKS, LOT_TOILETS, LOT_MARKET, LOT_PASTURE, LOT_BUTCHER, LOT_DINER, LOT_KIND_COUNT } LotKind;
 // LOT_TOILETS: a public toilet building (workplaces have none: their staff walk there).
 // LOT_MARKET: a supermarket: bread shelves; while a town has one, every loaf goes there (home
 // fridges stop storing bread) and people pick theirs up there (free for now)
@@ -34,7 +34,10 @@ typedef enum { LOT_HOME, LOT_WORK, LOT_MILL, LOT_FARM, LOT_GRANARY, LOT_BARRACKS
 // a tap; starts with a herd (a bull, the rest cows); its workers are herders (fill the trough, milk).
 // LOT_BUTCHER: a butcher's shop: butcher blocks and a stove along the back wall, a carcass store and
 // a meat store in front. While a town has one it culls its pastures (TownCull): see townMeatTarget.
-#define TownIsWorkplace(k) ((k) == LOT_WORK || (k) == LOT_MILL || (k) == LOT_FARM || (k) == LOT_PASTURE || (k) == LOT_BUTCHER)   // jobs, opening hours
+// LOT_DINER: counters along the back wall make burgers (bread + cooked meat) until townBurgerTarget,
+// a chilled burger shelf right of the door (people pick one up, like bread at the supermarket),
+// the bread and meat store left of it, tables and chairs between.
+#define TownIsWorkplace(k) ((k) == LOT_WORK || (k) == LOT_MILL || (k) == LOT_FARM || (k) == LOT_PASTURE || (k) == LOT_BUTCHER || (k) == LOT_DINER)   // jobs, opening hours
 #define TOWN_FARM_CELLS_PER_HAND 24   // a farmhand tends ~24 cells (weeds go heavy in ~21 h; a tend takes 0.4 h)
 typedef enum { SIDE_N, SIDE_E, SIDE_S, SIDE_W } TownSide;
 
@@ -66,6 +69,7 @@ typedef struct { int cows, bulls, young; } TownHerd;
 TownHerd TownHerdOf(int lot);
 int  TownPastureKeep(int lot);                      // the herd a pasture is culled down to: its keep, or one head per ~35 grass cells
 void TownPastureAdjustKeep(int lot, int delta);     // inspector Keep + / -: from the grass number to a set one
+extern int townBurgerTarget;                        // setting: diners make burgers until this many are on the shelves
 extern int townMeatTarget;                          // setting: the butcher culls while the town holds less meat than this
 extern int townCulled;                              // animals the town marked for slaughter (not saved)
 void TownSaveKeeps(FILE* f);                        // v137: each lot's keep, after the town section
@@ -130,6 +134,7 @@ void TownNoteHarvest(int x, int y, int z);        // jobs.c: a crop was harveste
 // compost pile in the field's back corner turns straw and rotten food into compost, and town farm
 // cells take a load while it all soaks in (TownFertilizeBelow), so fertility no longer runs down.
 extern int townStraw;                             // straw a wheat harvest on a town farm leaves (setting; 0 = none)
+bool TownMayEat(int itemIdx, int type);          // needs.c: may a hungry townsperson take this food where it lies
 bool TownWorkshopMayTake(int wsX, int wsY, int wsZ, int itemIdx);   // workshops.c: a workshop here may fetch this item (not a pasture's hay)
 extern int townHayStraw;                          // more straw a wheat harvest leaves while pasture hay stores have room (setting)
 extern int townComposted;                         // loads of compost spread on town farms (not saved)

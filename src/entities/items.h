@@ -156,6 +156,7 @@ void DeleteItem(int index);
 
 // What consuming one of this type leaves behind (soda -> empty can), ITEM_NONE = nothing
 ItemType ItemLeavesBehind(ItemType type);
+extern bool burgerWrappers;   // game rule: burgers leave a wrapper and leftovers (City 1999); off in the town (diner plates)
 // Units of ITEM_LEFTOVERS (LEFTOVER_UNIT_NUTRITION each) left when an eater who needed only
 // `need` (1 - hunger) eats one of type. Only big portions (burger) leave anything.
 #define LEFTOVER_UNIT_NUTRITION 0.1f

@@ -62,6 +62,7 @@ const char* TownLotKindName(LotKind k) {
         case LOT_MARKET: return "Supermarket";
         case LOT_PASTURE: return "Pasture";
         case LOT_BUTCHER: return "Butcher";
+        case LOT_DINER: return "Diner";
         default: return "?";
     }
 }
@@ -824,7 +825,7 @@ static void TownFurnishButcher(TownLot* L) {
     int doorU = w / 2, blocks = 0, stoves = 0, k = 0;
     int rCow = TownRecipeIndex(WORKSHOP_BUTCHER, "Butcher Cow");
     int rCarcass = TownRecipeIndex(WORKSHOP_BUTCHER, "Butcher Carcass");
-    int rCook = TownRecipeIndex(WORKSHOP_STOVE, "Cook Meat");
+    int rCook = TownRecipeIndex(WORKSHOP_STOVE, "Cook Meat Batch");
     for (int u = 0; u < w && blocks + stoves < 4; u++) {
         if (u == doorU) continue;
         bool block = (k++ % 2) == 0;
@@ -851,16 +852,82 @@ static void TownFurnishButcher(TownLot* L) {
     L->beds = blocks + stoves > 0 ? 1 : 0;
     static const ItemType carcasses[] = { ITEM_COW_CARCASS, ITEM_CARCASS };
     static const ItemType meat[] = { ITEM_COOKED_MEAT, ITEM_RAW_MEAT, ITEM_HIDE };
+    // Both stores chilled (fridges, as the supermarket's shelves): meat on open shelves rotted
+    // before the town ate it (cooked meat keeps 5 days, raw 2, a carcass 1)
     if (doorU - 1 >= 0) {
+        int before = L->storeCount;
         TownLotStoreTypes(L, 0, 0, doorU - 1, 0, carcasses, 2);
-        if (L->storeCount > 0) SetStockpilePriority(L->stores[L->storeCount - 1], 7);
+        if (L->storeCount > before) {
+            SetStockpilePriority(L->stores[L->storeCount - 1], 7);
+            for (int u = 0; u <= doorU - 1; u++) TownLotFurn(L, u, 0, FURNITURE_FRIDGE, MAT_IRON);
+        }
     }
     if (doorU + 1 < w) {
         int before = L->storeCount;
         TownLotStoreTypes(L, doorU + 1, 0, w - 1, 0, meat, 3);
-        if (L->storeCount > before) SetStockpilePriority(L->stores[L->storeCount - 1], 3);
+        if (L->storeCount > before) {
+            SetStockpilePriority(L->stores[L->storeCount - 1], 3);
+            for (int u = doorU + 1; u < w; u++) TownLotFurn(L, u, 0, FURNITURE_FRIDGE, MAT_IRON);
+        }
     }
+    L->fridge = -1;   // not a pantry
     TownStaffAmenities(L);
+}
+
+// Diner: counters along the back wall (Make Burger: a loaf and a cooked meat -> a burger, until
+// townBurgerTarget), the bread and meat store left of the door (priority 8: both come here first
+// from the bakery's shelf and the butcher's store), the burger shelf right of it on fridges (people
+// pick a burger up there like bread at the supermarket), tables with a chair on the side walls.
+int townBurgerTarget = 12;
+static void TownFurnishDiner(TownLot* L) {
+    int w, d;
+    TownInsideSize(L, &w, &d);
+    int doorU = w / 2, counters = 0;
+    int r = TownRecipeIndex(WORKSHOP_COUNTER, "Make Burger");
+    for (int u = 0; u < w && counters < 2; u++) {
+        if (u == doorU) continue;
+        int before = L->wsCount;
+        TownLotWorkshop(L, u, d - 1, WORKSHOP_COUNTER);
+        if (L->wsCount == before) continue;
+        if (r >= 0) AddBill(L->ws[L->wsCount - 1], r, BILL_DO_UNTIL_X, townBurgerTarget);
+        counters++;
+    }
+    L->beds = counters > 0 ? 1 : 0;   // a cook
+    // The kitchen store ranks above the supermarket and the pantries (8): bread and meat come here
+    // first (at 7 the bread went to the pantries next door and was eaten as bread). Stacks of 5:
+    // a diner without meat holds a few loaves, not the town's bread.
+    static const ItemType inputs[] = { ITEM_BREAD, ITEM_COOKED_MEAT };
+    if (doorU - 1 >= 0) {
+        int before = L->storeCount;
+        TownLotStoreTypes(L, 0, 0, doorU - 1, 0, inputs, 2);
+        if (L->storeCount > before) {
+            SetStockpilePriority(L->stores[L->storeCount - 1], 8);
+            SetStockpileMaxStackSize(L->stores[L->storeCount - 1], 5);
+            for (int u = 0; u <= doorU - 1; u++) TownLotFurn(L, u, 0, FURNITURE_FRIDGE, MAT_IRON);   // chilled
+        }
+    }
+    if (doorU + 1 < w) {
+        int before = L->storeCount;
+        TownLotStore(L, doorU + 1, 0, w - 1, 0, ITEM_BURGER);
+        if (L->storeCount > before) {
+            SetStockpilePriority(L->stores[L->storeCount - 1], 7);
+            for (int u = doorU + 1; u < w; u++) TownLotFurn(L, u, 0, FURNITURE_FRIDGE, MAT_IRON);   // chilled
+        }
+    }
+    L->fridge = -1;   // not a pantry
+    TownStaffAmenities(L);
+    // Tables along the side walls, a chair in front of each (towards the aisle), rows apart
+    for (int v = 1; v + 1 <= d - 2; v += 2)
+        for (int side = 0; side < 2; side++) {
+            int u = side == 0 ? 0 : w - 1, cu = side == 0 ? 1 : w - 2;
+            if (u == doorU || cu == doorU || cu < 0 || cu >= w) continue;
+            int tx, ty, cx, cy;
+            TownLocalToWorld(L, u, v, &tx, &ty);
+            TownLocalToWorld(L, cu, v, &cx, &cy);
+            if (GetFurnitureAt(tx, ty, L->z) >= 0 || GetFurnitureAt(cx, cy, L->z) >= 0) continue;
+            TownLotFurn(L, u, v, FURNITURE_TABLE, MAT_OAK);
+            TownLotFurn(L, cu, v, FURNITURE_CHAIR, MAT_OAK);
+        }
 }
 
 // The herd a pasture is culled down to: the player's keep, else a bit under what the spring grass
@@ -887,7 +954,7 @@ void TownPastureAdjustKeep(int lot, int delta) {
 }
 
 // Culling (needs a butcher lot): while the town holds less meat than townMeatTarget (meat in
-// stores, carcasses at 8 or 3, animals already marked at 8), a pasture whose herd is over its keep
+// stores, carcasses and animals already marked at what the butcher will get from them), a pasture whose herd is over its keep
 // gets one animal marked for slaughter at a time: a spare bull (one serves ~6 cows; already when
 // the herd is at its keep) first, then the oldest cow. Never a calf, never a cow with a calf (giving milk), never under a bull and two cows.
 int townCulled = 0;
@@ -900,8 +967,10 @@ static void TownCull(void) {
     if (!TownHasLot(LOT_BUTCHER)) return;
     int meat = TownStockAll(ITEM_RAW_MEAT) + TownStockAll(ITEM_COOKED_MEAT);
     for (int i = 0; i < itemHighWaterMark; i++)
-        if (items[i].active) meat += items[i].type == ITEM_COW_CARCASS ? 8 : items[i].type == ITEM_CARCASS ? 3 : 0;
-    for (int i = 0; i < animalCount; i++) if (animals[i].active && animals[i].markedForHunt) meat += 8;
+        if (items[i].active && (items[i].type == ITEM_COW_CARCASS || items[i].type == ITEM_CARCASS) && items[i].condition != CONDITION_ROTTEN)
+            meat += GetButcherYieldFor(items[i].type, (MaterialType)items[i].material)->products[0].count;
+    int perCow = GetButcherYieldFor(ITEM_COW_CARCASS, MAT_NONE)->products[0].count;
+    for (int i = 0; i < animalCount; i++) if (animals[i].active && animals[i].markedForHunt) meat += perCow;
     for (int l = 0; l < townLotHighWater && meat < townMeatTarget; l++) {
         const TownLot* L = &townLots[l];
         if (!L->active || L->kind != LOT_PASTURE) continue;
@@ -930,7 +999,7 @@ static void TownCull(void) {
         if (marked || best < 0) continue;
         animals[best].markedForHunt = true;
         townCulled++;
-        meat += 8;
+        meat += perCow;
         EventLog("Town: pasture %d culls animal %d (%s, herd %d over keep %d)", l, best,
                  AnimalIsMale(best) ? "spare bull" : "oldest cow", h.cows + h.bulls + h.young, TownPastureKeep(l));
     }
@@ -995,6 +1064,7 @@ int TownAddLot(LotKind kind, int x1, int y1, int x2, int y2, int z, const char**
     else if (kind == LOT_MARKET) TownFurnishMarket(L);
     else if (kind == LOT_PASTURE) TownFurnishPasture(L);
     else if (kind == LOT_BUTCHER) TownFurnishButcher(L);
+    else if (kind == LOT_DINER) TownFurnishDiner(L);
     else TownFurnishFarm(L);
     return slot;
 }
@@ -1241,7 +1311,8 @@ static void TownKeepSeed(void) {
 static void TownThrowOutRotten(void) {
     for (int i = 0; i < itemHighWaterMark; i++) {
         Item* it = &items[i];
-        if (!it->active || it->condition != CONDITION_ROTTEN || !ItemIsEdible(it->type)) continue;
+        bool carcass = it->type == ITEM_COW_CARCASS || it->type == ITEM_CARCASS;   // not edible, rots all the same
+        if (!it->active || it->condition != CONDITION_ROTTEN || (!ItemIsEdible(it->type) && !carcass)) continue;
         if (it->reservedBy >= 0 || (it->state != ITEM_ON_GROUND && it->state != ITEM_IN_STOCKPILE)) continue;
         if (TownLotAt((int)(it->x / CELL_SIZE), (int)(it->y / CELL_SIZE), (int)it->z) < 0) continue;
         townWasted[it->type] += it->stackCount;
@@ -1328,6 +1399,19 @@ static int TownHayRoom(void) {
         }
     }
     return room;
+}
+
+// Food a hungry townsperson may take where it lies: not a butcher's meat (it goes to the diners)
+// nor what a diner's kitchen holds (its bread and meat become burgers); a diner's burgers yes.
+// Cheap when there is no town.
+bool TownMayEat(int itemIdx, int type) {
+    if (townLotHighWater == 0 || itemIdx < 0 || itemIdx >= MAX_ITEMS || !items[itemIdx].active) return true;
+    const Item* it = &items[itemIdx];
+    int lot = TownLotAt((int)(it->x / CELL_SIZE), (int)(it->y / CELL_SIZE), (int)it->z);
+    if (lot < 0) return true;
+    if (townLots[lot].kind == LOT_BUTCHER) return false;
+    if (townLots[lot].kind == LOT_DINER) return type == ITEM_BURGER;
+    return true;
 }
 
 // A pasture's hay is the herd's: no workshop off the pasture takes it (the farms' compost piles
@@ -1488,6 +1572,7 @@ void TownTick(float dt) {
     // Bakeries' targets follow the number of homes; irrigated farms stay wet (a stand-in for a
     // well and watering: rain alone leaves the soil dry, wheat then grows at a third of its pace)
     int breadTarget = TownBreadTarget();
+    int cookedMeat = TownStockAll(ITEM_COOKED_MEAT);
     // A supermarket takes all the bread: the pantries stop storing it (what they hold moves on
     // there), and people pick a loaf up at the shop. Without one, the haulers fill the pantries.
     bool market = TownLotCount(LOT_MARKET) > 0;
@@ -1505,6 +1590,21 @@ void TownTick(float dt) {
                 if (!w->active || w->billCount == 0 || w->bills[0].mode != BILL_DO_UNTIL_X) continue;
                 w->bills[0].targetCount = L->kind == LOT_WORK ? breadTarget : townFlourTarget;
             }
+        if (L->kind == LOT_DINER) {
+            for (int i = 0; i < L->wsCount; i++) {
+                Workshop* w = &workshops[L->ws[i]];
+                if (w->active && w->billCount > 0 && w->bills[0].mode == BILL_DO_UNTIL_X) w->bills[0].targetCount = townBurgerTarget;
+            }
+            // The kitchen takes bread only while there is cooked meat to put in it: with none, its
+            // loaves rotted waiting (138 wasted in a year) while the bakery sent more. Without
+            // meat the bread goes back out to the shop.
+            bool meatAround = cookedMeat > 0;
+            for (int i = 0; i < L->storeCount; i++) {
+                int sp = L->stores[i];
+                if (!stockpiles[sp].active || !stockpiles[sp].allowedTypes[ITEM_COOKED_MEAT]) continue;
+                if (stockpiles[sp].allowedTypes[ITEM_BREAD] != meatAround) SetStockpileFilter(sp, ITEM_BREAD, meatAround);
+            }
+        }
         if (L->kind == LOT_FARM && townIrrigation)
             for (int y = L->y1; y <= L->y2; y++)
                 for (int x = L->x1; x <= L->x2; x++)

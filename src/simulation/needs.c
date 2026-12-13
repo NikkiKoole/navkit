@@ -79,6 +79,7 @@ static bool NoWayThere(int moverIdx) {
 static bool NeedMayTakeItem(int moverIdx, int i) {
     int c = items[i].containedIn >= 0 ? GetOutermostContainer(i) : i;
     if (c < 0) c = i;
+    if (!TownMayEat(c, items[i].type)) return false;   // a butcher's meat, a diner's kitchen: not for the taking
     return MayTake(moverIdx, (int)(items[c].x / CELL_SIZE), (int)(items[c].y / CELL_SIZE), (int)items[c].z);
 }
 static bool NeedMayUseFurniture(int moverIdx, int fi) {
@@ -796,7 +797,7 @@ static void StartRestSearchBody(Mover* m, int moverIdx) {
 static bool IsGoodFood(ItemType type) {
     return type == ITEM_COOKED_MEAT || type == ITEM_BREAD ||
            type == ITEM_COOKED_LENTILS || type == ITEM_ROASTED_ROOT ||
-           type == ITEM_SANDWICH;
+           type == ITEM_SANDWICH || type == ITEM_BURGER;
 }
 
 static bool IsRawFood(ItemType type) {
@@ -1087,8 +1088,11 @@ static void FinishScrounging(Mover* m, int moverIdx, int bin) {
 // there is work, it keeps working (and doesn't fetch the bag between two logs)
 #define FETCH_OWN_AFTER_IDLE_GH 0.15f
 
+int mealsEaten[ITEM_TYPE_COUNT];   // units eaten per food type since the start (not saved; town list, scenarios)
+
 // Eat one unit of item ti where it is: hunger, mood (food, table, hot meal), leftovers, trash
 void MoverEatItem(Mover* m, int moverIdx, int ti) {
+    if (items[ti].type >= 0 && items[ti].type < ITEM_TYPE_COUNT) mealsEaten[items[ti].type]++;
     // Consume food: restore hunger, delete item
     float nutrition = ItemNutrition(items[ti].type);
     float need = 1.0f - m->hunger;   // what fit: a big portion leaves the rest

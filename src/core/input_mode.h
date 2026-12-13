@@ -156,6 +156,7 @@ typedef enum {
     ACTION_WORK_FENCE,          // Work > Build: railings and gates (a pen), its own tool (appended)
     ACTION_DRAW_LOT_PASTURE,    // Draw > Town: a pasture (railing ring, gate, trough, a herd; appended)
     ACTION_DRAW_LOT_BUTCHER,    // Draw > Town: a butcher (culls the pastures past their keep; appended)
+    ACTION_DRAW_LOT_DINER,      // Draw > Town: a diner (burgers; appended)
 } InputAction;
 
 // Current input state

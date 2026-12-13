@@ -49,6 +49,7 @@ int WalkCostToWater(int x, int y, int z, int maxCost, int* outWaterZ);
 // leaves behind (ItemLeavesBehind) goes in the mover's hand (Mover.heldTrash), then into the
 // nearest trash bin with room within trashBinWalkCells (Tidy: twice as far, Slob: only a bin
 // right there), else onto the ground as litter. It becomes a real item only then.
+extern int mealsEaten[];         // units eaten per food type since the start (not saved)
 extern int trashBinWalkCells;
 extern int forageFarCells;      // a second, wider bush search when none is near (setting forageFar)
 extern int latrineDirtPerUse;   // floor dirt a pit latrine gets per use (setting latrineDirt)

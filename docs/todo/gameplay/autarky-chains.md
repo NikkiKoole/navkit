@@ -303,6 +303,49 @@ species, cow / calf look. Plan below.
   stove instead of going to the meat store), culling starts again as it goes. Wanted: a cold store,
   and the diner to eat it.
 
+## Town diner and burgers (built 2026-12-13, step 4 of the plan below, save v138)
+
+- `LOT_DINER` (tool Diner, key d; console `town diner x1 y1 x2 y2`): counters along the back
+  wall (Make Burger: a loaf and a cooked meat -> a burger, until `townBurgerTarget` 12), a
+  chilled kitchen store left of the door (bread and cooked meat, priority 8, stacks of 5), a
+  chilled burger shelf right of it (people pick a burger up, like bread at the supermarket),
+  tables with chairs on the side walls, a tap. One cook.
+- Rules that made it work:
+  - **The kitchen isn't a larder** (`TownMayEat`): nobody eats from a diner's kitchen or from a
+    butcher's lot (the town has no ownership places: before, every stockpile was free food).
+  - **Kitchen first** (priority 8): at 7 the bread went to the pantries next door instead.
+  - **Bread only while there is cooked meat** (`TownTick`): with none, 15 loaves waited and
+    rotted while the bakery sent more (138 loaves wasted in a year); now the bread goes back out.
+  - **Burgers on a plate** (game rule `burgerWrappers`, off in the town, restored by scenarios):
+    City 1999's burger leaves a wrapper and leftovers; the town has no bins or garbage round.
+  - Burgers are good food (`IsGoodFood`). `mealsEaten[]` counts meals per food (not saved);
+    `town list` prints them.
+- Balance on the way (the user: "a cow would give more meat"):
+  - A cow carcass gives 40 meat (setting `cowMeat`). At 8, a town of 12 (~16 meals a day) with
+    one pasture culling a cow every two weeks ate 8 burgers in a year.
+  - The butcher's stores are chilled (fridges: spoiling at a quarter of the pace), its stove cooks
+    4 at a time (Cook Meat Batch).
+  - Butcher Cow takes 2.5 h (was 5): a town craft is dropped at the end of the shift and its
+    progress lost, so a 5 h job never finished; the carcass rotted, went round between the block
+    and the store, and counted as meat, so nothing more was culled. Rotten carcasses are now thrown
+    out and not counted. (A general catch: a town craft longer than a shift never finishes.)
+  - Culling counts carcasses and marked animals at their yield.
+- Scenario `townburger` (in scenarios-check): a diner with 6 bread and 6 cooked meat in its kitchen,
+  two homes, four hungry people: 6 burgers made, all eaten, the kitchen untouched, no litter.
+- Starter town + pasture (33,49-50,62) + butcher (33,66-39,72) + diner (41,66-49,72), one year:
+
+  | day | burgers eaten | bread meals | culled | meat in town | bread wasted |
+  |---|---|---|---|---|---|
+  | 10 | 10 | 147 | 1 | 29 | 0 |
+  | 20 | 60 | 248 | 2 | 2 | 49 |
+  | 29 | 65 | 394 | 2 | 0 | 49 |
+
+  Burgers are ~1 meal in 7. One 18x14 pasture gives ~2 cows a year (the herd calves in spring,
+  holds at its keep of 4 through the rest): more burgers want more or bigger pastures.
+- Open: 49 loaves rotted between days 10 and 20 (none in runs without the diner); where is not
+  pinned down yet (the bakery still bakes to its target while people eat burgers instead?). Herd
+  turnover is slow (no calves from summer on: the grass). Milk to the market is step 5.
+
 ## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
 
 Goal: a town that raises its own burger by itself, like farm -> mill -> bakery -> market

@@ -142,6 +142,8 @@ done <<'EOF'
 0   | 0 | --scenario townhay
 # townbutcher: a pasture 3 head past its keep and a butcher; the check: culled to the keep (spare bulls, then the oldest cow), never under a bull and two cows, a cow butchered, no more culled than the meat target asks
 0   | 0 | --scenario townbutcher
+# townburger: a diner with bread and meat in its kitchen and four hungry people; the check: burgers made and eaten, the kitchen left alone, no wrappers
+0   | 0 | --scenario townburger
 # field (field_gen.c): no movers; the check: the map as generated is one walkable piece
 0   | 0 | --set fieldRelief 1 --set fieldWater 2 --scenario field
 0   | 0 | --set fieldRelief 0 --set fieldWater 1 --scenario field
