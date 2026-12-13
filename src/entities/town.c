@@ -1491,6 +1491,15 @@ void TownSummary(char* buf, int len) {
              TownStockAll(ITEM_WHEAT), TownStockAll(ITEM_FLOUR), TownStockAll(ITEM_BREAD), TownStoreCapacity(),
              townImported[ITEM_WHEAT], townImported[ITEM_FLOUR], townWasted[ITEM_BREAD], townHarvests, townSeedKept,
              TownStockAll(ITEM_STRAW), TownStockAll(ITEM_COMPOST), townComposted);
+    // Every other food that rotted, by kind (bread is above)
+    int at = (int)strlen(buf);
+    bool first = true;
+    for (int t = 0; t < ITEM_TYPE_COUNT && at < len - 1; t++) {
+        if (t == ITEM_BREAD || townWasted[t] <= 0) continue;
+        at += snprintf(buf + at, len - at, "%s %d %s", first ? "; rotted:" : ",", townWasted[t], ItemName(t));
+        first = false;
+        if (at > len - 1) at = len - 1;
+    }
 }
 
 bool TownMakesWheat(void) {
@@ -1909,6 +1918,7 @@ static bool TownReadSection(FILE* f, bool apply) {
 bool TownLoad(FILE* f) {
     bool ok = TownReadSection(f, true);
     burgerWrappers = townLotHighWater == 0;
+    tempSpoilage = townLotHighWater > 0;
     return ok;
 }
 

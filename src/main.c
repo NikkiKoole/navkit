@@ -1197,7 +1197,7 @@ static int RunHeadless(const char* loadFile, const char* scenarioName, const cha
     printf("Arrivals (reached goal): %d (%.1f per mover per game-minute)\n", arrivals,
            activeMovers > 0 && ticks > 0 ? arrivals / (double)activeMovers / (ticks * TICK_DT / 60.0) : 0.0);
     if (townLotHighWater > 0) {
-        char townLine[256];
+        char townLine[512];
         TownSummary(townLine, sizeof(townLine));
         printf("%s\n", townLine);
     }

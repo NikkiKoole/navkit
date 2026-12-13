@@ -797,6 +797,8 @@ static const Setting settings[] = {
       "Jobs need the right tool (e.g. an axe to chop)."),
     SET_FLOAT("foodCooling", "Food Cooling (GH)", "Entities/Movers/Needs", foodCoolingHalfLifeGH, 0.05f, 0.05f, 12.0f,
       "Game hours for hot food to lose half its heat over room temperature. Eaten at 40C or more = hot meal mood.", NULL),
+    SET_BOOL("tempSpoil", "Rot Follows Temperature", "Entities/Movers/Needs", tempSpoilage,
+      "Food rots twice as fast for every 10 C above 20 C, half as fast for every 10 C below; frozen it nearly stops. The town turns it on."),
     SET_FLOAT("fridgeSpoil", "Fridge Spoilage", "Entities/Movers/Needs", fridgeSpoilageFactor, 0.05f, 0.0f, 1.0f,
       "How fast food on a fridge spoils, as a share of the normal rate (0 = keeps forever, 1 = no fridge).", NULL),
     SET_INT("latrineDirt", "Latrine Dirt", "Entities/Movers/Needs", latrineDirtPerUse, 0.2f, 0, 255,

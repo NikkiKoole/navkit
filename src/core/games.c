@@ -654,6 +654,7 @@ static void StartTown(void) {
     // No wild animals: wolves from the map edge hunted a pasture's herd (scared cows don't eat,
     // the whole herd starved), and a town has no wildlife
     animalRespawnEnabled = false;
+    tempSpoilage = true;      // food keeps longer in winter, less in summer
     burgerWrappers = false;   // the diner serves burgers on a plate: no wrappers, no leftovers
     baseSurfaceTemp = 12;
     seasonalAmplitude = 10;

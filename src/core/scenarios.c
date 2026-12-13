@@ -64,6 +64,7 @@ typedef struct {
     bool weather;
     float visitsPerDay, visitStayMin, visitStayMax;   // visit.h (scenario visiting)
     bool burgerWrappers;   // items.h: the town game turns it off
+    bool tempSpoilage;     // items.h: the town game turns it on
     int townMeatTarget, townBurgerTarget, townSmokedTarget, townCheeseTarget;   // town.c: town scenarios set them
 } ScenarioSettings;
 
@@ -93,7 +94,7 @@ static void SnapshotOrRestoreSettings(void) {
                                            trainSpeed, supportEnabled, animalFleeSpeed, huntThrowStones,
                                            animalRespawnEnabled,
                                            baseSurfaceTemp, seasonalAmplitude, diurnalAmplitude, ambientSurfaceTemp, cloudRain, weatherEnabled,
-                                           visitsPerDay, visitStayMinHours, visitStayMaxHours, burgerWrappers,
+                                           visitsPerDay, visitStayMinHours, visitStayMaxHours, burgerWrappers, tempSpoilage,
                                            townMeatTarget, townBurgerTarget, townSmokedTarget, townCheeseTarget};
         haveSavedSettings = true;
         return;
@@ -128,6 +129,7 @@ static void SnapshotOrRestoreSettings(void) {
     visitStayMinHours = savedSettings.visitStayMin;
     visitStayMaxHours = savedSettings.visitStayMax;
     burgerWrappers = savedSettings.burgerWrappers;
+    tempSpoilage = savedSettings.tempSpoilage;
     townMeatTarget = savedSettings.townMeatTarget;
     townBurgerTarget = savedSettings.townBurgerTarget;
     townSmokedTarget = savedSettings.townSmokedTarget;

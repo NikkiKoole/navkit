@@ -7,6 +7,7 @@
 
 ## Recently active
 
+- **2026-12-13 Rot follows the temperature** (`gameplay/autarky-chains.md` "Rot follows the temperature"): town rule tempSpoil, rot halves per 10 C colder; a town year 58 -> 36 food rotted; `town list` names what rotted
 - **2026-12-13 Town dairy (v140)** (`gameplay/autarky-chains.md` "Town dairy"): Dairy lot, its worker milks the pastures' cows into pots, cheese from the milk, people eat it; scenario towndairy; audit counts pot jobs' slots. A year: ~100 cheese meals; needs a home more (the town is short of hands)
 - **2026-12-13 Town smokehouse (v139)** (`gameplay/autarky-chains.md` "Bigger meat store and the smokehouse"): butcher's second chilled meat row, smokehouse smokes the raw the stove won't use (straw from harvests), smoked burgers at the diner; scenario townsmoke. A year: 96 burgers (49), butcher rot 18 (31)
 - **2026-12-13 Town food waste** (`gameplay/autarky-chains.md` "Food waste"): bakeries bake to 2 days of measured use (`townBreadDays`), diner kitchen bread/meat cells apart, town saves keep burgers on a plate, per-lot "Rotted here". Bread wasted in a year 49 -> 26

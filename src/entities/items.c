@@ -266,6 +266,18 @@ void ItemsTickNaive(float dt) {
     }
 }
 
+// Rot follows the temperature (game rule tempSpoilage): the rate doubles every 10 C over 20 C
+// and halves every 10 C under it (a Q10 of 2, as food bacteria roughly do), so winter on the
+// shelf (2 C) keeps food about 3x longer than a summer day (22 C). Frozen (below 0 C) it nearly
+// stops. A fridge keeps its own 4-5 C: on a fridge the colder of the two counts.
+bool tempSpoilage = false;
+float SpoilageTempFactor(int celsius) {
+    if (celsius < 0) return 0.05f;
+    float f = exp2f((float)(celsius - 20) / 10.0f);
+    if (f > 4.0f) f = 4.0f;
+    return f;
+}
+
 // Advance spoilage timers and update item condition
 static void SpoilageTick(float dt) {
     for (int i = 0; i < itemHighWaterMark; i++) {
@@ -289,8 +301,13 @@ static void SpoilageTick(float dt) {
 
         // Kept on a fridge (cold storage on its cell): spoils slower
         int sx = (int)(items[i].x / CELL_SIZE), sy = (int)(items[i].y / CELL_SIZE), sz = (int)items[i].z;
-        if (sx >= 0 && sx < gridWidth && sy >= 0 && sy < gridHeight && sz >= 0 && sz < gridDepth &&
-            (CAPABILITY(sx, sy, sz) & CAP_COLD_STORAGE)) rate *= fridgeSpoilageFactor;
+        bool inGrid = sx >= 0 && sx < gridWidth && sy >= 0 && sy < gridHeight && sz >= 0 && sz < gridDepth;
+        bool onFridge = inGrid && (CAPABILITY(sx, sy, sz) & CAP_COLD_STORAGE);
+        if (tempSpoilage && inGrid) {
+            float f = SpoilageTempFactor(GetTemperature(sx, sy, sz));
+            if (onFridge && fridgeSpoilageFactor < f) f = fridgeSpoilageFactor;
+            rate *= f;
+        } else if (onFridge) rate *= fridgeSpoilageFactor;
 
         items[i].spoilageTimer += rate;
 

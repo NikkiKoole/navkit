@@ -158,6 +158,8 @@ void DeleteItem(int index);
 
 // What consuming one of this type leaves behind (soda -> empty can), ITEM_NONE = nothing
 ItemType ItemLeavesBehind(ItemType type);
+extern bool tempSpoilage;     // game rule: food rots faster when warm, slower when cold (the town turns it on)
+float SpoilageTempFactor(int celsius);   // share of the normal (20 C) rot rate at this temperature
 extern bool burgerWrappers;   // game rule: burgers leave a wrapper and leftovers (City 1999); off in the town (diner plates)
 // Units of ITEM_LEFTOVERS (LEFTOVER_UNIT_NUTRITION each) left when an eater who needed only
 // `need` (1 - hunger) eats one of type. Only big portions (burger) leave anything.

@@ -205,7 +205,7 @@ static void RunTown(const CmdValue* v) {
     if (n >= 1 && strcasecmp(what, "list") == 0) {
         Say(WHITE, "%d roads, %d homes, %d bakeries, %d mills, %d farms", townRoadCount, TownLotCount(LOT_HOME),
             TownLotCount(LOT_WORK), TownLotCount(LOT_MILL), TownLotCount(LOT_FARM));
-        char line[256];
+        char line[512];
         TownSummary(line, sizeof(line));
         Say(WHITE, "%s", line);
         int otherMeals = 0;

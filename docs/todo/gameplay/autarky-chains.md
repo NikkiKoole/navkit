@@ -407,6 +407,22 @@ species, cow / calf look. Plan below.
   (setting `livestockMilkDays`, shared with survival). Milk to drink at the market (the plan's
   first idea) not done: all milk goes to cheese.
 
+## Rot follows the temperature (built 2026-12-13, game rule, no save change)
+
+- Game rule `tempSpoilage` (setting `tempSpoil`, "Rot Follows Temperature"): food rots at
+  `SpoilageTempFactor(cell temperature)` times the normal rate: x1 at 20 C, doubling every 10 C
+  above and halving every 10 C below (Q10 of 2), capped at x4; frozen (below 0 C) x0.05. On a
+  fridge the colder of the fridge's 0.25 and the cell counts. Clay pots still halve it on top.
+- The town game turns it on (and a loaded town save); every other game keeps the old flat rate
+  (survival's 15 +- 25 C climate would rot summer food 3x faster: not decided). Scenarios restore it.
+- The town's climate (12 +- 10 C, +-4 by day): about x0.3 in winter, x1.1 on a summer day.
+- `town list` now names every food that rotted ("rotted: 4 Raw Meat, 8 Cooked Meat").
+- A town year (14 people, pasture, butcher, diner, dairy; same run with the rule off / on):
+  rotted 58 -> 36 (bread 35 -> 24; butcher 23 -> 11, supermarket 15 -> 4, diner 16 -> 20, the
+  diner's being kitchen bread), harvests 243 / 242.
+- Next: a cellar (a cool store, about 8-10 C all year: what summer needs), and the diner's
+  kitchen bread.
+
 ## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
 
 Goal: a town that raises its own burger by itself, like farm -> mill -> bakery -> market

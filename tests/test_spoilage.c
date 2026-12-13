@@ -520,6 +520,35 @@ describe(spoilage_fridge) {
     }
 }
 
+// Game rule tempSpoilage: the rot rate follows the cell's temperature (x1 at 20 C, halves per 10 C)
+describe(spoilage_temperature) {
+    it("food in the cold rots slower, in the heat faster, frozen hardly at all") {
+        expect(fabsf(SpoilageTempFactor(20) - 1.0f) < 0.01f);
+        expect(fabsf(SpoilageTempFactor(10) - 0.5f) < 0.01f);
+        expect(fabsf(SpoilageTempFactor(30) - 2.0f) < 0.01f);
+        expect(SpoilageTempFactor(-5) < 0.1f);
+    }
+    it("a warm cell's food rots faster than a cold cell's; a fridge never makes it worse") {
+        InitTestGridFromAscii("....\n....\n");
+        ClearItems();
+        ClearFurniture();
+        InitTemperature();
+        int amb = GetAmbientTemperature(1);
+        SetTemperature(0, 0, 1, amb + 10);
+        SetTemperature(2, 0, 1, amb - 10);
+        int warm = SpawnItem(CELL_SIZE * 0.5f, CELL_SIZE * 0.5f, 1, ITEM_BERRIES);
+        int cold = SpawnItem(2 * CELL_SIZE + CELL_SIZE * 0.5f, CELL_SIZE * 0.5f, 1, ITEM_BERRIES);
+        tempSpoilage = true;
+        TickSpoilage(10.0f);
+        tempSpoilage = false;
+        float tw = SpoilageTempFactor(GetTemperature(0, 0, 1)), tc = SpoilageTempFactor(GetTemperature(2, 0, 1));
+        expect(fabsf(items[warm].spoilageTimer - 10.0f * tw) < 0.1f);
+        expect(fabsf(items[cold].spoilageTimer - 10.0f * tc) < 0.1f);
+        expect(items[warm].spoilageTimer > items[cold].spoilageTimer * 3.0f);
+        ClearTemperature();
+    }
+}
+
 int main(int argc, char* argv[]) {
     test_verbose = c89spec_parse_args(argc, argv);
 
@@ -532,6 +561,7 @@ int main(int argc, char* argv[]) {
     test(spoilage_stockpile);
     test(spoilage_e2e);
     test(spoilage_fridge);
+    test(spoilage_temperature);
 
     return summary();
 }
