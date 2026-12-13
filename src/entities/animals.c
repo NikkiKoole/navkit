@@ -323,8 +323,9 @@ void KillAnimal(int animalIdx) {
     float y = a->y;
     float z = a->z;
     a->active = false;
-    // Spawn carcass at animal's death position
-    SpawnItem(x, y, z, ITEM_CARCASS);
+    // Spawn carcass at animal's death position: a grown cow or bull gives a cow carcass (more meat)
+    bool cow = animalLife[animalIdx].tame && animalLife[animalIdx].species == SPECIES_COW && !AnimalIsYoung(animalIdx);
+    SpawnItem(x, y, z, cow ? ITEM_COW_CARCASS : ITEM_CARCASS);
 }
 
 int GetAnimalAtGrid(int x, int y, int z) {

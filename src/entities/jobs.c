@@ -1922,6 +1922,19 @@ JobRunResult RunJob_Build(Job* job, void* moverPtr, float dt) {
 }
 
 // Craft job driver: fetch item from stockpile/ground, carry to workshop, craft
+// A craft input: only what the recipe needs, from a stockpile stack (TakeFromStockpileSlot) or a
+// stack on the ground (the rest stays there, unreserved). The craft deletes what it carries: a
+// butcher's 8 raw meat picked up whole for a 1-meat Cook Meat made 1 cooked meat out of 8.
+static int CraftTakeUnits(int itemIdx, int count) {
+    itemIdx = TakeFromStockpileSlot(itemIdx, count);
+    if (itemIdx < 0 || count <= 0 || items[itemIdx].state != ITEM_ON_GROUND || items[itemIdx].stackCount <= count) return itemIdx;
+    int part = SplitStack(itemIdx, count);
+    if (part < 0) return -1;
+    items[part].reservedBy = items[itemIdx].reservedBy;
+    items[itemIdx].reservedBy = -1;
+    return part;
+}
+
 JobRunResult RunJob_Craft(Job* job, void* moverPtr, float dt) {
     Mover* mover = (Mover*)moverPtr;
     int moverIdx = job->assignedMover;
@@ -2002,7 +2015,7 @@ JobRunResult RunJob_Craft(Job* job, void* moverPtr, float dt) {
             Item* item = &items[itemIdx];
 
             // Take only what the recipe needs (splits stack if necessary)
-            itemIdx = TakeFromStockpileSlot(itemIdx, recipe->inputCount);
+            itemIdx = CraftTakeUnits(itemIdx, recipe->inputCount);
             if (itemIdx < 0) return JOBRUN_FAIL;
             item = &items[itemIdx];
 
@@ -2127,7 +2140,7 @@ JobRunResult RunJob_Craft(Job* job, void* moverPtr, float dt) {
             Item* item2 = &items[item2Idx];
 
             // Take only what the recipe needs (splits stack if necessary)
-            item2Idx = TakeFromStockpileSlot(item2Idx, recipe->inputCount2);
+            item2Idx = CraftTakeUnits(item2Idx, recipe->inputCount2);
             if (item2Idx < 0) return JOBRUN_FAIL;
             item2 = &items[item2Idx];
 
@@ -2245,7 +2258,7 @@ JobRunResult RunJob_Craft(Job* job, void* moverPtr, float dt) {
             Item* item3 = &items[item3Idx];
 
             // Take only what the recipe needs (splits stack if necessary)
-            item3Idx = TakeFromStockpileSlot(item3Idx, recipe->inputCount3);
+            item3Idx = CraftTakeUnits(item3Idx, recipe->inputCount3);
             if (item3Idx < 0) return JOBRUN_FAIL;
             item3 = &items[item3Idx];
 
@@ -2470,7 +2483,7 @@ JobRunResult RunJob_Craft(Job* job, void* moverPtr, float dt) {
                 float outY = ws->outputTileY * CELL_SIZE + CELL_SIZE * 0.5f;
                 if (ws->type == WORKSHOP_BUTCHER) {
                     // Butcher workshop: use yield table instead of recipe output
-                    const ButcherYieldDef* yield = GetButcherYield(inputMat);
+                    const ButcherYieldDef* yield = GetButcherYieldFor(recipe->inputType, inputMat);
                     for (int yi = 0; yi < yield->productCount; yi++) {
                         int outIdx = SpawnItem(outX, outY, (float)ws->z, yield->products[yi].type);
                         if (outIdx >= 0) items[outIdx].stackCount = yield->products[yi].count;

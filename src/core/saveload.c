@@ -610,6 +610,8 @@ bool SaveWorld(const char* filename) {
     // Furniture feed (v134+): bites of hay in a trough, the same order
     for (int i = 0; i < furnitureHighWater; i++)
         if (furniture[i].active) fwrite(&furnitureFeed[i], sizeof(float), 1, f);
+    // Town lot keeps (v137+): pastures' herd sizes the butcher culls down to
+    TownSaveKeeps(f);
     
     // === VIEW SECTION ===
     marker = MARKER_VIEW;
@@ -881,7 +883,8 @@ void StockpilesLoad(FILE* f, int version, Stockpile* dst, bool* forSale, int* ti
                 sp->freeSlotCount = old.freeSlotCount; \
                 sp->rejectsRotten = old.rejectsRotten; \
             } while (0)
-            if (version >= V133_MILK) fread(sp, sizeof(Stockpile), 1, f);
+            if (version >= V137_BUTCHER) fread(sp, sizeof(Stockpile), 1, f);
+            else if (version >= V133_MILK) STOCKPILE_FROM_OLD_HEADER(StockpileV136);   // v133-v136
             else if (version >= V128_STRAW) STOCKPILE_FROM_OLD_HEADER(StockpileV132);   // v128-v132
             else STOCKPILE_FROM_OLD_HEADER(StockpileV127);                             // v123-v127
 #undef STOCKPILE_FROM_OLD_HEADER
@@ -1822,6 +1825,12 @@ bool LoadWorld(const char* filename) {
     for (int i = 0; i < MAX_FURNITURE; i++) furnitureFeed[i] = 0.0f;
     if (version >= V134_TROUGH)
         for (int i = 0; i < furnitureCount && i < MAX_FURNITURE; i++) fread(&furnitureFeed[i], sizeof(float), 1, f);
+    if (version >= V137_BUTCHER && !TownLoadKeeps(f, true)) {
+        printf("ERROR: bad town keeps\n");
+        AddMessage("Bad town keeps in save", RED);
+        fclose(f);
+        return false;
+    }
     
     // === VIEW SECTION ===
     fread(&marker, sizeof(marker), 1, f);

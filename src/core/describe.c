@@ -1647,6 +1647,28 @@ void DescribeLot(int lot, DescLines* out) {
                     DescAdd(out, furnitureFeed[L->furn[i]] <= 0.0f ? DESC_SOFT_WARN : DESC_NORMAL, "Trough: hay for %d bites", (int)furnitureFeed[L->furn[i]]);
             }
             DescAdd(out, DESC_NORMAL, "Hay store: %d", TownLotStock(lot, ITEM_DRIED_GRASS) + TownLotStock(lot, ITEM_STRAW));
+            int head = h.cows + h.bulls + h.young, keep = TownPastureKeep(lot);
+            int marked = 0;
+            for (int i = 0; i < animalCount; i++) {
+                if (!animals[i].active || !animals[i].markedForHunt || (int)animals[i].z != L->z) continue;
+                int ax = (int)(animals[i].x / CELL_SIZE), ay = (int)(animals[i].y / CELL_SIZE);
+                if (ax >= L->x1 && ax <= L->x2 && ay >= L->y1 && ay <= L->y2) marked++;
+            }
+            DescAdd(out, DESC_NORMAL, "Keep %d head%s", keep, L->keep == 0 ? " (a bit under what the grass feeds)" : "");
+            bool butcher = false;
+            for (int l = 0; l < townLotHighWater; l++) butcher |= townLots[l].active && townLots[l].kind == LOT_BUTCHER;
+            if (marked > 0) DescAdd(out, DESC_INFO, "%d marked for the butcher", marked);
+            else if (head >= keep && butcher) DescAdd(out, DESC_MUTED, "At its keep: culled while the town wants meat");
+            else if (head >= keep) DescAdd(out, DESC_MUTED, "At its keep: no butcher to cull");
+            break;
+        }
+        case LOT_BUTCHER: {
+            int cows = TownLotStock(lot, ITEM_COW_CARCASS) + TownLotStock(lot, ITEM_CARCASS);
+            int raw = TownTotalStock(ITEM_RAW_MEAT), cooked = TownTotalStock(ITEM_COOKED_MEAT);
+            DescAdd(out, DESC_NORMAL, "Carcasses waiting: %d", cows);
+            DescAdd(out, DESC_NORMAL, "Meat in town: %d cooked, %d raw (target %d)", cooked, raw, townMeatTarget);
+            DescAdd(out, DESC_NORMAL, "Hides: %d", TownLotStock(lot, ITEM_HIDE));
+            DescAdd(out, DESC_MUTED, "Culled so far: %d", townCulled);
             break;
         }
         case LOT_MARKET: {

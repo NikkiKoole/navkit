@@ -1926,6 +1926,7 @@ int InspectSaveFile(int argc, char** argv) {
     // Furniture fuel (v117+): one float per furniture, skipped
     if (version >= V117_FURNITURE_FUEL && insp_furnitureCount > 0) fseek(f, insp_furnitureCount * (long)sizeof(float), SEEK_CUR);
     if (version >= V134_TROUGH && insp_furnitureCount > 0) fseek(f, insp_furnitureCount * (long)sizeof(float), SEEK_CUR);   // feed
+    if (version >= V137_BUTCHER) TownLoadKeeps(f, false);   // town lot keeps
     
     fclose(f);
     

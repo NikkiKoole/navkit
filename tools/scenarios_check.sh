@@ -140,6 +140,8 @@ done <<'EOF'
 0   | 0 | --scenario townpasture
 # townhay: mid-autumn, ripe wheat by a grazed-down pasture; the check: harvest straw reached the hay store, cows ate from the trough, the herd didn't shrink
 0   | 0 | --scenario townhay
+# townbutcher: a pasture 3 head past its keep and a butcher; the check: culled to the keep (spare bulls, then the oldest cow), never under a bull and two cows, a cow butchered, no more culled than the meat target asks
+0   | 0 | --scenario townbutcher
 # field (field_gen.c): no movers; the check: the map as generated is one walkable piece
 0   | 0 | --set fieldRelief 1 --set fieldWater 2 --scenario field
 0   | 0 | --set fieldRelief 0 --set fieldWater 1 --scenario field

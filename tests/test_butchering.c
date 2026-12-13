@@ -104,6 +104,13 @@ describe(yield_table) {
         expect(yield->products[1].count == 1);
     }
 
+    it("a cow carcass gives 8 raw meat and a hide") {
+        const ButcherYieldDef* yield = GetButcherYieldFor(ITEM_COW_CARCASS, MAT_NONE);
+        expect(yield->products[0].type == ITEM_RAW_MEAT && yield->products[0].count == 8);
+        expect(yield->products[1].type == ITEM_HIDE && yield->products[1].count == 1);
+        expect(GetButcherYieldFor(ITEM_CARCASS, MAT_NONE)->products[0].count == 3);
+    }
+
     it("unknown material falls back to default yield") {
         const ButcherYieldDef* yield = GetButcherYield(MAT_OAK);
         expect(yield->productCount == 2);
@@ -366,6 +373,21 @@ describe(livestock_sexes) {
             }
         }
         livestockBreedGrass = savedGrass;
+    }
+
+    it("a slaughtered grown cow leaves a cow carcass") {
+        InitTestGrid(10, 10);
+        ClearAnimals();
+        ClearItems();
+        int cow = SpawnLivestockAt(SPECIES_COW, 5, 5, 0, true);
+        KillAnimal(cow);
+        int cowCarcass = 0, small = 0;
+        for (int i = 0; i < itemHighWaterMark; i++) {
+            if (!items[i].active) continue;
+            cowCarcass += items[i].type == ITEM_COW_CARCASS;
+            small += items[i].type == ITEM_CARCASS;
+        }
+        expect(cowCarcass == 1 && small == 0);
     }
 }
 

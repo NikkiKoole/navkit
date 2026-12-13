@@ -5245,6 +5245,86 @@ static bool TownHayCheck(char* why, int whyLen) {
 }
 
 // ---------------------------------------------------------------------------
+// townbutcher: the town culls a pasture past its keep (step 3 of "Plan: livestock in Town",
+// docs/todo/gameplay/autarky-chains.md). An 18x15 pasture keeps 4 head (one per ~45 grass cells);
+// it holds 8: its own 4 (a bull, 3 cows) and 2 more bulls and 2 more cows. A butcher lot and two
+// homes (four people) along the road. The butcher culls one at a time while the town holds less meat
+// than townMeatTarget (40 = five cows, more than the herd's surplus): the two spare bulls, then the
+// two oldest cows, and stops at the keep: a bull and three cows. A cow carcass
+// gives 8 raw meat and a hide; the stove cooks it. Check: the herd came down to its keep (calves
+// apart), never under a bull and two cows, a cow butchered, nobody culled past the target.
+static int townButcherPasture = -1, townButcherLot = -1;
+static int townButcherMinBulls = 99, townButcherMinCows = 99, townButcherStartHead = 0;
+
+static void SetupTownButcher(void) {
+    hungerEnabled = thirstEnabled = energyEnabled = bladderEnabled = false;
+    animalRespawnEnabled = false;
+    seasonalAmplitude = 0;
+    endlessMoverMode = false;
+    weatherEnabled = false;
+    dayLength = 60.0f;
+    dayNumber = 1;
+    townMeatTarget = 40;   // five cows: more than the herd is over its keep
+    for (int y = 0; y < gridHeight; y++)
+        for (int x = 0; x < gridWidth; x++) SetVegetation(x, y, 0, VEG_GRASS_TALL);
+    TownAddRoad(0, 1, gridWidth - 1, 3, 1, NULL);
+    TownAddLot(LOT_HOME, 1, 4, 7, 9, 1, NULL);
+    TownAddLot(LOT_HOME, 8, 4, 14, 9, 1, NULL);
+    townButcherLot = TownAddLot(LOT_BUTCHER, 16, 4, 22, 10, 1, NULL);
+    townButcherPasture = TownAddLot(LOT_PASTURE, 24, 4, 41, 18, 1, NULL);
+    if (townButcherPasture < 0 || townButcherLot < 0) return;
+    for (int i = 0; i < 4; i++) {   // past its keep: two more bulls, two more cows
+        int idx = SpawnLivestockAt(SPECIES_COW, 27 + i * 3, 12, 1, true);
+        if (i < 2) LivestockSetMale(idx, true);
+    }
+    BuildEntrances();
+    BuildGraph();
+    InvalidateLighting(); InvalidateRooms();
+    for (int i = 0; i < 4; i++) SpawnMoverAt(3 + i * 3, 2, 1);
+    TownHerd h = TownHerdOf(townButcherPasture);
+    townButcherStartHead = h.cows + h.bulls + h.young;
+    townButcherMinBulls = h.bulls; townButcherMinCows = h.cows;
+    currentViewZ = 1;
+    AddMessage("Town butcher: a pasture 3 head past its keep, a butcher and two homes along the road", GREEN);
+}
+
+static void TownButcherTickStats(void) {
+    if (townButcherPasture < 0) return;
+    TownHerd h = TownHerdOf(townButcherPasture);
+    if (h.bulls < townButcherMinBulls) townButcherMinBulls = h.bulls;
+    if (h.cows < townButcherMinCows) townButcherMinCows = h.cows;
+}
+
+static void TownButcherPrintStats(void) {
+    if (townButcherPasture < 0) { printf("Town butcher: a lot was refused\n"); return; }
+    TownHerd h = TownHerdOf(townButcherPasture);
+    printf("Town butcher: day %d, herd %d cows %d bulls %d young (started %d, keep %d; lowest %d bulls %d cows), "
+           "culled %d, cow carcasses %d, raw meat %d, cooked meat %d (target %d), hides %d, workers %d of %d\n",
+           dayNumber, h.cows, h.bulls, h.young, townButcherStartHead, TownPastureKeep(townButcherPasture),
+           townButcherMinBulls, townButcherMinCows, townCulled, TownTotalStock(ITEM_COW_CARCASS),
+           TownTotalStock(ITEM_RAW_MEAT), TownTotalStock(ITEM_COOKED_MEAT), townMeatTarget, TownTotalStock(ITEM_HIDE),
+           TownWorkers(townButcherLot), townLots[townButcherLot].beds);
+}
+
+static bool TownButcherCheck(char* why, int whyLen) {
+    if (townButcherPasture < 0 || townButcherLot < 0) { snprintf(why, (size_t)whyLen, "a lot was refused"); return false; }
+    TownHerd h = TownHerdOf(townButcherPasture);
+    int keep = TownPastureKeep(townButcherPasture);
+    if (townButcherMinBulls < 1 || townButcherMinCows < 2) {
+        snprintf(why, (size_t)whyLen, "the herd fell to %d bulls, %d cows (never under a bull and two cows)", townButcherMinBulls, townButcherMinCows);
+        return false;
+    }
+    if (h.cows + h.bulls > keep) { snprintf(why, (size_t)whyLen, "%d grown head left, keep %d", h.cows + h.bulls, keep); return false; }
+    if (townCulled > (townMeatTarget + 7) / 8) { snprintf(why, (size_t)whyLen, "%d culled for a target of %d meat", townCulled, townMeatTarget); return false; }
+    // 3000 ticks: the culls, a cow or two butchered (the cook starts after; 6000: 17 cooked, 7 raw)
+    int meat = TownTotalStock(ITEM_RAW_MEAT) + TownTotalStock(ITEM_COOKED_MEAT);
+    if (meat < 8) { snprintf(why, (size_t)whyLen, "%d meat (want a cow butchered: 8)", meat); return false; }
+    int v = RunStateAudit(false);
+    if (v != 0) { RunStateAudit(true); snprintf(why, (size_t)whyLen, "state audit: %d violations", v); return false; }
+    return true;
+}
+
+// ---------------------------------------------------------------------------
 // field: the field game's map (field_gen.c) as a scenario, for checks: settings fieldRelief and
 // fieldWater pick the kind. Prints the soils, plants, trees, water and walkable areas; the check
 // fails if any walkable area is cut off from the rest.
@@ -7951,6 +8031,8 @@ static const Scenario scenarios[] = {
                    NULL,        SetupCrops, NULL, CropsPrintStats, NULL, 32, 32, CropsLiveTick},
     {"towncompost", "Town: a worn-out farm field (fertility 30) and 18 straw: straw onto the compost pile, a heap rots, farmhands spread the compost (vision/town.md)",
                    NULL,        SetupTownCompost, NULL, TownCompostPrintStats, TownCompostCheck, 32, 32},
+    {"townbutcher", "Town: a pasture 3 head past its keep, a butcher and two homes: the town culls spare bulls then the oldest cow, while it wants meat (gameplay/autarky-chains.md)",
+                   NULL,        SetupTownButcher, TownButcherTickStats, TownButcherPrintStats, TownButcherCheck, 44, 24},
     {"townhay", "Town: mid-autumn, a grazed-down pasture and a farm with ripe wheat: harvest straw goes to the pasture's hay store, the trough is filled from it (gameplay/autarky-chains.md)",
                    NULL,        SetupTownHay, TownHayTickStats, TownHayPrintStats, TownHayCheck, 36, 24},
     {"townpasture", "Town: a pasture lot (railings, gate, trough, a bull and cows) along a road and a home for two: the herd stays in, a herder is hired (gameplay/autarky-chains.md)",

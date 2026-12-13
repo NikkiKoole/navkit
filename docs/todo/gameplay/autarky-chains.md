@@ -258,6 +258,51 @@ species, cow / calf look. Plan below.
   the next spring; the autumn harvests top the store up. Bread, imports and compost as before.
   The calves both happened to be bulls (3 bulls, 2 cows): culling (step 3) has work to do.
 
+## Town butcher and culling (built 2026-12-13, step 3 of the plan below, save v137)
+
+- User's call (2026-12-13): culling is automatic ("the whole town should run without me but
+  designating places"), steered like a "do until" bill, with a way to never kill too many.
+- `LOT_BUTCHER` (tool Butcher in the town's build group, key u; console `town butcher x1 y1 x2
+  y2`): butcher blocks and stoves along the back wall (Butcher Cow, Butcher Carcass forever; Cook
+  Meat until `townMeatTarget`), a carcass store left of the door (priority 7), a meat store right
+  of it (cooked and raw meat, hides), a tap. One worker: on shift a worker stays on the lot and a
+  butcher has work only now and then; with two, both sat idle and the town lost the hands (211
+  harvests by day 21 instead of ~320).
+- `ITEM_COW_CARCASS`: a grown tame cow or bull killed leaves one (`KillAnimal`); the butcher gets
+  8 raw meat and a hide (`GetButcherYieldFor`; other carcasses 3 meat, a hide).
+- Culling (`TownCull`, each housekeeping pass, only while the town has a butcher): while the town
+  holds less meat than `townMeatTarget` (24; raw and cooked, a cow carcass counts 8, an animal
+  already marked 8), a pasture whose herd is over its keep gets one animal marked for slaughter
+  at a time: a spare bull first (one bull per ~6 cows is kept; already once the herd is at its
+  keep: he eats what a cow would calve on), then the oldest cow (only past the keep). Never a
+  calf, never a cow giving milk (she has a calf), never under a bull and two cows. Anyone free
+  (a herder on shift, anyone off shift) does the hunt job; haulers bring the carcass over.
+- A pasture's keep: a bit under what its grass feeds (one head per ~45 grass cells; the grass
+  feeds one per ~35), or the player's number. At the grass's own number the herd never got past
+  it (cows stop calving when the grass is short): a year in the starter town ran at 5 head, keep 5,
+  nothing culled, no calves after spring. The player's number: Keep + / - on the pasture's panel, console `town keep LOT N` (0 = from the
+  grass). Saved per lot (v137, after the town section). The panel shows keep, how many are
+  marked, and why nothing is culled (no butcher / the town has its meat).
+- A fodder rule fix: a pasture's hay is the herd's, but a carcass in the pasture may go to the
+  butcher (`TownWorkshopMayTake` now only guards fodder).
+- **Fixed on the way (older than the butcher):** a craft that took fewer units than a stack on the
+  ground held took the whole stack and deleted it: the butcher's 8 raw meat on the floor, picked up
+  for a 1-meat Cook Meat, made 1 cooked meat (`CraftTakeUnits` in jobs.c splits off what the recipe
+  needs; stockpile stacks already were split). Deliveries to passive workshops (compost) still
+  take whole ground stacks: they count units.
+- Scenario `townbutcher` (in scenarios-check): an 18x15 pasture keeping 4 holds 8 (3 bulls, 5
+  cows), a butcher, two homes, meat target 40. The town marks the two spare bulls and the two
+  oldest cows and stops at the keep: 1 bull, 3 cows. (With the first rules, keep 5 and target 24:
+  6000 ticks gave 17 cooked meat, 7 raw, 3 hides.)
+- Starter town + pasture (33,49-50,62) + butcher (33,66-39,72), one year: herd 3 + 2 calves (day
+  7), the spare bull culled, then a cow when a calf took the herd past its keep: 2 culled, 16 meat,
+  2 hides; 4 head (a bull, 3 cows) through winter, hay 88 left in spring. Harvests 243 by day 21
+  (hay-only run: 323, but there 3 people had no job and here 2): the town economy is sensitive to
+  free hands, and every workplace worker on shift stays on the lot.
+- Until burgers (step 4) nobody eats the meat: it rots (cooked meat keeps 5 days; it lay by the
+  stove instead of going to the meat store), culling starts again as it goes. Wanted: a cold store,
+  and the diner to eat it.
+
 ## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
 
 Goal: a town that raises its own burger by itself, like farm -> mill -> bakery -> market

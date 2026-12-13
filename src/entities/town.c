@@ -61,6 +61,7 @@ const char* TownLotKindName(LotKind k) {
         case LOT_TOILETS: return "Toilets";
         case LOT_MARKET: return "Supermarket";
         case LOT_PASTURE: return "Pasture";
+        case LOT_BUTCHER: return "Butcher";
         default: return "?";
     }
 }
@@ -75,6 +76,7 @@ void ClearTown(void) {
     townHousekeepTimer = 0.0f;
     townArrivalTimer = 0.0f;
     townHarvests = 0;
+    townCulled = 0;
     memset(townImported, 0, sizeof(townImported));
     memset(townWasted, 0, sizeof(townWasted));
     townSeedKept = 0;
@@ -804,6 +806,136 @@ static void TownFurnishPasture(TownLot* L) {
     L->beds = (herd + 5) / 6;
 }
 
+// A store for several item types (TownLotStore takes one)
+static void TownLotStoreTypes(TownLot* L, int u1, int v1, int u2, int v2, const ItemType* types, int n) {
+    int before = L->storeCount;
+    TownLotStore(L, u1, v1, u2, v2, types[0]);
+    if (L->storeCount == before) return;
+    for (int i = 1; i < n; i++) SetStockpileFilter(L->stores[L->storeCount - 1], types[i], true);
+}
+
+// Butcher: butcher blocks and stoves along the back wall (Butcher Cow: a cow carcass -> 8 raw
+// meat and a hide; Cook Meat at the stove until townMeatTarget), the carcass store left of the
+// door (ranks high: the slaughtered cow comes here from the pasture), the meat store right of it
+int townMeatTarget = 24;
+static void TownFurnishButcher(TownLot* L) {
+    int w, d;
+    TownInsideSize(L, &w, &d);
+    int doorU = w / 2, blocks = 0, stoves = 0, k = 0;
+    int rCow = TownRecipeIndex(WORKSHOP_BUTCHER, "Butcher Cow");
+    int rCarcass = TownRecipeIndex(WORKSHOP_BUTCHER, "Butcher Carcass");
+    int rCook = TownRecipeIndex(WORKSHOP_STOVE, "Cook Meat");
+    for (int u = 0; u < w && blocks + stoves < 4; u++) {
+        if (u == doorU) continue;
+        bool block = (k++ % 2) == 0;
+        int before = L->wsCount;
+        if (block) {
+            TownLotWorkshop(L, u, d - 1, WORKSHOP_BUTCHER);
+            if (L->wsCount == before) continue;
+            int ws = L->ws[L->wsCount - 1];
+            if (rCow >= 0) AddBill(ws, rCow, BILL_DO_FOREVER, 0);
+            if (rCarcass >= 0) AddBill(ws, rCarcass, BILL_DO_FOREVER, 0);
+            blocks++;
+        } else {
+            // A stove here bakes nothing: TownLotWorkshop gives it a bread bill, taken off again
+            TownLotWorkshop(L, u, d - 1, WORKSHOP_STOVE);
+            if (L->wsCount == before) continue;
+            int ws = L->ws[L->wsCount - 1];
+            while (workshops[ws].billCount > 0) RemoveBill(ws, 0);
+            if (rCook >= 0) AddBill(ws, rCook, BILL_DO_UNTIL_X, townMeatTarget);
+            stoves++;
+        }
+    }
+    // One butcher: on shift a worker stays on the lot, and a butcher has work only now and then; two
+    // sat idle and the town lost the hands (a third fewer harvests in a year)
+    L->beds = blocks + stoves > 0 ? 1 : 0;
+    static const ItemType carcasses[] = { ITEM_COW_CARCASS, ITEM_CARCASS };
+    static const ItemType meat[] = { ITEM_COOKED_MEAT, ITEM_RAW_MEAT, ITEM_HIDE };
+    if (doorU - 1 >= 0) {
+        TownLotStoreTypes(L, 0, 0, doorU - 1, 0, carcasses, 2);
+        if (L->storeCount > 0) SetStockpilePriority(L->stores[L->storeCount - 1], 7);
+    }
+    if (doorU + 1 < w) {
+        int before = L->storeCount;
+        TownLotStoreTypes(L, doorU + 1, 0, w - 1, 0, meat, 3);
+        if (L->storeCount > before) SetStockpilePriority(L->stores[L->storeCount - 1], 3);
+    }
+    TownStaffAmenities(L);
+}
+
+// The herd a pasture is culled down to: the player's keep, else a bit under what the spring grass
+// feeds (one head per ~45 grass cells; the grass feeds one per ~35 and the hay store is sized for
+// that), never under a bull and two cows. At the grass's own number the herd never got past it:
+// cows stop calving when the grass is short, so nothing was culled and no calves came (a year in
+// the starter town: 5 head, keep 5, no meat). Under it the herd keeps calving and the calves
+// become meat.
+int TownPastureKeep(int lot) {
+    if (lot < 0 || lot >= townLotHighWater || !townLots[lot].active || townLots[lot].kind != LOT_PASTURE) return 0;
+    const TownLot* L = &townLots[lot];
+    if (L->keep > 0) return L->keep;
+    int inside = (L->x2 - L->x1 - 1) * (L->y2 - L->y1 - 1);
+    int keep = inside / 45;
+    return keep < 3 ? 3 : keep;
+}
+
+void TownPastureAdjustKeep(int lot, int delta) {
+    if (lot < 0 || lot >= townLotHighWater || !townLots[lot].active || townLots[lot].kind != LOT_PASTURE) return;
+    int keep = TownPastureKeep(lot) + delta;
+    if (keep < 3) keep = 3;
+    if (keep > 99) keep = 99;
+    townLots[lot].keep = keep;
+}
+
+// Culling (needs a butcher lot): while the town holds less meat than townMeatTarget (meat in
+// stores, carcasses at 8 or 3, animals already marked at 8), a pasture whose herd is over its keep
+// gets one animal marked for slaughter at a time: a spare bull (one serves ~6 cows; already when
+// the herd is at its keep) first, then the oldest cow. Never a calf, never a cow with a calf (giving milk), never under a bull and two cows.
+int townCulled = 0;
+static bool TownHasLot(LotKind kind) {
+    for (int l = 0; l < townLotHighWater; l++) if (townLots[l].active && townLots[l].kind == kind) return true;
+    return false;
+}
+static int TownStockAll(ItemType type);
+static void TownCull(void) {
+    if (!TownHasLot(LOT_BUTCHER)) return;
+    int meat = TownStockAll(ITEM_RAW_MEAT) + TownStockAll(ITEM_COOKED_MEAT);
+    for (int i = 0; i < itemHighWaterMark; i++)
+        if (items[i].active) meat += items[i].type == ITEM_COW_CARCASS ? 8 : items[i].type == ITEM_CARCASS ? 3 : 0;
+    for (int i = 0; i < animalCount; i++) if (animals[i].active && animals[i].markedForHunt) meat += 8;
+    for (int l = 0; l < townLotHighWater && meat < townMeatTarget; l++) {
+        const TownLot* L = &townLots[l];
+        if (!L->active || L->kind != LOT_PASTURE) continue;
+        TownHerd h = TownHerdOf(l);
+        int head = h.cows + h.bulls + h.young, keep = TownPastureKeep(l);
+        if (head < keep) continue;
+        int bullsKeep = (h.cows + 5) / 6;
+        if (bullsKeep < 1) bullsKeep = 1;
+        // A spare bull goes once the herd is at its keep (he eats what a cow would calve on), a cow
+        // only past it
+        bool spareBull = h.bulls > bullsKeep, spareCow = h.cows > 2 && head > keep;
+        if (!spareBull && !spareCow) continue;
+        int best = -1;
+        float bestAge = -1.0f;
+        bool marked = false;
+        for (int i = 0; i < animalCount && !marked; i++) {
+            if (!animals[i].active || !AnimalTame(i) || (int)animals[i].z != L->z) continue;
+            int x = (int)(animals[i].x / CELL_SIZE), y = (int)(animals[i].y / CELL_SIZE);
+            if (x < L->x1 || x > L->x2 || y < L->y1 || y > L->y2) continue;
+            if (animals[i].markedForHunt) { marked = true; break; }   // one at a time per pasture
+            if (AnimalIsYoung(i)) continue;
+            bool male = AnimalIsMale(i);
+            if (male ? !spareBull : (spareBull || !spareCow || animalLife[i].milkHours > 0.0f)) continue;
+            if (animalLife[i].ageHours > bestAge) { bestAge = animalLife[i].ageHours; best = i; }
+        }
+        if (marked || best < 0) continue;
+        animals[best].markedForHunt = true;
+        townCulled++;
+        meat += 8;
+        EventLog("Town: pasture %d culls animal %d (%s, herd %d over keep %d)", l, best,
+                 AnimalIsMale(best) ? "spare bull" : "oldest cow", h.cows + h.bulls + h.young, TownPastureKeep(l));
+    }
+}
+
 TownHerd TownHerdOf(int lot) {
     TownHerd h = {0, 0, 0};
     if (lot < 0 || lot >= townLotHighWater || !townLots[lot].active) return h;
@@ -862,6 +994,7 @@ int TownAddLot(LotKind kind, int x1, int y1, int x2, int y2, int z, const char**
     else if (kind == LOT_TOILETS) TownFurnishToilets(L);
     else if (kind == LOT_MARKET) TownFurnishMarket(L);
     else if (kind == LOT_PASTURE) TownFurnishPasture(L);
+    else if (kind == LOT_BUTCHER) TownFurnishButcher(L);
     else TownFurnishFarm(L);
     return slot;
 }
@@ -1202,6 +1335,7 @@ static int TownHayRoom(void) {
 bool TownWorkshopMayTake(int wsX, int wsY, int wsZ, int itemIdx) {
     if (townLotHighWater == 0 || itemIdx < 0 || itemIdx >= MAX_ITEMS || !items[itemIdx].active) return true;
     const Item* it = &items[itemIdx];
+    if (!ItemIsFodder(it->type)) return true;   // a carcass in the pasture goes to the butcher
     int lot = TownLotAt((int)(it->x / CELL_SIZE), (int)(it->y / CELL_SIZE), (int)it->z);
     if (lot < 0 || townLots[lot].kind != LOT_PASTURE) return true;
     return TownLotAt(wsX, wsY, wsZ) == lot;
@@ -1348,6 +1482,7 @@ void TownTick(float dt) {
         TownArrive();
     }
     TownHandOutJobs();
+    TownCull();
     TownThrowOutRotten();
     TownKeepSeed();
     // Bakeries' targets follow the number of homes; irrigated farms stay wet (a stand-in for a
@@ -1502,4 +1637,20 @@ static bool TownReadSection(FILE* f, bool apply) {
 }
 
 bool TownLoad(FILE* f) { return TownReadSection(f, true); }
+
+void TownSaveKeeps(FILE* f) {
+    fwrite(&townLotHighWater, sizeof(int), 1, f);
+    for (int l = 0; l < townLotHighWater; l++) fwrite(&townLots[l].keep, sizeof(int), 1, f);
+}
+
+bool TownLoadKeeps(FILE* f, bool apply) {
+    int n = 0;
+    if (fread(&n, sizeof(int), 1, f) != 1 || n < 0 || n > TOWN_MAX_LOTS) return false;
+    for (int l = 0; l < n; l++) {
+        int keep = 0;
+        if (fread(&keep, sizeof(int), 1, f) != 1) return false;
+        if (apply && l < townLotHighWater) townLots[l].keep = keep;
+    }
+    return true;
+}
 bool TownSkipSave(FILE* f) { return TownReadSection(f, false); }

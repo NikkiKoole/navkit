@@ -450,6 +450,8 @@ static void VerbStackUp(int i) { StockpileAdjustStackSize(i, 1); }
 static void VerbStackDown(int i) { StockpileAdjustStackSize(i, -1); }
 static void VerbContainersUp(int i) { StockpileAdjustContainers(i, 1); }
 static void VerbContainersDown(int i) { StockpileAdjustContainers(i, -1); }
+static void VerbKeepUp(int i) { TownPastureAdjustKeep(i, 1); }
+static void VerbKeepDown(int i) { TownPastureAdjustKeep(i, -1); }
 
 // ---------------------------------------------------------------------------
 // Lever / plate actions
@@ -511,6 +513,9 @@ static const SelectionVerb selectionVerbs[] = {
     // X: all filters on/off, only at the top filter level (input.c, next to the category keys)
     { SEL_STOCKPILE, "All on/off", NULL, KEY_X, 0, false, false, false, StockpileToggleAll },   // drawn in the filters row
     { SEL_STOCKPILE, "Sell", SellLabel, 0, 0, false, false, false, StockpileToggleForSale },   // drawn after the steppers
+    // Pasture lot: the herd the butcher culls down to (the inspector shows them on pastures only)
+    { SEL_LOT, "Keep +", NULL, 0, 0, false, false, true, VerbKeepUp },
+    { SEL_LOT, "Keep -", NULL, 0, 0, false, false, true, VerbKeepDown },
 };
 #define SELECTION_VERB_COUNT ((int)(sizeof(selectionVerbs) / sizeof(selectionVerbs[0])))
 

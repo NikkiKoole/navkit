@@ -567,6 +567,7 @@ static float PanelContent(bool draw, float x, float top, float right) {
 
     if (selection.kind == SEL_MOVER) MoverButtons(draw, x, &y);
     else if (selection.kind == SEL_MECHANISM) MechanismContent(draw, x, &y);
+    else if (selection.kind == SEL_LOT && townLots[selection.idx].kind == LOT_PASTURE) VerbButtons(SEL_LOT, selection.idx, draw, x, &y);
     return y - top;
 }
 

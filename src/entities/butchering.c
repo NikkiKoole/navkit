@@ -26,6 +26,20 @@ static const ButcherYieldEntry butcherYields[] = {
 };
 static const int butcherYieldCount = sizeof(butcherYields) / sizeof(butcherYields[0]);
 
+// A grown cow or bull: a lot more than a wild grazer
+static const ButcherYieldDef cowYield = {
+    .productCount = 2,
+    .products = {
+        { ITEM_RAW_MEAT, 8 },
+        { ITEM_HIDE, 1 },
+    }
+};
+
+const ButcherYieldDef* GetButcherYieldFor(ItemType carcassType, MaterialType carcassMaterial) {
+    if (carcassType == ITEM_COW_CARCASS) return &cowYield;
+    return GetButcherYield(carcassMaterial);
+}
+
 const ButcherYieldDef* GetButcherYield(MaterialType carcassMaterial) {
     for (int i = 0; i < butcherYieldCount; i++) {
         if (butcherYields[i].yield.productCount > 0 &&

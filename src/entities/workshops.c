@@ -104,6 +104,7 @@ int ropeMakerRecipeCount = sizeof(ropeMakerRecipes) / sizeof(ropeMakerRecipes[0]
 // Butcher recipes: carcass processing (output handled by yield table, not recipe)
 Recipe butcherRecipes[] = {
     { "Butcher Carcass", ITEM_CARCASS, 1, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_NONE, 0, 3.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0 },
+    { "Butcher Cow",     ITEM_COW_CARCASS, 1, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_NONE, 0, 5.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0 },
 };
 int butcherRecipeCount = sizeof(butcherRecipes) / sizeof(butcherRecipes[0]);
 
