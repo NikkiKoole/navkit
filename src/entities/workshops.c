@@ -188,8 +188,16 @@ int stoveRecipeCount = sizeof(stoveRecipes) / sizeof(stoveRecipes[0]);
 Recipe counterRecipes[] = {
     { "Make Sandwich", ITEM_BREAD, 1, ITEM_COOKED_MEAT, 1, ITEM_NONE, 0, ITEM_SANDWICH, 1, ITEM_NONE, 0, 1.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
     { "Make Burger",   ITEM_BREAD, 1, ITEM_COOKED_MEAT, 1, ITEM_NONE, 0, ITEM_BURGER, 1, ITEM_NONE, 0, 1.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
+    // Appended (bills store the index): a town diner's second bill, when there is no fresh meat
+    { "Make Smoked Burger", ITEM_BREAD, 1, ITEM_SMOKED_MEAT, 1, ITEM_NONE, 0, ITEM_BURGER, 1, ITEM_NONE, 0, 1.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
 };
 int counterRecipeCount = sizeof(counterRecipes) / sizeof(counterRecipes[0]);
+
+// Smokehouse recipes: 1x1, the town butcher's (town.c). Straw for the smoke (the harvests leave
+// plenty); under a shift's length: a town craft is dropped at the end of the shift.
+Recipe smokehouseRecipes[] = {
+    { "Smoke Meat", ITEM_RAW_MEAT, 4, ITEM_STRAW, 2, ITEM_NONE, 0, ITEM_SMOKED_MEAT, 4, ITEM_NONE, 0, 2.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
+};
 
 // Workshop definitions table (consolidates templates, recipes, and metadata)
 const WorkshopDef workshopDefs[WORKSHOP_TYPE_COUNT] = {
@@ -398,6 +406,17 @@ const WorkshopDef workshopDefs[WORKSHOP_TYPE_COUNT] = {
         .template = "X",
         .recipes = stoveRecipes,
         .recipeCount = sizeof(stoveRecipes) / sizeof(stoveRecipes[0]),
+        .passive = false
+    },
+    [WORKSHOP_SMOKEHOUSE] = {
+        .type = WORKSHOP_SMOKEHOUSE,
+        .name = "SMOKEHOUSE",
+        .displayName = "Smokehouse",
+        .width = 1,
+        .height = 1,
+        .template = "X",
+        .recipes = smokehouseRecipes,
+        .recipeCount = sizeof(smokehouseRecipes) / sizeof(smokehouseRecipes[0]),
         .passive = false
     },
     [WORKSHOP_COUNTER] = {

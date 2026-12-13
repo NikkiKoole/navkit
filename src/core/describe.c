@@ -1666,9 +1666,10 @@ void DescribeLot(int lot, DescLines* out) {
         case LOT_DINER: {
             int burgers = TownLotStock(lot, ITEM_BURGER);
             DescAdd(out, burgers == 0 ? DESC_WARN : DESC_NORMAL, "Burgers on the shelf: %d (makes until %d)", burgers, townBurgerTarget);
-            int bread = TownLotStock(lot, ITEM_BREAD), meat = TownLotStock(lot, ITEM_COOKED_MEAT);
-            DescAdd(out, bread == 0 || meat == 0 ? DESC_SOFT_WARN : DESC_NORMAL, "In the kitchen: %d bread, %d cooked meat", bread, meat);
-            if (meat == 0 && TownTotalStock(ITEM_COOKED_MEAT) == 0) DescAdd(out, DESC_MUTED, "No cooked meat in town: a butcher and a pasture make it");
+            int bread = TownLotStock(lot, ITEM_BREAD), meat = TownLotStock(lot, ITEM_COOKED_MEAT), smoked = TownLotStock(lot, ITEM_SMOKED_MEAT);
+            DescAdd(out, bread == 0 || meat + smoked == 0 ? DESC_SOFT_WARN : DESC_NORMAL, "In the kitchen: %d bread, %d cooked meat, %d smoked", bread, meat, smoked);
+            if (meat + smoked == 0 && TownTotalStock(ITEM_COOKED_MEAT) + TownTotalStock(ITEM_SMOKED_MEAT) == 0)
+                DescAdd(out, DESC_MUTED, "No meat in town: a butcher and a pasture make it");
             DescAdd(out, DESC_MUTED, "Free: people take a burger when hungry");
             break;
         }
@@ -1677,6 +1678,8 @@ void DescribeLot(int lot, DescLines* out) {
             int raw = TownTotalStock(ITEM_RAW_MEAT), cooked = TownTotalStock(ITEM_COOKED_MEAT);
             DescAdd(out, DESC_NORMAL, "Carcasses waiting: %d", cows);
             DescAdd(out, DESC_NORMAL, "Meat in town: %d cooked, %d raw (target %d)", cooked, raw, townMeatTarget);
+            DescAdd(out, DESC_NORMAL, "Smoked meat: %d (smokes up to %d, from raw the stove won't use)",
+                    TownTotalStock(ITEM_SMOKED_MEAT), townSmokedTarget);
             DescAdd(out, DESC_NORMAL, "Hides: %d", TownLotStock(lot, ITEM_HIDE));
             DescAdd(out, DESC_MUTED, "Culled so far: %d", townCulled);
             break;

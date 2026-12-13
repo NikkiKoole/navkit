@@ -40,6 +40,7 @@ typedef enum {
     WORKSHOP_MUD_MIXER,
     WORKSHOP_STOVE,
     WORKSHOP_COUNTER,
+    WORKSHOP_SMOKEHOUSE,   // appended (saves store the type): raw meat smoked over straw
     WORKSHOP_TYPE_COUNT,
 } WorkshopType;
 

@@ -1066,6 +1066,22 @@ const ConstructionRecipe constructionRecipes[CONSTRUCTION_RECIPE_COUNT] = {
         .materialFromStage = -1,
         .materialFromSlot = -1,
     },
+    [CONSTRUCTION_WORKSHOP_SMOKEHOUSE] = {
+        .name = "Smokehouse",
+        .buildCategory = BUILD_WORKSHOP,
+        .stageCount = 1,
+        .stages = {{
+            .inputs = {
+                { .alternatives = {{ .itemType = ITEM_BRICKS }}, .altCount = 1, .count = 4, .anyBuildingMat = false },
+                { .alternatives = {{ .itemType = ITEM_PLANKS }}, .altCount = 1, .count = 2, .anyBuildingMat = false },
+            },
+            .inputCount = 2,
+            .buildTime = 4.0f,
+        }},
+        .resultMaterial = MAT_NONE,
+        .materialFromStage = -1,
+        .materialFromSlot = -1,
+    },
     [CONSTRUCTION_WORKSHOP_COUNTER] = {
         .name = "Counter",
         .buildCategory = BUILD_WORKSHOP,
@@ -1374,6 +1390,7 @@ int GetConstructionRecipeForWorkshopType(int workshopType) {
         case WORKSHOP_MUD_MIXER:   return CONSTRUCTION_WORKSHOP_MUD_MIXER;
         case WORKSHOP_STOVE:       return CONSTRUCTION_WORKSHOP_STOVE;
         case WORKSHOP_COUNTER:     return CONSTRUCTION_WORKSHOP_COUNTER;
+        case WORKSHOP_SMOKEHOUSE:  return CONSTRUCTION_WORKSHOP_SMOKEHOUSE;
         default: return -1;
     }
 }

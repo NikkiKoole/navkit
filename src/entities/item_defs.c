@@ -90,6 +90,7 @@ const ItemDef itemDefs[ITEM_TYPE_COUNT] = {
     [ITEM_RAW_MEAT]     = { "Raw Meat",     SPRITE_division,     IF_STACKABLE | IF_EDIBLE | IF_SPOILS, 5, MAT_NONE, 1.0f, 0.2f, 48.0f },
     [ITEM_COOKED_MEAT]  = { "Cooked Meat",  SPRITE_division,     IF_STACKABLE | IF_EDIBLE | IF_SPOILS, 5, MAT_NONE, 0.8f, 0.5f, 120.0f },
     [ITEM_COW_CARCASS]  = { "Cow Carcass",  SPRITE_loose_rock,   IF_TWO_HANDED | IF_SPOILS, 1, MAT_NONE, 60.0f, 0.0f, 24.0f },
+    [ITEM_SMOKED_MEAT]  = { "Smoked Meat",  SPRITE_division,     IF_STACKABLE | IF_EDIBLE | IF_SPOILS, 5, MAT_NONE, 0.6f, 0.5f, 720.0f },
     [ITEM_HIDE]         = { "Hide",         SPRITE_grass_trampled, IF_STACKABLE, 5, MAT_NONE, 2.0f, 0.0f, 0.0f },
     [ITEM_ROOT]         = { "Root",         SPRITE_tree_stick,   IF_STACKABLE | IF_EDIBLE | IF_SPOILS, 20, MAT_NONE, 0.4f, 0.1f, 192.0f },
     [ITEM_ROASTED_ROOT] = { "Roasted Root", SPRITE_tree_stick,   IF_STACKABLE | IF_EDIBLE | IF_SPOILS, 20, MAT_NONE, 0.3f, 0.35f, 120.0f },

@@ -96,7 +96,8 @@ typedef enum {
     ITEM_COIN,           // Money lying in the world: stackCount = coins (money.h); picked up it's a number in the purse
     ITEM_STRAW,          // Wheat stalks a town harvest leaves (town.c); compostable
     ITEM_MILK,           // A cow's milk (JOBTYPE_MILK, into a clay pot); drinkable, spoils in two days
-    ITEM_COW_CARCASS,    // A grown cow or bull, slaughtered (KillAnimal): the butcher gets 8 meat and a hide (butchering.c)
+    ITEM_COW_CARCASS,    // A grown cow or bull, slaughtered (KillAnimal): the butcher gets cowMeatYield meat and a hide (butchering.c)
+    ITEM_SMOKED_MEAT,    // Raw meat smoked over straw at a smokehouse: keeps a month (cooked meat 5 days)
     ITEM_TYPE_COUNT    // Must be last - number of item types
 } ItemType;
 

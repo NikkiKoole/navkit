@@ -356,10 +356,28 @@ species, cow / calf look. Plan below.
   - Tried and reverted: the butcher cooking all its raw meat (32 rotted against 13: the chilled
     meat store holds 10 cooked, the rest lies by the stove).
   - A year now: 26 loaves wasted (was 49; supermarket 11, was 33), 76 burgers.
-- Open: the butcher's meat store is small for a 40-meat cow (cooked meat by the stove rots).
-  Ways to keep food longer, as offered to the user: fridges in the pantries/shop, spoiling by
-  temperature (cellars, winter), preserved foods (smoked/salted meat, cheese, rusk). Herd turnover
-  is slow (no calves from summer on: the grass). Milk to the market is step 5.
+- **Bigger meat store and the smokehouse** (2026-12-13, save v139; the user picked both):
+  - The butcher has a second chilled meat row behind the front stores (left of the door): 25
+    meat instead of 10. Right of the door, the smokehouse's straw store.
+  - `WORKSHOP_SMOKEHOUSE` (1x1, in the butcher's back row instead of a second block): Smoke Meat,
+    4 raw meat + 2 straw -> 4 `ITEM_SMOKED_MEAT` (keeps 30 days; cooked 5), 2 h of work (a town
+    craft must fit a shift). Up to `townSmokedTarget` (40), and only raw the stove won't use
+    (`TownTick` suspends the bill unless raw > what cooking to `townMeatTarget` still needs).
+    Culling doesn't count smoked meat: the herd stays at its keep.
+  - Straw: the farms' compost piles used theirs and the pastures' is the herds', so the first
+    smokehouse never smoked. Harvests send straw to the butcher's straw store while it has room
+    (`TownSmokeStrawRoom`, like the hay), and no other workshop takes a butcher's straw.
+  - The diner's counters have a second bill, Make Smoked Burger (bread + smoked meat), run when
+    the first has no fresh meat; the kitchen's meat cell takes smoked meat.
+  - Scenario `townsmoke` (scenarios-check): a butcher with 20 raw and straw, cooking target 0, a
+    diner with bread only: 16 smoked, 6 smoked burgers. Scenarios now restore the town targets
+    (meat, burgers, smoked): townbutcher's 200 leaked into later runs.
+  - A year: 96 burgers (49 before), 18 meat rotted at the butcher (31). The diner served smoked
+    burgers into the winter.
+- Open: bread waste swings between runs of the same town (0, 26, 0, 42 loaves a year; 42 in late
+  autumn, while the diner was busiest). Next ways to keep food longer: spoiling by temperature
+  (cellars, winter), cheese with the dairy (step 5). Herd turnover is slow (no calves from summer
+  on: the grass).
 
 ## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
 

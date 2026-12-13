@@ -144,6 +144,8 @@ done <<'EOF'
 0   | 0 | --scenario townbutcher
 # townburger: a diner with bread and meat in its kitchen and four hungry people; the check: burgers made and eaten, the kitchen left alone, no wrappers
 0   | 0 | --scenario townburger
+# townsmoke: a butcher with raw meat and straw, a diner with bread only; the check: the surplus smoked, burgers made from it
+0   | 0 | --scenario townsmoke
 # field (field_gen.c): no movers; the check: the map as generated is one walkable piece
 0   | 0 | --set fieldRelief 1 --set fieldWater 2 --scenario field
 0   | 0 | --set fieldRelief 0 --set fieldWater 1 --scenario field

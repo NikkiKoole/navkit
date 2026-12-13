@@ -141,6 +141,7 @@ const StockpileFilterDef STOCKPILE_FILTERS[] = {
     // Food
     {ITEM_CARCASS,      FILTER_CAT_FOOD,      "Carcass",      RED},
     {ITEM_COW_CARCASS,  FILTER_CAT_FOOD,      "Cow Carcass",  RED},
+    {ITEM_SMOKED_MEAT,  FILTER_CAT_FOOD,      "Smoked Meat",  MAROON},
     {ITEM_RAW_MEAT,     FILTER_CAT_FOOD,      "Raw Meat",     RED},
     {ITEM_COOKED_MEAT,  FILTER_CAT_FOOD,      "Cooked Meat",  MAROON},
     {ITEM_HIDE,         FILTER_CAT_FOOD,      "Hide",         BEIGE},

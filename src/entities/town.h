@@ -143,6 +143,7 @@ void TownNoteCompost(int x, int y, int z);        // jobs.c: a load of compost w
 bool TownMakesFlour(void);                        // a town mill has ground flour
 bool TownMakesWheat(void);                        // a town farm has harvested
 extern int townImported[];                        // emergency imports per item type (not saved)
+extern int townSmokedTarget;                      // setting: smoked meat the smokehouse makes up to
 extern int townBreadDays;                         // setting: days of bread the bakeries keep in stock
 int TownBakeTargetNow(void);                      // what the bakeries bake up to now
 extern int townLotWasted[];                       // rotten food thrown out per lot (not saved)
