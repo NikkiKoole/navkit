@@ -726,6 +726,7 @@ static void TownFurnishFarm(TownLot* L) {
 // Cells counted from the road: u along the front, v into the lot (0 = the ring on the road side).
 // ---------------------------------------------------------------------------
 
+#define TOWN_HAY_CELLS_PER_HEAD 2
 int townPastureCellsPerCow = 50;   // ~one cow per 40-50 grass cells without traffic (pasture scenario)
 
 static void TownLotCell(const TownLot* L, int u, int v, int* x, int* y) {
@@ -764,12 +765,26 @@ static void TownFurnishPasture(TownLot* L) {
     TownLotCell(L, gateU - 1, 1, &px, &py);
     int tap = SpawnFurniture(px, py, z, FURNITURE_TAP, MAT_GRANITE);
     if (tap >= 0 && L->furnCount < TOWN_MAX_LOT_FURN) { L->furn[L->furnCount++] = tap; townFurnOwner[tap] = TOWN_OWNER_PUBLIC; }
-    // The hay stores: the front row inside the ring, either side of the tap and trough. Winter lives on them: a cow eats ~5 bites a day, a straw is
-    // FEED_BITES_PER_ITEM bites, a cell holds a stack of 20 straw
-    int spans[2][2] = {{1, gateU - 2}, {gateU + 2, w - 2}};
+    // The starting herd: a bull and cows, one per townPastureCellsPerCow grass cells (two at least)
+    int inside = (w - 2) * (d - 2);
+    int herd = townPastureCellsPerCow > 0 ? inside / townPastureCellsPerCow : 2;
+    if (herd < 2) herd = 2;
+    // The hay stores: in the front row inside the ring, either side of the tap and trough, sized to
+    // the herd the spring grass grows it to (one head per ~35 grass cells: an 18x14 pasture went from
+    // 3 to 5 in the town): TOWN_HAY_CELLS_PER_HEAD cells a head, a cell holds a stack of 10 straw
+    // (FEED_BITES_PER_ITEM bites each), a cow eats ~5 bites a day: 20 straw is ~16 days on hay
+    // alone, the autumn and winter the grass hardly grows in, topped up by the autumn harvests
+    int grown = inside / 35;
+    if (grown < herd + 1) grown = herd + 1;
+    int want = grown * TOWN_HAY_CELLS_PER_HEAD;
+    int room[2] = { gateU - 2, (w - 2) - (gateU + 2) + 1 };   // cells free left of the tap, right of the trough
+    int take[2] = { want / 2, want - want / 2 };
+    for (int s = 0; s < 2; s++) if (take[s] > room[s]) { take[1 - s] += take[s] - room[s]; take[s] = room[s]; }
+    for (int s = 0; s < 2; s++) if (take[s] > room[s]) take[s] = room[s];
+    int spans[2][2] = {{gateU - 1 - take[0], gateU - 2}, {gateU + 2, gateU + 1 + take[1]}};
     for (int s = 0; s < 2 && L->storeCount < TOWN_MAX_LOT_STORES; s++) {
         int u1 = spans[s][0], u2 = spans[s][1];
-        if (u2 < u1) continue;
+        if (take[s] <= 0 || u2 < u1) continue;
         int hx1, hy1, hx2, hy2;
         TownLotCell(L, u1, 1, &hx1, &hy1);
         TownLotCell(L, u2, 1, &hx2, &hy2);
@@ -779,10 +794,6 @@ static void TownFurnishPasture(TownLot* L) {
         for (int t = 0; t < ITEM_TYPE_COUNT; t++) SetStockpileFilter(sp, (ItemType)t, ItemIsFodder((ItemType)t));
         L->stores[L->storeCount++] = sp;
     }
-    // The starting herd: a bull and cows, one per townPastureCellsPerCow grass cells (two at least)
-    int inside = (w - 2) * (d - 2);
-    int herd = townPastureCellsPerCow > 0 ? inside / townPastureCellsPerCow : 2;
-    if (herd < 2) herd = 2;
     for (int c = 0; c < herd; c++) {
         int cx, cy;
         TownLotCell(L, 1 + (c * 3) % (w - 2), 2 + (c * 2) % (d - 3 > 0 ? d - 3 : 1), &cx, &cy);

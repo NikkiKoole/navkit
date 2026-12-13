@@ -101,6 +101,16 @@ static VegetationType GrassAt(int x, int y, int z) {
     return v <= VEG_GRASS_TALLER ? v : VEG_NONE;   // reeds aren't grazed
 }
 
+// Trample the ground under a moving animal: a tick's wear with a chance of 60 / dayLength. Animals
+// walk at a pace per game hour (speed * 60 / dayLength), so on a longer day they spend more ticks
+// on each cell: wear per tick wore a town pasture (360 s day) bare in days, where the pasture
+// balance (grazing, the grass rule) was set on a 60 s day. This keeps the wear per cell crossed
+// the same at every day length.
+static void AnimalTrample(int cx, int cy, int cz) {
+    float p = dayLength > 0.0f ? 60.0f / dayLength : 1.0f;
+    if (p >= 1.0f || (float)(rand() % 10000) < p * 10000.0f) TrampleGround(cx, cy, cz);
+}
+
 // Is this animal looking for food? Wild grazers always graze; tame ones until they're full
 static bool AnimalWantsGrass(const Animal* a) {
     int idx = (int)(a - animals);
@@ -457,7 +467,7 @@ static void BehaviorSimpleGrazer(Animal* a, float dt) {
     // Trample ground, while on the move (as movers do): standing or grazing on a cell every tick
     // wore it to bare dirt for days (a resting herd ruined its own pasture)
     if (cx >= 0 && cx < gridWidth && cy >= 0 && cy < gridHeight && AnimalMoving(a)) {
-        TrampleGround(cx, cy, cz);
+        AnimalTrample(cx, cy, cz);
     }
 
     // Flee from whatever scared it (a stone), else from a hunter actively hunting it
@@ -735,7 +745,7 @@ static void BehaviorSteeringGrazer(Animal* a, float dt) {
     // Trample ground, while on the move (as movers do): standing or grazing on a cell every tick
     // wore it to bare dirt for days (a resting herd ruined its own pasture)
     if (cx >= 0 && cx < gridWidth && cy >= 0 && cy < gridHeight && AnimalMoving(a)) {
-        TrampleGround(cx, cy, cz);
+        AnimalTrample(cx, cy, cz);
     }
 
     // Pre-scan for nearby predators AND hunters (need count before building boid for speed boost)
@@ -1042,7 +1052,7 @@ static void BehaviorPredator(Animal* a, float dt) {
     // Trample ground, while on the move (as movers do): standing or grazing on a cell every tick
     // wore it to bare dirt for days (a resting herd ruined its own pasture)
     if (cx >= 0 && cx < gridWidth && cy >= 0 && cy < gridHeight && AnimalMoving(a)) {
-        TrampleGround(cx, cy, cz);
+        AnimalTrample(cx, cy, cz);
     }
 
     // Resting after kill

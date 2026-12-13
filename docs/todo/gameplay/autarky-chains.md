@@ -216,9 +216,11 @@ species, cow / calf look. Plan below.
 
 ## Hay for the pasture's winter (built 2026-12-13, step 2 of the plan below)
 
-- The hay store is now the whole front row inside the railings, either side of the tap and
-  trough (an 18-wide pasture: 13 cells, 130 straw = 520 bites; a cow eats ~5 bites a day, a straw
-  is 4). Pastures drawn before this keep their 2-cell store.
+- The hay store sits in the front row inside the railings, either side of the tap and trough,
+  sized to the herd the spring grass grows it to: 2 cells (20 straw) a head, one head per ~35
+  grass cells (an 18x14 pasture: 10 cells, 100 straw; a cow eats ~5 bites a day, a straw is 4: 20
+  straw is ~16 days on hay alone). The first version filled the whole front row: 180 straw for 2
+  cows on a long narrow lot (the user's screenshot). Pastures drawn before keep their store.
 - A town farm's wheat harvest leaves `townHayStraw` (2) straw on top of the compost straw while
   the pastures' hay stores have room (`TownHayRoom`: their room minus the fodder in pastures and
   the straw lying in farms past what their compost piles keep). Haulers carry it over; the trough
@@ -235,11 +237,26 @@ species, cow / calf look. Plan below.
 - Starter town + an 18x14 pasture on the street (`--game town --set townStarter 6 --exec "town
   pasture 33 49 50 62"`): 3 head through the first winter into spring (day 29). Hay store 123
   (day 10), 116 (day 18), 99 (day 24), 83 (day 29); compost loads spread as before (126 by day 18).
-- **Open:** in that run the grass is gone by summer (35 of 192 cells on day 10, 1 on day 18), so
-  the herd lives on hay nearly all year and never calves (the grass rule). The `townpasture`
-  scenario (no seasons, no town around it) holds 5 head on the grass. Why the town's pasture goes
-  bare (summer growth, traffic through the gate, moisture?) is the next thing to look at, before
-  step 3: the butcher wants calves to cull.
+- **Why the town's grass went bare (fixed):** trampling. A moving animal added wear every tick,
+  grass grows back per game hour, and animals walk at a pace per game hour: on the town's 360 s
+  day a cow spends 6x the ticks on each cell it crosses than on the 60 s day the pasture balance
+  was set on. Same pasture, same 5 game days: 157 grass cells on a 60 s day, 50 on a 360 s day.
+  Animals now trample with a chance of 60 / dayLength per tick (`AnimalTrample`): 163 on 360 s.
+  Movers have the same thing (paths wear in 6x faster per cell crossed on a 360 s day); left as is,
+  every game's paths are tuned on it.
+- Starter town + the 18x14 pasture after the fix, one year:
+
+  | day | season | herd | grass (of 192) | hay store |
+  |---|---|---|---|---|
+  | 7 | spring | 3 + 2 calves | 161 | 81 |
+  | 14 | summer | 5 | 67 | 81 |
+  | 21 | autumn | 5 | 1 | 65 |
+  | 29 | spring | 5 | 21, growing back | 38 |
+
+  Grass feeds the herd in spring and early summer (it calves to 5), the grass fades out through
+  summer into autumn (growth is lowest mid-autumn) and the herd lives on hay from about day 14 to
+  the next spring; the autumn harvests top the store up. Bread, imports and compost as before.
+  The calves both happened to be bulls (3 bulls, 2 cows): culling (step 3) has work to do.
 
 ## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
 
