@@ -24,7 +24,7 @@
 typedef struct { int x1, y1, x2, y2, z; } TownRoad;   // z = the walking level on it
 
 // Saved as a number: append only. LOT_WORK is the bakery.
-typedef enum { LOT_HOME, LOT_WORK, LOT_MILL, LOT_FARM, LOT_GRANARY, LOT_BARRACKS, LOT_TOILETS, LOT_MARKET, LOT_PASTURE, LOT_BUTCHER, LOT_DINER, LOT_KIND_COUNT } LotKind;
+typedef enum { LOT_HOME, LOT_WORK, LOT_MILL, LOT_FARM, LOT_GRANARY, LOT_BARRACKS, LOT_TOILETS, LOT_MARKET, LOT_PASTURE, LOT_BUTCHER, LOT_DINER, LOT_DAIRY, LOT_KIND_COUNT } LotKind;
 // LOT_TOILETS: a public toilet building (workplaces have none: their staff walk there).
 // LOT_MARKET: a supermarket: bread shelves; while a town has one, every loaf goes there (home
 // fridges stop storing bread) and people pick theirs up there (free for now)
@@ -37,7 +37,10 @@ typedef enum { LOT_HOME, LOT_WORK, LOT_MILL, LOT_FARM, LOT_GRANARY, LOT_BARRACKS
 // LOT_DINER: counters along the back wall make burgers (bread + cooked meat) until townBurgerTarget,
 // a chilled burger shelf right of the door (people pick one up, like bread at the supermarket),
 // the bread and meat store left of it, tables and chairs between.
-#define TownIsWorkplace(k) ((k) == LOT_WORK || (k) == LOT_MILL || (k) == LOT_FARM || (k) == LOT_PASTURE || (k) == LOT_BUTCHER || (k) == LOT_DINER)   // jobs, opening hours
+// LOT_DAIRY: clay pots on a chilled shelf left of the door; its worker takes one to a pasture's cow
+// that gives milk (after a calf) and brings it back full; counters along the back wall make cheese
+// from the milk until townCheeseTarget, a chilled cheese shelf right of the door (people pick it up).
+#define TownIsWorkplace(k) ((k) == LOT_WORK || (k) == LOT_MILL || (k) == LOT_FARM || (k) == LOT_PASTURE || (k) == LOT_BUTCHER || (k) == LOT_DINER || (k) == LOT_DAIRY)   // jobs, opening hours
 #define TOWN_FARM_CELLS_PER_HAND 24   // a farmhand tends ~24 cells (weeds go heavy in ~21 h; a tend takes 0.4 h)
 typedef enum { SIDE_N, SIDE_E, SIDE_S, SIDE_W } TownSide;
 
@@ -143,6 +146,7 @@ void TownNoteCompost(int x, int y, int z);        // jobs.c: a load of compost w
 bool TownMakesFlour(void);                        // a town mill has ground flour
 bool TownMakesWheat(void);                        // a town farm has harvested
 extern int townImported[];                        // emergency imports per item type (not saved)
+extern int townCheeseTarget;                      // setting: cheese a dairy makes up to
 extern int townSmokedTarget;                      // setting: smoked meat the smokehouse makes up to
 extern int townBreadDays;                         // setting: days of bread the bakeries keep in stock
 int TownBakeTargetNow(void);                      // what the bakeries bake up to now

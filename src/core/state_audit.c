@@ -379,7 +379,8 @@ int AuditStockpileSlotReservations(bool verbose) {
                 int jobId = activeJobList[j];
                 Job* job = &jobs[jobId];
                 if (!job->active) continue;
-                if (job->type != JOBTYPE_HAUL) continue;
+                // Haul jobs, and pot jobs holding the slot the pot comes back to (ReservePotReturnSlot)
+                if (job->type != JOBTYPE_HAUL && job->type != JOBTYPE_MILK && job->type != JOBTYPE_FILL_WATER_POT) continue;
                 if (job->targetStockpile != s) continue;
                 if (job->targetSlotX != worldX || job->targetSlotY != worldY) continue;
                 jobCount++;

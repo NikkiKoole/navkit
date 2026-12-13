@@ -157,6 +157,7 @@ typedef enum {
     ACTION_DRAW_LOT_PASTURE,    // Draw > Town: a pasture (railing ring, gate, trough, a herd; appended)
     ACTION_DRAW_LOT_BUTCHER,    // Draw > Town: a butcher (culls the pastures past their keep; appended)
     ACTION_DRAW_LOT_DINER,      // Draw > Town: a diner (burgers; appended)
+    ACTION_DRAW_LOT_DAIRY,      // Draw > Town: a dairy (milks the pastures, cheese; appended)
 } InputAction;
 
 // Current input state

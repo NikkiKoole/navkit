@@ -797,7 +797,7 @@ static void StartRestSearchBody(Mover* m, int moverIdx) {
 static bool IsGoodFood(ItemType type) {
     return type == ITEM_COOKED_MEAT || type == ITEM_BREAD ||
            type == ITEM_COOKED_LENTILS || type == ITEM_ROASTED_ROOT ||
-           type == ITEM_SANDWICH || type == ITEM_BURGER;
+           type == ITEM_SANDWICH || type == ITEM_BURGER || type == ITEM_CHEESE || type == ITEM_SMOKED_MEAT;
 }
 
 static bool IsRawFood(ItemType type) {

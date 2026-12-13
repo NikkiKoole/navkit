@@ -98,6 +98,7 @@ typedef enum {
     ITEM_MILK,           // A cow's milk (JOBTYPE_MILK, into a clay pot); drinkable, spoils in two days
     ITEM_COW_CARCASS,    // A grown cow or bull, slaughtered (KillAnimal): the butcher gets cowMeatYield meat and a hide (butchering.c)
     ITEM_SMOKED_MEAT,    // Raw meat smoked over straw at a smokehouse: keeps a month (cooked meat 5 days)
+    ITEM_CHEESE,         // A wedge of cheese from a pot's milk (a town dairy): keeps two months (milk 2 days)
     ITEM_TYPE_COUNT    // Must be last - number of item types
 } ItemType;
 

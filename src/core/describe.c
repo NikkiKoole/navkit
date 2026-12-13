@@ -1673,6 +1673,29 @@ void DescribeLot(int lot, DescLines* out) {
             DescAdd(out, DESC_MUTED, "Free: people take a burger when hungry");
             break;
         }
+        case LOT_DAIRY: {
+            int cheese = TownLotStock(lot, ITEM_CHEESE), pots = 0, full = 0, milk = 0;
+            for (int i = 0; i < itemHighWaterMark; i++) {
+                if (!items[i].active) continue;
+                if (items[i].type == ITEM_CLAY_POT && TownLotAt((int)(items[i].x / CELL_SIZE), (int)(items[i].y / CELL_SIZE), (int)items[i].z) == lot) {
+                    pots++;
+                    if (items[i].contentCount > 0) full++;
+                }
+                if (items[i].type == ITEM_MILK && items[i].state == ITEM_IN_CONTAINER) {
+                    int root = GetOutermostContainer(i);
+                    if (TownLotAt((int)(items[root].x / CELL_SIZE), (int)(items[root].y / CELL_SIZE), (int)items[root].z) == lot) milk++;
+                }
+            }
+            DescAdd(out, cheese == 0 ? DESC_WARN : DESC_NORMAL, "Cheese on the shelf: %d (makes until %d)", cheese, townCheeseTarget);
+            DescAdd(out, DESC_NORMAL, "Pots: %d here, %d with milk (%d milk)", pots, full, milk);
+            int giving = 0;
+            for (int i = 0; i < animalCount; i++)
+                if (animals[i].active && animalLife[i].tame && animalLife[i].species == SPECIES_COW && animalLife[i].milkHours > 0.0f) giving++;
+            DescAdd(out, giving == 0 ? DESC_MUTED : DESC_INFO, giving == 0 ? "No cow gives milk now (a cow gives milk after a calf)"
+                                                                       : "%d cows give milk", giving);
+            DescAdd(out, DESC_MUTED, "Free: people take a wedge when hungry");
+            break;
+        }
         case LOT_BUTCHER: {
             int cows = TownLotStock(lot, ITEM_COW_CARCASS) + TownLotStock(lot, ITEM_CARCASS);
             int raw = TownTotalStock(ITEM_RAW_MEAT), cooked = TownTotalStock(ITEM_COOKED_MEAT);

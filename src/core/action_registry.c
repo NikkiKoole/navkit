@@ -1566,6 +1566,19 @@ const ActionDef ACTION_REGISTRY[] = {
         .canErase = true
     },
     {
+        .action = ACTION_DRAW_LOT_DAIRY,
+        .hints = { "L-drag a dairy along a road: milks the pastures' cows, makes cheese, people pick it up", "R-drag remove lots" },
+        .name = "DAIRY",
+        .barDisplayText = "Dairy",
+        .barKey = 'y',
+        .barUnderlinePos = 4,
+        .requiredMode = MODE_DRAW,
+        .requiredSubMode = SUBMODE_NONE,
+        .parentAction = ACTION_DRAW_TOWN,
+        .canDrag = true,
+        .canErase = true
+    },
+    {
         .action = ACTION_DRAW_LOT_BUTCHER,
         .hints = { "L-drag a butcher along a road: the town culls its pastures past their keep, for meat", "R-drag remove lots" },
         .name = "BUTCHER",

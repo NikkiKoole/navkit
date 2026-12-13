@@ -64,6 +64,7 @@ const char* TownLotKindName(LotKind k) {
         case LOT_PASTURE: return "Pasture";
         case LOT_BUTCHER: return "Butcher";
         case LOT_DINER: return "Diner";
+        case LOT_DAIRY: return "Dairy";
         default: return "?";
     }
 }
@@ -936,6 +937,52 @@ static void TownFurnishButcher(TownLot* L) {
     TownStaffAmenities(L);
 }
 
+// Dairy: counters along the back wall (Make Cheese: a pot's milk -> a wedge, until
+// townCheeseTarget), clay pots on a chilled shelf left of the door (the empty ones stacked on its
+// first cell, the rest free: a full pot comes back to an empty cell, it doesn't stack; with a pot on
+// every cell the milkers found no cell and left the full pots in the pasture), a chilled cheese
+// shelf right of it, a tap. One worker:
+// milks the pastures' cows (TownJobAllowed lets them in) and makes the cheese. Milk keeps 2 days,
+// in a pot on a fridge 16; cheese two months.
+int townCheeseTarget = 30;
+static void TownFurnishDairy(TownLot* L) {
+    int w, d;
+    TownInsideSize(L, &w, &d);
+    int doorU = w / 2, counters = 0;
+    int r = TownRecipeIndex(WORKSHOP_COUNTER, "Make Cheese");
+    for (int u = 0; u < w && counters < 1; u++) {
+        if (u == doorU) continue;
+        int before = L->wsCount;
+        TownLotWorkshop(L, u, d - 1, WORKSHOP_COUNTER);
+        if (L->wsCount == before) continue;
+        if (r >= 0) AddBill(L->ws[L->wsCount - 1], r, BILL_DO_UNTIL_X, townCheeseTarget);
+        counters++;
+    }
+    L->beds = counters > 0 ? 1 : 0;
+    if (doorU - 1 >= 0) {
+        int before = L->storeCount;
+        TownLotStore(L, 0, 0, doorU - 1, 0, ITEM_CLAY_POT);
+        if (L->storeCount > before) {
+            SetStockpilePriority(L->stores[L->storeCount - 1], 8);
+            for (int u = 0; u <= doorU - 1; u++) TownLotFurn(L, u, 0, FURNITURE_FRIDGE, MAT_IRON);
+            int pots = doorU - 1 > 0 ? doorU - 1 : 1, x, y;   // as many as there are cells to come back to
+            TownLocalToWorld(L, 0, 0, &x, &y);
+            int p = SpawnItem(x * CELL_SIZE + CELL_SIZE * 0.5f, y * CELL_SIZE + CELL_SIZE * 0.5f, (float)L->z, ITEM_CLAY_POT);
+            if (p >= 0) items[p].stackCount = pots;
+        }
+    }
+    if (doorU + 1 < w) {
+        int before = L->storeCount;
+        TownLotStore(L, doorU + 1, 0, w - 1, 0, ITEM_CHEESE);
+        if (L->storeCount > before) {
+            SetStockpilePriority(L->stores[L->storeCount - 1], 7);
+            for (int u = doorU + 1; u < w; u++) TownLotFurn(L, u, 0, FURNITURE_FRIDGE, MAT_IRON);
+        }
+    }
+    L->fridge = -1;   // not a pantry
+    TownStaffAmenities(L);
+}
+
 // Diner: counters along the back wall (Make Burger: a loaf and a cooked meat -> a burger, until
 // townBurgerTarget), the bread and meat store left of the door (priority 8: both come here first
 // from the bakery's shelf and the butcher's store), the burger shelf right of it on fridges (people
@@ -1140,6 +1187,7 @@ int TownAddLot(LotKind kind, int x1, int y1, int x2, int y2, int z, const char**
     else if (kind == LOT_PASTURE) TownFurnishPasture(L);
     else if (kind == LOT_BUTCHER) TownFurnishButcher(L);
     else if (kind == LOT_DINER) TownFurnishDiner(L);
+    else if (kind == LOT_DAIRY) TownFurnishDairy(L);
     else TownFurnishFarm(L);
     return slot;
 }
@@ -1504,6 +1552,7 @@ bool TownMayEat(int itemIdx, int type) {
     if (lot < 0) return true;
     if (townLots[lot].kind == LOT_BUTCHER) return false;
     if (townLots[lot].kind == LOT_DINER) return type == ITEM_BURGER;
+    if (townLots[lot].kind == LOT_DAIRY) return type == ITEM_CHEESE;   // the pots' milk is the cheese's
     return true;
 }
 
@@ -1611,7 +1660,13 @@ bool TownJobAllowed(int moverIdx, int x, int y, int z) {
     int lot = townJob[moverIdx];
     if (lot < 0 || !TownLotOpen(lot)) return true;   // no job, or off shift: any work
     const TownLot* L = &townLots[lot];
-    return z == L->z && x >= L->x1 && x <= L->x2 && y >= L->y1 && y <= L->y2;
+    if (z == L->z && x >= L->x1 && x <= L->x2 && y >= L->y1 && y <= L->y2) return true;
+    // A dairy's worker milks the pastures' cows (and brings the pot back to the dairy)
+    if (L->kind == LOT_DAIRY) {
+        int at = TownLotAt(x, y, z);
+        if (at >= 0 && townLots[at].kind == LOT_PASTURE) return true;
+    }
+    return false;
 }
 
 // Hand out jobs: residents without one take a free job, the workplace with the most room first
@@ -1689,6 +1744,11 @@ void TownTick(float dt) {
                 Workshop* w = &workshops[L->ws[i]];
                 if (!w->active || w->billCount == 0 || w->bills[0].mode != BILL_DO_UNTIL_X) continue;
                 w->bills[0].targetCount = L->kind == LOT_WORK ? breadTarget : townFlourTarget;
+            }
+        if (L->kind == LOT_DAIRY)
+            for (int i = 0; i < L->wsCount; i++) {
+                Workshop* w = &workshops[L->ws[i]];
+                if (w->active && w->billCount > 0 && w->bills[0].mode == BILL_DO_UNTIL_X) w->bills[0].targetCount = townCheeseTarget;
             }
         if (L->kind == LOT_BUTCHER)
             for (int i = 0; i < L->wsCount; i++) {

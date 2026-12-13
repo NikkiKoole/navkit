@@ -821,6 +821,8 @@ static const Setting settings[] = {
       "Town: straw a wheat harvest on a town farm leaves, for the farm's compost pile (9 straw -> 3 compost, +80 fertility a load; a harvest takes 20). It lies where the wheat dropped until the pile takes it; past two heaps' worth lying in the farm it is left on the stubble. 0 = none: fertility runs down.", NULL),
     SET_INT("townHayStraw", "Hay straw per harvest", "Town", townHayStraw, 0.1f, 0, 10,
       "Town: straw a wheat harvest on a town farm leaves for the pastures on top of the compost straw, while their hay stores have room. Haulers carry it to the hay stores, herders fill the trough from them: the herd's food in winter, when the grass hardly grows (a cow eats ~5 bites a day, a straw is 4). Spare compost straw goes there too (haulers take straw lying past what the pile keeps), so 0 still fills them, only slower.", NULL),
+    SET_INT("townCheeseTarget", "Cheese on the shelf", "Town", townCheeseTarget, 1.0f, 0, 400,
+      "Cheese a dairy makes up to: a wedge from each milk its worker brings from the pastures' cows (cows give milk for livestockMilkDays after a calf). Keeps two months.", NULL),
     SET_INT("townSmokedTarget", "Smoked meat", "Town", townSmokedTarget, 1.0f, 0, 400,
       "Smoked meat a butcher's smokehouse makes up to, from raw meat the stove won't get to (4 raw and 2 straw make 4). Keeps a month; the diner makes burgers from it when there is no fresh meat.", NULL),
     SET_INT("townBurgerTarget", "Burgers on the shelf", "Town", townBurgerTarget, 0.5f, 0, 200,

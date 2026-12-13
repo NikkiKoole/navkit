@@ -64,7 +64,7 @@ typedef struct {
     bool weather;
     float visitsPerDay, visitStayMin, visitStayMax;   // visit.h (scenario visiting)
     bool burgerWrappers;   // items.h: the town game turns it off
-    int townMeatTarget, townBurgerTarget, townSmokedTarget;   // town.c: town scenarios set them
+    int townMeatTarget, townBurgerTarget, townSmokedTarget, townCheeseTarget;   // town.c: town scenarios set them
 } ScenarioSettings;
 
 static ScenarioSettings savedSettings;
@@ -94,7 +94,7 @@ static void SnapshotOrRestoreSettings(void) {
                                            animalRespawnEnabled,
                                            baseSurfaceTemp, seasonalAmplitude, diurnalAmplitude, ambientSurfaceTemp, cloudRain, weatherEnabled,
                                            visitsPerDay, visitStayMinHours, visitStayMaxHours, burgerWrappers,
-                                           townMeatTarget, townBurgerTarget, townSmokedTarget};
+                                           townMeatTarget, townBurgerTarget, townSmokedTarget, townCheeseTarget};
         haveSavedSettings = true;
         return;
     }
@@ -131,6 +131,7 @@ static void SnapshotOrRestoreSettings(void) {
     townMeatTarget = savedSettings.townMeatTarget;
     townBurgerTarget = savedSettings.townBurgerTarget;
     townSmokedTarget = savedSettings.townSmokedTarget;
+    townCheeseTarget = savedSettings.townCheeseTarget;
 }
 
 // The startup map: 32x32x16, z=0 natural dirt with tall grass, air above (walk on z=1).
@@ -5493,6 +5494,81 @@ static bool TownSmokeCheck(char* why, int whyLen) {
     return true;
 }
 
+// towndairy: step 5 of "Plan: livestock in Town" (gameplay/autarky-chains.md "Town dairy"). A pasture
+// with two cows giving milk (udders full) and a bull, a dairy with its pots, two homes, four people
+// getting hungry. The dairy's worker takes a pot to a cow, milks her, brings the pot back; the
+// counter makes cheese from the milk; people pick cheese up. Nobody drinks the pots' milk.
+static int townDairyLot = -1, townDairyPasture = -1, townDairyMilkingsBefore = 0, townDairyCheeseBefore = 0, townDairyMilkBefore = 0;
+static void SetupTownDairy(void) {
+    hungerEnabled = true;
+    thirstEnabled = energyEnabled = bladderEnabled = false;
+    animalRespawnEnabled = false;
+    seasonalAmplitude = 0;
+    endlessMoverMode = false;
+    weatherEnabled = false;
+    dayLength = 60.0f;
+    dayNumber = 1;
+    townCheeseTarget = 30;
+    for (int y = 0; y < gridHeight; y++)
+        for (int x = 0; x < gridWidth; x++) SetVegetation(x, y, 0, VEG_GRASS_TALL);
+    TownAddRoad(0, 1, gridWidth - 1, 3, 1, NULL);
+    TownAddLot(LOT_HOME, 1, 4, 7, 9, 1, NULL);
+    TownAddLot(LOT_HOME, 8, 4, 14, 9, 1, NULL);
+    townDairyLot = TownAddLot(LOT_DAIRY, 16, 4, 24, 10, 1, NULL);
+    townDairyPasture = TownAddLot(LOT_PASTURE, 26, 4, 41, 16, 1, NULL);
+    if (townDairyLot < 0 || townDairyPasture < 0) return;
+    for (int i = 0; i < animalCount; i++) {   // the pasture's cows have calved: milk, udders full
+        if (!animals[i].active || !animalLife[i].tame || animalLife[i].male) continue;
+        LivestockStartMilk(i);
+        animalLife[i].udder = 1.0f;
+    }
+    BuildEntrances();
+    BuildGraph();
+    InvalidateLighting(); InvalidateRooms();
+    for (int i = 0; i < 4; i++) {
+        SpawnMoverAt(3 + i * 3, 2, 1);
+        movers[moverCount - 1].hunger = 0.4f;
+    }
+    townDairyMilkingsBefore = milkingsDone;
+    townDairyCheeseBefore = mealsEaten[ITEM_CHEESE];
+    townDairyMilkBefore = mealsEaten[ITEM_MILK];
+    currentViewZ = 1;
+    AddMessage("Town dairy: a pasture with cows giving milk, a dairy, two homes; milk to cheese, cheese eaten", GREEN);
+}
+
+static int TownCheeseMade(void) {
+    if (townDairyLot < 0) return 0;
+    const TownLot* L = &townLots[townDairyLot];
+    int n = 0;
+    for (int i = 0; i < L->wsCount; i++) {
+        const Workshop* w = &workshops[L->ws[i]];
+        for (int b = 0; w->active && b < w->billCount; b++) n += w->bills[b].completedCount;
+    }
+    return n;
+}
+
+static void TownDairyPrintStats(void) {
+    if (townDairyLot < 0 || townDairyPasture < 0) { printf("Town dairy: a lot was refused\n"); return; }
+    int milk = 0;
+    for (int i = 0; i < itemHighWaterMark; i++) if (items[i].active && items[i].type == ITEM_MILK) milk++;
+    printf("Town dairy: day %d, %d milkings (%d milk made), %d milk about, %d cheese made, %d on the shelf, eaten %d cheese, %d milk drunk; dairy workers %d of %d\n",
+           dayNumber, milkingsDone - townDairyMilkingsBefore, milkUnitsMade, milk, TownCheeseMade(),
+           TownLotStock(townDairyLot, ITEM_CHEESE), mealsEaten[ITEM_CHEESE] - townDairyCheeseBefore,
+           mealsEaten[ITEM_MILK] - townDairyMilkBefore, TownWorkers(townDairyLot), townLots[townDairyLot].beds);
+}
+
+static bool TownDairyCheck(char* why, int whyLen) {
+    if (townDairyLot < 0 || townDairyPasture < 0) { snprintf(why, (size_t)whyLen, "a lot was refused"); return false; }
+    int milkings = milkingsDone - townDairyMilkingsBefore;
+    if (milkings < 2) { snprintf(why, (size_t)whyLen, "%d milkings (want 2: two cows with full udders)", milkings); return false; }
+    if (TownCheeseMade() < 4) { snprintf(why, (size_t)whyLen, "%d cheese made (want 4)", TownCheeseMade()); return false; }
+    if (mealsEaten[ITEM_CHEESE] - townDairyCheeseBefore < 1) { snprintf(why, (size_t)whyLen, "no cheese eaten"); return false; }
+    if (mealsEaten[ITEM_MILK] - townDairyMilkBefore > 0) { snprintf(why, (size_t)whyLen, "the pots' milk was drunk"); return false; }
+    int v = RunStateAudit(false);
+    if (v != 0) { RunStateAudit(true); snprintf(why, (size_t)whyLen, "state audit: %d violations", v); return false; }
+    return true;
+}
+
 // ---------------------------------------------------------------------------
 // field: the field game's map (field_gen.c) as a scenario, for checks: settings fieldRelief and
 // fieldWater pick the kind. Prints the soils, plants, trees, water and walkable areas; the check
@@ -8204,6 +8280,8 @@ static const Scenario scenarios[] = {
                    NULL,        SetupTownBurger, NULL, TownBurgerPrintStats, TownBurgerCheck, 32, 24},
     {"townsmoke", "Town: a butcher with raw meat and straw, a diner with bread only: the raw past the cooking target is smoked, the diner makes burgers from it (gameplay/autarky-chains.md)",
                    NULL,        SetupTownSmoke, NULL, TownSmokePrintStats, TownSmokeCheck, 40, 24},
+    {"towndairy", "Town: a pasture with cows giving milk and a dairy: its worker milks them into pots, cheese is made and eaten, nobody drinks the pots' milk (gameplay/autarky-chains.md)",
+                   NULL,        SetupTownDairy, NULL, TownDairyPrintStats, TownDairyCheck, 44, 24},
     {"townbutcher", "Town: a pasture 3 head past its keep, a butcher and two homes: the town culls spare bulls then the oldest cow, while it wants meat (gameplay/autarky-chains.md)",
                    NULL,        SetupTownButcher, TownButcherTickStats, TownButcherPrintStats, TownButcherCheck, 44, 24},
     {"townhay", "Town: mid-autumn, a grazed-down pasture and a farm with ripe wheat: harvest straw goes to the pasture's hay store, the trough is filled from it (gameplay/autarky-chains.md)",

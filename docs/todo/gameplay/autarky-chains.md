@@ -379,6 +379,34 @@ species, cow / calf look. Plan below.
   (cellars, winter), cheese with the dairy (step 5). Herd turnover is slow (no calves from summer
   on: the grass).
 
+## Town dairy (built 2026-12-13, step 5 of the plan below, save v140)
+
+- `LOT_DAIRY` (tool Dairy, key y; console `town dairy x1 y1 x2 y2`): a chilled pot shelf left of
+  the door (the empty clay pots stacked on its first cell, the other cells free for full pots
+  coming back), a counter at the back (Make Cheese: a pot's milk -> a wedge of `ITEM_CHEESE`,
+  until `townCheeseTarget` 30), a chilled cheese shelf right of the door (people pick a wedge up),
+  a tap. One worker.
+- Milking: the existing `JOBTYPE_MILK` (a pot to a cow giving milk, the pot back to a slot). A
+  dairy's worker on shift may work in the pastures (`TownJobAllowed`); off-shift people milk too.
+  Cows give milk for `livestockMilkDays` (10) after a calf, the udder fills in 12 h: the town's
+  milk comes in late spring and summer (the herd calves in spring). Cheese keeps 60 days.
+- Rules: nobody drinks or eats from a dairy but its cheese (`TownMayEat`); the craft takes milk
+  out of a pot (`FindItemInContainers`, existing). Cheese and smoked meat count as good food.
+- Fixed on the way: the state audit counted only haul jobs on a stockpile slot; milk and
+  water-pot jobs hold their pot's return slot too (false "leaked reservation").
+- First try left the full pots in the pasture: with a pot on every shelf cell the job found no
+  cell to bring it back to (`FindPotReturnSlot`). Now the pots are one stack.
+- Scenario `towndairy` (scenarios-check): pasture with two cows in milk, a dairy, two homes, four
+  hungry people: 5 milkings, 15 cheese made, 12 eaten, no milk drunk.
+- A year, starter town + pasture + butcher + diner + dairy:
+  - 12 people: 126 cheese meals, but the dairy took the town's last jobless person (the hauler):
+    285 loaves rotted at the bakery, harvests 213 -> 169. **The town is short of hands.**
+  - One home more (14 people): 94 cheese meals, 97 burgers, 35 bread wasted, 243 harvests
+    (261 without the dairy). Each new workplace wants homes with it.
+- Open: milk only after calving (10 days a calf): a real dairy cow gives milk most of the year
+  (setting `livestockMilkDays`, shared with survival). Milk to drink at the market (the plan's
+  first idea) not done: all milk goes to cheese.
+
 ## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
 
 Goal: a town that raises its own burger by itself, like farm -> mill -> bakery -> market

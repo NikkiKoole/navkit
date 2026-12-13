@@ -883,7 +883,8 @@ void StockpilesLoad(FILE* f, int version, Stockpile* dst, bool* forSale, int* ti
                 sp->freeSlotCount = old.freeSlotCount; \
                 sp->rejectsRotten = old.rejectsRotten; \
             } while (0)
-            if (version >= V139_SMOKEHOUSE) fread(sp, sizeof(Stockpile), 1, f);
+            if (version >= V140_DAIRY) fread(sp, sizeof(Stockpile), 1, f);
+            else if (version >= V139_SMOKEHOUSE) STOCKPILE_FROM_OLD_HEADER(StockpileV139);   // v139
             else if (version >= V137_BUTCHER) STOCKPILE_FROM_OLD_HEADER(StockpileV138);   // v137-v138
             else if (version >= V133_MILK) STOCKPILE_FROM_OLD_HEADER(StockpileV136);   // v133-v136
             else if (version >= V128_STRAW) STOCKPILE_FROM_OLD_HEADER(StockpileV132);   // v128-v132
