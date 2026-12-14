@@ -28,6 +28,9 @@ int townFlourDelivery = 20;
 int townImported[ITEM_TYPE_COUNT];
 int townWasted[ITEM_TYPE_COUNT];
 int townLotWasted[TOWN_MAX_LOTS];   // rotten food thrown out per lot (not saved): where the waste is
+// The last throw-outs, for `town rotlog` (not saved): when, what, where it lay, on a fridge or not
+TownRotEntry townRotLog[TOWN_ROT_LOG];
+int townRotLogCount = 0;
 int townSeedKept = 0;   // wheat set aside as seed (not saved)
 int townStraw = 2;
 int townComposted = 0;  // loads of compost spread on town farms (not saved)
@@ -83,6 +86,7 @@ void ClearTown(void) {
     memset(townImported, 0, sizeof(townImported));
     memset(townWasted, 0, sizeof(townWasted));
     memset(townLotWasted, 0, sizeof(townLotWasted));
+    townRotLogCount = 0;
     townSeedKept = 0;
     townComposted = 0;
 }
@@ -1441,6 +1445,15 @@ static void TownThrowOutRotten(void) {
         if (lot < 0) continue;
         townWasted[it->type] += it->stackCount;
         townLotWasted[lot] += it->stackCount;
+        {
+            TownRotEntry* e = &townRotLog[townRotLogCount++ % TOWN_ROT_LOG];
+            int cx = (int)(it->x / CELL_SIZE), cy = (int)(it->y / CELL_SIZE), cz = (int)it->z;
+            e->day = dayNumber; e->hour = timeOfDay; e->type = it->type; e->count = it->stackCount;
+            e->x = cx; e->y = cy; e->z = cz; e->lot = lot;
+            e->fridge = (CAPABILITY(cx, cy, cz) & CAP_COLD_STORAGE) != 0;
+            e->stored = it->state == ITEM_IN_STOCKPILE;
+            e->celsius = GetTemperature(cx, cy, cz);
+        }
         EventLog("Town: %d rotten %s thrown out at lot %d", it->stackCount, ItemName(it->type), lot);
         DeleteItem(i);
     }

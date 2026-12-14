@@ -1035,6 +1035,28 @@ describe(farming) {
         expect(FindStockpileForItemCached(ITEM_COMPOST, MAT_NONE, &x, &y) == sp);
     }
 
+    it("a part taken from a full stack (a stove's ingredients) offers the store again") {
+        SetupFarmGrid();
+        ClearStockpiles();
+        int sp = CreateStockpile(2, 2, 1, 1, 1);
+        SetStockpileFilter(sp, ITEM_COMPOST, true);
+        int c = SpawnItem(2.5f * CELL_SIZE, 2.5f * CELL_SIZE, 1, ITEM_COMPOST);
+        items[c].stackCount = ItemMaxStack(ITEM_COMPOST);
+        PlaceItemInStockpile(sp, 2, 2, c);
+        RebuildStockpileFreeSlotCounts();
+        InvalidateStockpileSlotCacheAll();
+        RebuildStockpileSlotCache();
+        int x, y;
+        expect(FindStockpileForItemCached(ITEM_COMPOST, MAT_NONE, &x, &y) < 0);   // full
+        int part = TakeFromStockpileSlot(c, 2);
+        expect(part >= 0 && part != c);
+        DeleteItem(part);   // used up
+        RebuildStockpileFreeSlotCounts();   // as the haul phase does before the cache
+        RebuildStockpileSlotCache();
+        expect(stockpiles[sp].slotCounts[0] == items[c].stackCount);
+        expect(FindStockpileForItemCached(ITEM_COMPOST, MAT_NONE, &x, &y) == sp);
+    }
+
     // =========================================================================
     // 24. WorkGiver_WaterCrop assigns job when dry farm cell + water available
     // =========================================================================

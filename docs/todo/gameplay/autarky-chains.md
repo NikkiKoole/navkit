@@ -455,6 +455,17 @@ species, cow / calf look. Plan below.
   the butcher's hands (one worker) and its chilled raw room are the limit. Harvests 224-243.
 - Next: a cellar (a cool store, about 8-10 C all year) for survival and the island, which have
   no fridges early; the town's stores are on fridges already.
+- 2026-12-14, the butcher's raw meat (28 a year, the last waste): not the one worker (a second
+  butcher full time: 16 rotted from 2 cows instead of 28 from 3, and the town lost harvests and
+  burgers). `town rotlog` (new: the last 64 throw-outs, when, where, stored or on the floor, on a
+  fridge or not, the temperature) showed it: 24 of the 28 in one stack on the floor by the
+  butcher block on day 13, the fridges with half-empty raw slots beside it. The slot cache said
+  "no room for raw meat": a stove taking part of a stack (`TakeFromStockpileSlot` ->
+  `SyncStockpileSlotCountForItem`) lowered the slot's count without telling the cache, same as
+  the dairy's cheese before (only other writers were covered). All the count writers that can
+  lower a count now go through `SetSlotCountNoting`. Year: raw meat rotted 28 -> 8, bread 0,
+  harvests 225. Still small: the butcher's four meat fridge cells (raw, hide, raw, smoked) hold
+  little next to a 40-meat cow and a smoked target of 40.
 
 ## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
 

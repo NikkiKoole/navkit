@@ -333,6 +333,14 @@ static void NoteStockpileRoomFreed(const Stockpile* sp) {
     stockpileRoomFreed[idx] = 1;
     stockpileRoomFreedAny = true;
 }
+// Set a slot's count; a smaller one tells the cache the stockpile has room again. Every writer
+// that can lower a count goes through here or notes it itself (a stove taking raw meat from a
+// stack through SyncStockpileSlotCountForItem was missed: a cow's raw meat rotted on the floor
+// beside a half-empty chilled slot)
+static void SetSlotCountNoting(Stockpile* sp, int idx, int count) {
+    if (count < sp->slotCounts[idx]) NoteStockpileRoomFreed(sp);
+    sp->slotCounts[idx] = count;
+}
 // Only the "no room" entries of the types and materials such a stockpile takes are looked up again
 static void RefreshSlotCacheForFreedRoom(void) {
     for (int sp = 0; sp < stockpileHighWater; sp++) {
@@ -1002,7 +1010,7 @@ void PlaceItemInStockpile(int stockpileIdx, int slotX, int slotY, int itemIdx) {
     if (IsSlotContainer(stockpileIdx, idx)) {
         int containerIdx = sp->slots[idx];
         PutItemInContainer(itemIdx, containerIdx);
-        sp->slotCounts[idx] = items[containerIdx].contentCount;
+        SetSlotCountNoting(sp, idx, items[containerIdx].contentCount);
         return;
     }
     
@@ -1160,7 +1168,7 @@ void SyncStockpileSlotCountForItem(int itemIdx) {
         int totalSlots = sp->width * sp->height;
         for (int s = 0; s < totalSlots; s++) {
             if (sp->slots[s] == itemIdx) {
-                sp->slotCounts[s] = items[itemIdx].stackCount;
+                SetSlotCountNoting(sp, s, items[itemIdx].stackCount);
                 return;
             }
         }
@@ -1267,7 +1275,7 @@ void SetStockpileSlotCount(int stockpileIdx, int localX, int localY, ItemType ty
     
     int idx = SlotIndex(sp, localX, localY);
     sp->slotTypes[idx] = type;
-    sp->slotCounts[idx] = count;
+    SetSlotCountNoting(sp, idx, count);
     sp->slotMaterials[idx] = (count > 0) ? DefaultMaterialForItemType(type) : MAT_NONE;
 
     // Create/update representative item to keep stackCount in sync
@@ -1604,7 +1612,7 @@ void SyncStockpileContainerSlotCount(int containerIdx) {
         for (int idx = 0; idx < sp->width * sp->height; idx++) {
             if (!sp->slotIsContainer[idx]) continue;
             if (sp->slots[idx] != containerIdx) continue;
-            sp->slotCounts[idx] = items[containerIdx].contentCount;
+            SetSlotCountNoting(sp, idx, items[containerIdx].contentCount);
             return;
         }
     }

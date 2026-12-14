@@ -152,6 +152,11 @@ extern int townBreadDays;                         // setting: days of bread the 
 int TownBakeTargetNow(void);                      // what the bakeries bake up to now
 extern int townLotWasted[];                       // rotten food thrown out per lot (not saved)
 extern int townWasted[];                          // rotten food thrown out per item type (not saved)
+// The last throw-outs of rotten food (`town rotlog`, not saved)
+#define TOWN_ROT_LOG 64
+typedef struct { int day; float hour; int type, count, x, y, z, lot, celsius; bool fridge, stored; } TownRotEntry;
+extern TownRotEntry townRotLog[];
+extern int townRotLogCount;
 // One line for headless runs and the console: people, homes, jobs, stocks, imports
 void TownSummary(char* buf, int len);
 int  TownStoreCapacity(void);                     // wheat + flour the town's stores can hold

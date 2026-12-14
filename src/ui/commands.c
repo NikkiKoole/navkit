@@ -234,13 +234,24 @@ static void RunTown(const CmdValue* v) {
         }
         return;
     }
+    if (n >= 1 && strcasecmp(what, "rotlog") == 0) {   // the last throw-outs of rotten food
+        int first = townRotLogCount > TOWN_ROT_LOG ? townRotLogCount - TOWN_ROT_LOG : 0;
+        if (townRotLogCount == 0) Say(WHITE, "Nothing rotted yet");
+        for (int k = first; k < townRotLogCount; k++) {
+            const TownRotEntry* e = &townRotLog[k % TOWN_ROT_LOG];
+            Say(WHITE, "day %d %05.2f: %d %s at %d,%d,%d (lot %d %s) %s, %s, %d C", e->day, e->hour, e->count, ItemName(e->type),
+                e->x, e->y, e->z, e->lot, TownLotKindName(townLots[e->lot].kind), e->stored ? "stored" : "on the floor",
+                e->fridge ? "on a fridge" : "not chilled", e->celsius);
+        }
+        return;
+    }
     if (n >= 3 && strcasecmp(what, "keep") == 0) {   // town keep LOT N: a pasture's herd size (0 = from the grass)
         if (x1 < 0 || x1 >= townLotHighWater || !townLots[x1].active || townLots[x1].kind != LOT_PASTURE) { Say(RED, "lot %d is not a pasture", x1); return; }
         townLots[x1].keep = y1 > 0 ? (y1 < 3 ? 3 : y1) : 0;
         Say(GREEN, "Pasture %d keeps %d head%s", x1, TownPastureKeep(x1), townLots[x1].keep == 0 ? " (from the grass)" : "");
         return;
     }
-    if (n < 5) { Say(RED, "usage: town road|home|bakery|mill|farm|granary|barracks|toilets|market|pasture|butcher|diner|dairy|remove x1 y1 x2 y2, town keep LOT N, or town list"); return; }
+    if (n < 5) { Say(RED, "usage: town road|home|bakery|mill|farm|granary|barracks|toilets|market|pasture|butcher|diner|dairy|remove x1 y1 x2 y2, town keep LOT N, town rotlog, or town list"); return; }
     const char* why = NULL;
     if (strcasecmp(what, "road") == 0) {
         if (TownAddRoad(x1, y1, x2, y2, z, &why) < 0) Say(RED, "No road: %s", why);
