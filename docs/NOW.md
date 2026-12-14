@@ -2,7 +2,7 @@
 
 > Read this first: what the project is today, in one minute. Keep it short and current
 > (rewrite it, don't append; the changelog is "Recently active" in `todo/INDEX.md`).
-> Last updated 2026-12-04.
+> Last updated 2026-12-14.
 
 ## What this is
 
@@ -31,7 +31,7 @@ The design is still in flux. Pick work that makes the engine better for *every* 
 | Island | Three settlers on a generated island; survival rules | live | `todo/world/island.md` |
 | Dollhouse | Two people in an apartment: needs, mood, stations | live | `todo/dollhouse-domestic-life.md` |
 | Sandbox | Empty map, every tool, draw freely | live | - |
-| Town | City builder where every citizen is a mover | live, newest | `vision/town.md` "Where we are" |
+| Town | City builder where every citizen is a mover; growing its own food (livestock, dairy, smokehouse) | live, active | `vision/town.md` "Where we are" |
 | City 1999 | One homeless person in a city: bins, cans, coins | paused (scenarios `trash`, `bottlerun`) | `vision/city-1999.md` "Where we are" |
 | Cars | 2x2 steering cars on a lane network, road tool | experiment, branch `cars-experiment` | `research/cars-experiment.md` (on that branch) |
 | Galerij | A block of flats: 8 households, front doors, friends visiting | scenarios `galerij`, `visiting` (newest) | `todo/architecture/ownership-and-access.md` "Where we are" |
@@ -48,34 +48,44 @@ linked in play, the user's tiles), pipes laid by movers; gates built: livestock 
 what, where (`todo/architecture/ownership-and-access.md`: core + households built; Town's beds and City 1999's
 shops to move onto it). Behaviours we hope to see emerge: `vision/hoped-for-behaviours.md`.
 
-## Next: one UI for many ways of playing
+## Next
+
+Two threads are live. Pick by what the user asks for; both serve every lens.
+
+### Town food chains (active since 2026-12-12)
+
+"Hamburgerland": a town that grows, raises and makes its own burger from field and herd.
+Built: livestock in Town, the smokehouse (v139), the dairy (v140), rot that follows the
+temperature (`tempSpoil`), stack ages averaged on merge, and the hauling fixes the dairy's cheese
+turned up (slot cache, "until N" bills, town workers on shift). A town year: no bread wasted,
+cheese on target, audit clean. **Open:** raw meat rot swings between runs (4 to 28 a year);
+one butcher and a 10-slot chilled room are the limit. Where we are: `todo/gameplay/autarky-chains.md`.
+
+### One UI for many ways of playing
 
 **The default to design around (the user, 2026-11-29): the colony + sims cross.** A small group
-where every person matters (faces, needs, what each is up to), steered with colony tools
-(designations, jobs, an area toolbar), plus direct orders to one person. Its keystone widget is
-the **plan**: per person, "what will she do next, and why", each step coloured by its source (own
-need / you asked / work / own idea). Built 2026-11-29 as data + describe lines + a dotted line
-in the world (`src/entities/plan.c`); next the face strip, object menus, sticky unlocks. Steps
-and order: `todo/ui/game-structure.md` step 7.
+where every person matters, steered with colony tools plus direct orders to one person.
 
-The UI should support different ways of playing on the same engine:
+Built: the **plan** per person ("what will she do next, and why", steps coloured by source,
+`src/entities/plan.c`, 2026-11-29), the **face strip** (2026-11-30), the games table, settings /
+commands / verbs as table rows, the find palette (home of every dev setting and command),
+selection + inspector, and on 2026-12-04 the left tool column (group > tool > choice, now / order
+for every order tool), the dock layer (`src/ui/dock.c`), speed bar, game menu (Esc), Fence tool,
+locked tools greyed with what they need.
 
-- **one designated player** (direct control, the action queue: survival, City 1999)
-- **a designated group** (colony style: orders, jobs, work)
-- **sandbox**: draw tiles, and place bigger blocks (rooms, buildings) at once
-- **a UI built from data for a scenario/game**: a game says which tools, panels and verbs it shows
+**Left, roughly in order:**
+1. **Object menu on the thing clicked** (cook at THIS stove; Shift appends to the selected
+   person's plan). E already queues what fits the cell; this makes it a visible menu.
+2. **Sticky unlocks**: once a tool was available it stays (greyed with what it needs); today
+   `GameToolStateOf` asks `available()` every frame, so a button locks again when you spend below it.
+3. Job labels that read badly ("Deliver To Ws Carcass"): a `JobPlanLabel` per job type.
+4. Plan editing: drag to reorder your own steps, remove one.
+5. From `todo/ui-redesign.md` "Plan 2026-12-04": regroup Structure, tool shape (line / rect /
+   brush / single), real icons, inspector and clock onto the dock, a start screen.
 
-Already in place: games table (`src/core/games.c`), settings / commands / verbs as table rows,
-find palette (also the home of every dev setting and command: the dev sidebar is gone),
-selection + inspector, and since 2026-12-04 the left tool column (group > tool > choice, now /
-order for every order tool with the dev UI), the dock layer for panels (`src/ui/dock.c`), speed
-bar and game menu (Esc). Where we are and the next candidates (click the world for what fits
-there, regroup Structure, tool shape, icons): `todo/ui-redesign.md` "Plan 2026-12-04".
-Plans: `todo/ui/game-structure.md`,
-`todo/ui/find-palette.md`, `todo/ui-redesign.md`. Sketches live in **dreamengine**:
-`docs/design/navkit-ui-sketches.md`, `docs/design/nk-navkit-wishlist.md`, and the playable
-`tools/carts/nk-*.c` carts (nk-toolbar, nk-find, nk-build, nk-sandbox, nk-survival, nk-colony,
-nk-sims, nk-tribe, nk-pie, nk-dev, ...).
+Plans: `todo/ui/game-structure.md` step 7, `todo/ui-redesign.md`, `todo/ui/find-palette.md`.
+Sketches live in **dreamengine**: `docs/design/navkit-ui-sketches.md`,
+`docs/design/nk-navkit-wishlist.md`, and the playable `tools/carts/nk-*.c` carts.
 
 ## Standing decisions (the user's calls)
 
