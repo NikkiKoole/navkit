@@ -127,9 +127,14 @@ behind small tabs (Mood / People / Gear) so its height stays put.
 2. Labels: some job names read badly ("Deliver To Ws Carcass"); a `JobPlanLabel` per job type.
    A job has one step today; a haul could show "pick up Log" then "to the stockpile".
 3. ~~The face strip~~: built 2026-11-30 (bottom, beside the tabs; see above).
-4. Object verbs as a menu on the thing clicked (cook at THIS stove), Shift appends to the selected
-   person's plan; area verbs stay toolbar drags that become orders. The action queue already takes
-   "what fits this cell" (E); this gives it a visible menu.
+4. ~~Object verbs as a menu on the thing clicked~~: built 2026-12-14 for dollhouse
+   (`GameDef.objectMenu`, `src/ui/object_menu.c`). With a person selected, a left click on a thing
+   lists what fits (`QueueCommandsAt`: eat / pick up per kind of thing, sit, sleep in THIS bed, use
+   THIS toilet, drink at THIS tap, go here); greyed rows say why ("not tired", "in use"); Shift
+   appends to the plan. Sleep / toilet / tap hand over to the need's own states aimed at that
+   furniture (`NeedStartUseAt`, needs.c; plan shows them as "you asked"). E still does the first
+   fitting command without the menu. Console `objectmenu X Y`. Next: cook at THIS stove (a craft
+   as a queue step), washing (no hygiene need yet), the menu in other games (island, survival).
 5. Plan editing: drag to reorder your own (blue) steps, remove one (`nk-sims` queue).
 6. Sticky unlocks (`nk-toolbar` finding): `GameTool.available()` decides discovery once and the
    button stays (greyed with what it needs before); the cost stays with the order, which waits

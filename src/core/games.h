@@ -53,6 +53,9 @@ typedef struct {
     // With the dev UI off: true = every tool that isn't a dev tool (ToolPlace.devOnly,
     // action_registry.h) plus the listed ones; false = only the listed tools
     bool allTools;
+    // With a person selected, a left click on a thing opens what that person can do with it
+    // (src/ui/object_menu.h): sleep in this bed, eat that bread. Off: the click selects as usual
+    bool objectMenu;
 } GameDef;
 
 int GameCount(void);

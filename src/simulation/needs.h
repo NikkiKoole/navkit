@@ -57,4 +57,13 @@ extern int toiletDryDirtPerUse; // ... a toilet without water to flush it (setti
 extern bool toiletsPlumbed;     // mains water: every toilet flushes (off in survival: water nearby needed)
 int FindTrashBinFor(int moverIdx, ItemType trash);   // bin item index with room, or -1
 
+// Ordered uses (the object menu, action_queue.c): the player sends a mover to THIS bed, toilet
+// or tap; the need's own states do the rest. NeedUseWhyNot: NULL = it can, else why not
+// ("not tired", "in use", ...). NeedOrdered: the need it is on now was ordered (plan colour).
+typedef enum { NEED_USE_SLEEP, NEED_USE_TOILET, NEED_USE_TAP, NEED_USE_COUNT } NeedUse;
+bool FurnitureOffersUse(int furnitureIdx, NeedUse use);
+const char* NeedUseWhyNot(int moverIdx, int furnitureIdx, NeedUse use);
+bool NeedStartUseAt(int moverIdx, int furnitureIdx, NeedUse use);
+bool NeedOrdered(int moverIdx);
+
 #endif

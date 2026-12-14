@@ -126,6 +126,7 @@
 #include "render/inspector.c"
 #include "ui/dock.c"
 #include "render/play_hud.c"
+#include "ui/object_menu.c"
 #include "render/ui_panels.c"
 
 // UI systems

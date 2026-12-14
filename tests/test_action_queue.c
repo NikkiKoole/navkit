@@ -496,6 +496,145 @@ describe(resume_back_to_seat) {
 }
 
 // The plan (plan.h): one read-only list per mover, need / you asked / work / own idea
+// The object menu's commands (src/ui/object_menu.c): every verb that fits a cell, the needs'
+// uses aimed at THIS bed / toilet / tap
+static int FindCmd(const CellCommand* c, int n, int verb) {
+    for (int i = 0; i < n; i++) if (c[i].verb == verb) return i;
+    return -1;
+}
+static bool RunUntilFree(int maxTicks) {
+    for (int t = 0; t < maxTicks; t++) {
+        Tick(); NeedsTick(); ProcessFreetimeNeeds();
+        if (movers[0].freetimeState == FREETIME_NONE && !QueueBusy(0)) return true;
+    }
+    return false;
+}
+
+describe(object_menu_commands) {
+    it("a cell with two kinds of food: one eat and one pick up per kind, go here last") {
+        Setup(openFloor);
+        SpawnItem(3 * CELL_SIZE + 4.0f, 2 * CELL_SIZE + 4.0f, 0.0f, ITEM_BREAD);
+        CellCommand c[MAX_CELL_COMMANDS];
+        int n = QueueCommandsAt(0, 3, 2, 0, false, c, MAX_CELL_COMMANDS);
+        int eats = 0;
+        for (int i = 0; i < n; i++) if (c[i].verb == CMD_EAT) eats++;
+        expect(eats == 2);
+        expect(n > 0 && c[n - 1].verb == CMD_GO);
+        expect(strcmp(c[0].label, "Eat Berries") == 0 || strcmp(c[0].label, "Eat Bread") == 0);
+    }
+
+    it("a bed: Sleep greyed 'not tired' when rested; tired, it sleeps in THAT bed, not the nearer one") {
+        Setup(openFloor);
+        movers[0].hunger = 1.0f;
+        energyEnabled = true;
+        movers[0].energy = 1.0f;
+        int near = SpawnFurniture(2, 2, 0, FURNITURE_PLANK_BED, MAT_OAK);
+        int far = SpawnFurniture(12, 2, 0, FURNITURE_PLANK_BED, MAT_OAK);
+        (void)near;
+        CellCommand c[MAX_CELL_COMMANDS];
+        int n = QueueCommandsAt(0, 12, 2, 0, false, c, MAX_CELL_COMMANDS);
+        int s = FindCmd(c, n, CMD_SLEEP);
+        expect(s >= 0 && c[s].why && strcmp(c[s].why, "not tired") == 0);
+        char said[128];
+        expect(!QueueCommandRun(0, 12, 2, 0, &c[s], false, said, sizeof said));
+        expect(strstr(said, "not tired") != NULL);
+
+        movers[0].energy = 0.3f;
+        n = QueueCommandsAt(0, 12, 2, 0, false, c, MAX_CELL_COMMANDS);
+        s = FindCmd(c, n, CMD_SLEEP);
+        expect(s >= 0 && c[s].why == NULL);
+        expect(QueueCommandRun(0, 12, 2, 0, &c[s], false, said, sizeof said));
+        expect(strstr(said, "sleep in the Plank Bed") != NULL);
+        expect(movers[0].freetimeState == FREETIME_SEEKING_REST && movers[0].needTarget == far);
+        expect(NeedOrdered(0));
+        bool slept = false;
+        for (int t = 0; t < 20000 && !slept; t++) {
+            Tick(); NeedsTick(); ProcessFreetimeNeeds();
+            slept = movers[0].freetimeState == FREETIME_RESTING;
+        }
+        expect(slept && movers[0].needTarget == far && CellX() == 12);
+        MoverPlan p;
+        expect(BuildMoverPlan(0, &p) >= 1 && p.steps[0].source == PLAN_ORDER);   // you asked, not its own need
+    }
+
+    it("a toilet: used when told, even before the need would send it; 'in use' when someone is on it") {
+        Setup(openFloor);
+        movers[0].hunger = 1.0f;
+        bladderEnabled = true;
+        movers[0].bladder = 0.6f;
+        int wc = SpawnFurniture(9, 3, 0, FURNITURE_TOILET, MAT_OAK);
+        CellCommand c[MAX_CELL_COMMANDS];
+        int n = QueueCommandsAt(0, 9, 3, 0, false, c, MAX_CELL_COMMANDS);
+        int s = FindCmd(c, n, CMD_TOILET);
+        expect(s >= 0 && c[s].why == NULL);
+        furniture[wc].occupant = 5;
+        n = QueueCommandsAt(0, 9, 3, 0, false, c, MAX_CELL_COMMANDS);
+        s = FindCmd(c, n, CMD_TOILET);
+        expect(s >= 0 && c[s].why && strcmp(c[s].why, "in use") == 0);
+        furniture[wc].occupant = -1;
+        n = QueueCommandsAt(0, 9, 3, 0, false, c, MAX_CELL_COMMANDS);
+        s = FindCmd(c, n, CMD_TOILET);
+        char said[128];
+        expect(QueueCommandRun(0, 9, 3, 0, &c[s], false, said, sizeof said));
+        expect(RunUntilFree(20000));
+        expect(movers[0].bladder == 1.0f && furniture[wc].occupant == -1);
+        expect(!NeedOrdered(0));
+    }
+
+    it("a tap: drinks there when thirsty") {
+        Setup(openFloor);
+        movers[0].hunger = 1.0f;
+        thirstEnabled = true;
+        movers[0].thirst = 0.4f;
+        SpawnFurniture(10, 1, 0, FURNITURE_TAP, MAT_GRANITE);
+        CellCommand c[MAX_CELL_COMMANDS];
+        int n = QueueCommandsAt(0, 10, 1, 0, false, c, MAX_CELL_COMMANDS);
+        int s = FindCmd(c, n, CMD_DRINK_TAP);
+        expect(s >= 0 && c[s].why == NULL);
+        char said[128];
+        expect(QueueCommandRun(0, 10, 1, 0, &c[s], false, said, sizeof said));
+        expect(RunUntilFree(20000));
+        expect(movers[0].thirst > 0.4f);
+    }
+
+    it("Shift: sit first, then sleep; nothing can be added after the sleep") {
+        Setup(openFloor);
+        movers[0].hunger = 1.0f;
+        energyEnabled = true;
+        movers[0].energy = 0.3f;
+        SpawnFurniture(5, 2, 0, FURNITURE_CHAIR, MAT_OAK);
+        int bed = SpawnFurniture(12, 3, 0, FURNITURE_PLANK_BED, MAT_OAK);
+        char said[128];
+        expect(QueueCommandAt(0, 5, 2, 0, false, said, sizeof said));   // E on the chair: sit
+        CellCommand c[MAX_CELL_COMMANDS];
+        int n = QueueCommandsAt(0, 12, 3, 0, true, c, MAX_CELL_COMMANDS);
+        int s = FindCmd(c, n, CMD_SLEEP);
+        expect(s >= 0 && QueueCommandRun(0, 12, 3, 0, &c[s], true, said, sizeof said));
+        expect(strstr(said, "then sleep") != NULL);
+        expect(moverQueues[0].steps[moverQueues[0].count - 1].type == ACT_USE_FURNITURE);
+        n = QueueCommandsAt(0, 3, 2, 0, true, c, MAX_CELL_COMMANDS);
+        expect(!QueueCommandRun(0, 3, 2, 0, &c[0], true, said, sizeof said));
+        bool sat = false, slept = false;
+        for (int t = 0; t < 40000 && !slept; t++) {
+            Tick(); NeedsTick(); ProcessFreetimeNeeds();
+            if (QueueBusy(0) && CellX() == 5) sat = true;
+            slept = movers[0].freetimeState == FREETIME_RESTING && movers[0].needTarget == bed;
+        }
+        expect(sat && slept);
+    }
+
+    it("E on a bed it can't use now goes there (as before the menu)") {
+        Setup(openFloor);
+        movers[0].hunger = 1.0f;
+        energyEnabled = true;
+        movers[0].energy = 1.0f;
+        SpawnFurniture(12, 2, 0, FURNITURE_PLANK_BED, MAT_OAK);
+        char said[128];
+        expect(QueueCommandAt(0, 12, 2, 0, false, said, sizeof said));
+        expect(strstr(said, "go to 12,2") != NULL);
+    }
+}
+
 describe(mover_plan) {
     it("nothing to do: one idle step") {
         Setup(openFloor);
@@ -557,6 +696,7 @@ int main(int argc, char* argv[]) {
     test(follow_ups_and_interrupts);
     test(bottle_run);
     test(resume_back_to_seat);
+    test(object_menu_commands);
     test(mover_plan);
     return summary();
 }

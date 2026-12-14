@@ -7,6 +7,7 @@
 
 ## Recently active
 
+- **2026-12-14 Object menu (dollhouse)** (`ui/game-structure.md` step 7.4): with a person selected, a left click on a thing lists what fits (sleep in THIS bed, use THIS toilet, drink at THIS tap, sit, eat / pick up per kind, go here; greyed with the reason, Shift appends); sleep / toilet / tap hand over to the need aimed at that furniture; console `objectmenu X Y`; tests `object_menu_commands`.
 - **2026-12-14 Cheese past its target, stockpile slot cache** (`gameplay/autarky-chains.md` "Rot follows the temperature"): the slot cache now learns of freed room (a shelf eaten empty stayed "full"), until-N bills count their unhauled output, the hauler search skips town workers on shift elsewhere, split-unit pickups keep the slot; console `whyhaul`, `--describe-cell` lists items. Open: raw meat rot at the butcher (one worker)
 - **2026-12-13 Rot follows the temperature** (`gameplay/autarky-chains.md` "Rot follows the temperature"): town rule tempSpoil, rot halves per 10 C colder; a town year 58 -> 36 food rotted; stack ages averaged on merge (topped-up stacks rotted whole): 36 -> 16, no bread wasted; `town list` names what rotted
 - **2026-12-13 Town dairy (v140)** (`gameplay/autarky-chains.md` "Town dairy"): Dairy lot, its worker milks the pastures' cows into pots, cheese from the milk, people eat it; scenario towndairy; audit counts pot jobs' slots. A year: ~100 cheese meals; needs a home more (the town is short of hands)

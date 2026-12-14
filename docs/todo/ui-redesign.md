@@ -28,7 +28,8 @@ like a tab). User decisions, in the order they came:
   games do (pauses; new game with descriptions, save, load, keys, dev tools, quit). FPS and the
   profiler only with the dev UI.
 
-Still to do (proposed, not decided): click the world for what fits there (the context menu);
+Still to do (proposed, not decided): click the world for what fits there (the context menu;
+built for dollhouse 2026-12-14, `src/ui/object_menu.c`, see `ui/game-structure.md` step 7.4);
 regroup Structure (building / floors & levels / utilities); tool shape as its own choice (line,
 rect, brush, single); real icons for the stand-ins; the inspector and clock onto the dock; a
 start screen with the game list.

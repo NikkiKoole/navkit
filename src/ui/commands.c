@@ -767,6 +767,18 @@ static void RunSelect(const CmdValue* v) {
     Select(selectKinds[k], i);
     if (!SelectionValid()) Say(RED, "No %s %d", selectChoices[k], i);
 }
+// The menu on the thing clicked (src/ui/object_menu.c), from the console: lists what the
+// selected mover can do on the cell and opens the menu there (any game)
+static void RunObjectMenu(const CmdValue* v) {
+    if (selection.kind != SEL_MOVER || !SelectionValid()) { Say(RED, "objectmenu: select a mover first (select mover N)"); return; }
+    int x = v[0].i, y = v[1].i, z = currentViewZ;
+    CellCommand c[MAX_CELL_COMMANDS];
+    int n = QueueCommandsAt(selection.idx, x, y, z, false, c, MAX_CELL_COMMANDS);
+    if (n == 0) { Say(GRAY, "Nothing to do at %d,%d,%d", x, y, z); return; }
+    Say(WHITE, "%s: %s", MoverDisplayName(selection.idx), QueueCellName(x, y, z));
+    for (int i = 0; i < n; i++) Say(c[i].why ? GRAY : SKYBLUE, "  %s%s%s", c[i].label, c[i].why ? " - " : "", c[i].why ? c[i].why : "");
+    ObjectMenuTryOpen(selection.idx, x, y, z);
+}
 static void RunFollow(const CmdValue* v) {
     (void)v;
     // The hovered mover, else the selected one; nothing there: follow off
@@ -1223,6 +1235,9 @@ static const CommandDef commandTable[] = {
     { "select", "View", "Select a mover, animal, workshop, stockpile, ... by number (its panel opens), as a click does",
       2, { { .name = "kind", .type = CARG_CHOICE, .choices = selectChoices, .choiceCount = 7 },
            { .name = "n", .type = CARG_INT, .lo = 0, .hi = 1000000 } }, RunSelect, NULL },
+    { "objectmenu", "View", "What the selected mover can do on cell X Y (this level): lists it and opens the menu there, as a click does in dollhouse",
+      2, { { .name = "x", .type = CARG_INT, .lo = 0, .hi = 100000 }, { .name = "y", .type = CARG_INT, .lo = 0, .hi = 100000 } },
+      RunObjectMenu, NULL },
     { "follow", "View", "Camera follows the hovered (or selected) mover; again: off", 0, { { 0 } }, RunFollow, NULL },
     { "graph", "Pathfinding", "Build the HPA* graph", 0, { { 0 } }, RunGraph, NULL },
     { "findpath", "Pathfinding", "Find a path start -> goal with the current algorithm", 0, { { 0 } }, RunFindPath, NULL },

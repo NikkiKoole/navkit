@@ -2452,6 +2452,7 @@ int main(int argc, char** argv) {
         PROFILE_END(DrawUI);
 
         DrawInspectorPanel();       // the selected thing (after DrawUI: ui frame has begun)
+        ObjectMenuDraw();           // the menu on the thing clicked (src/ui/object_menu.c)
 
         // Pie menu overlay
         PieMenu_Draw();

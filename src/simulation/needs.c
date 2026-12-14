@@ -2010,11 +2010,87 @@ float MoverEnergyDrainPerGH(int moverIdx) {
     return drainPerGH;
 }
 
+// ---------------------------------------------------------------------------
+// Ordered uses (the object menu, action_queue.c): the player picks THIS bed, toilet or tap.
+// The need's own states do the rest (walk, use, release), as if the mover had chosen it.
+// ---------------------------------------------------------------------------
+
+static uint8_t needOrderedSeek[MAX_MOVERS];   // the seek state an order started (0: none). Not saved:
+                                              // after a load the need shows as its own
+
+static int NeedUseSeekState(NeedUse use) {
+    switch (use) {
+        case NEED_USE_SLEEP:  return FREETIME_SEEKING_REST;
+        case NEED_USE_TOILET: return FREETIME_SEEKING_TOILET;
+        case NEED_USE_TAP:    return FREETIME_SEEKING_TAP;
+        default:              return FREETIME_NONE;
+    }
+}
+
+bool FurnitureOffersUse(int f, NeedUse use) {
+    if (f < 0 || f >= MAX_FURNITURE || !furniture[f].active) return false;
+    const FurnitureDef* def = GetFurnitureDef(furniture[f].type);
+    switch (use) {
+        case NEED_USE_SLEEP:  return (def->capabilities & CAP_SLEEPING) != 0 && def->restRate > 0.0f;
+        case NEED_USE_TOILET: return (def->capabilities & CAP_TOILET) != 0;
+        case NEED_USE_TAP:    return furniture[f].type == FURNITURE_TAP;   // as the thirst search: taps only
+        default:              return false;
+    }
+}
+
+const char* NeedUseWhyNot(int moverIdx, int f, NeedUse use) {
+    if (moverIdx < 0 || moverIdx >= moverCount || !movers[moverIdx].active) return "nobody";
+    if (!FurnitureOffersUse(f, use)) return "can't";
+    const Mover* m = &movers[moverIdx];
+    if (!NeedMayUseFurniture(moverIdx, f) || !TownMayUseFurniture(f, moverIdx)) return "someone else's";
+    switch (use) {
+        case NEED_USE_SLEEP:
+            if (!energyEnabled || m->energy >= balance.energyWakeThreshold) return "not tired";
+            if (!FurnitureHasRoom(f) && !FurnitureReservedBy(f, moverIdx)) return "taken";
+            return NULL;
+        case NEED_USE_TOILET:
+            if (!bladderEnabled || m->bladder >= 0.95f) return "doesn't need to go";
+            if (furniture[f].occupant != -1 && furniture[f].occupant != moverIdx) return "in use";
+            return NULL;
+        case NEED_USE_TAP:
+            if (!thirstEnabled || m->thirst >= 0.95f) return "not thirsty";
+            if (furniture[f].occupant != -1 && furniture[f].occupant != moverIdx) return "in use";
+            return NULL;
+        default: return "can't";
+    }
+}
+
+bool NeedStartUseAt(int moverIdx, int f, NeedUse use) {
+    if (NeedUseWhyNot(moverIdx, f, use)) return false;
+    Mover* m = &movers[moverIdx];
+    m->goal = (Point){ furniture[f].x, furniture[f].y, furniture[f].z };
+    m->needTarget = f;
+    m->freetimeState = NeedUseSeekState(use);
+    if (use == NEED_USE_SLEEP) ReserveFurniture(f, moverIdx);
+    else furniture[f].occupant = moverIdx;
+    StartSeekClock(m);                         // the toilet and tap seeks time the walk
+    if (use == NEED_USE_SLEEP) m->needProgress = 0.0f;   // the rest seek counts up from 0
+    m->needsRepath = true;
+    needOrderedSeek[moverIdx] = (uint8_t)m->freetimeState;
+    EventLog("Mover %d ordered: %s furniture %d (%s)", moverIdx, m->freetimeState == FREETIME_SEEKING_REST ? "sleep at"
+             : m->freetimeState == FREETIME_SEEKING_TOILET ? "toilet at" : "drink at", f, GetFurnitureDef(furniture[f].type)->name);
+    return true;
+}
+
+bool NeedOrdered(int moverIdx) {
+    if (moverIdx < 0 || moverIdx >= MAX_MOVERS || !needOrderedSeek[moverIdx]) return false;
+    int s = movers[moverIdx].freetimeState, seek = needOrderedSeek[moverIdx];
+    return s == seek || (seek == FREETIME_SEEKING_REST && s == FREETIME_RESTING) ||
+           (seek == FREETIME_SEEKING_TOILET && s == FREETIME_USING_TOILET) ||
+           (seek == FREETIME_SEEKING_TAP && s == FREETIME_DRINKING_TAP);
+}
+
 void ProcessFreetimeNeeds(void) {
     BuildForageClaims();
     for (int i = 0; i < moverCount; i++) {
         Mover* m = &movers[i];
         if (!m->active) continue;
+        if (!NeedOrdered(i)) needOrderedSeek[i] = 0;   // the ordered use is over: what comes next is its own
         int before = m->freetimeState;
         ProcessMoverFreetime(m, i);
         // A need just ended (ate, drank, woke, gave up a search): weigh the other needs

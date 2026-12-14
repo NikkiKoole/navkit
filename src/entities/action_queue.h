@@ -37,6 +37,9 @@ typedef enum {            // append only: saves store the number
     ACT_RIDE_WIDE,        // a 2-wide cart (widetrack.h): walk to the platform cell (x, y, z) of stop
                           // target, wait, board, ride to stop pad, get off. duration: 1 once arrived
                           // on the platform (the walk part is done)
+    ACT_USE_FURNITURE,    // hand over to the need at the target furniture (pad = NeedUse, needs.h:
+                          // sleep in the bed, use the toilet, drink at the tap): the queue ends
+                          // there, the need's own states walk, use and let go. Always last.
     ACT_TYPE_COUNT
 } ActionType;
 
@@ -145,6 +148,9 @@ static inline MoverAction ActRideWide(int fromStop, int toStop, int platX, int p
     return (MoverAction){ .type = ACT_RIDE_WIDE, .targetKind = ATGT_CELL, .x = (int16_t)platX, .y = (int16_t)platY,
                           .z = (int16_t)platZ, .target = fromStop, .pad = (int16_t)toStop };
 }
+static inline MoverAction ActUseFurniture(int f, int needUse) {
+    return (MoverAction){ .type = ACT_USE_FURNITURE, .targetKind = ATGT_FURNITURE, .target = f, .pad = (int16_t)needUse };
+}
 static inline MoverAction ActWait(float gameSeconds) {
     return (MoverAction){ .type = ACT_WAIT, .duration = gameSeconds, .target = -1 };
 }
@@ -156,6 +162,24 @@ static inline MoverAction ActWait(float gameSeconds) {
 // to a running player queue instead of replacing it. A job or a need it was busy with is
 // dropped. Fills *said with what it will do ("Kira: eat Berries"). False: nothing to do there.
 bool QueueCommandAt(int moverIdx, int x, int y, int z, bool append, char* said, int saidLen);
+// Every command that fits the cell, in the order E would pick (the object menu lists them:
+// src/ui/object_menu.c; append: as Shift would add it). A command it can't do now has why
+// set ("not tired", "in use"): shown greyed with the reason. QueueCommandRun does one.
+typedef enum {
+    CMD_SEARCH_BIN, CMD_EAT, CMD_CASH_IN, CMD_PICK_UP_MONEY, CMD_PICK_UP, CMD_SIT,
+    CMD_SLEEP, CMD_TOILET, CMD_DRINK_TAP, CMD_GO, CMD_COUNT
+} CellCommandVerb;
+typedef struct {
+    uint8_t verb;         // CellCommandVerb
+    int target;           // item / furniture index (-1: the cell)
+    char label[40];       // "Eat Bread", "Sleep", "Go here"
+    const char* why;      // NULL: can do it now; else why not (static text)
+} CellCommand;
+#define MAX_CELL_COMMANDS 8
+int QueueCommandsAt(int moverIdx, int x, int y, int z, bool append, CellCommand* out, int max);
+bool QueueCommandRun(int moverIdx, int x, int y, int z, const CellCommand* c, bool append, char* said, int saidLen);
+// What is on the cell, for the menu's header ("Double Bed", "Bread", "Here"); "" = nothing
+const char* QueueCellName(int x, int y, int z);
 // "Walk to Chair > [Sit] > Wait" (the current step in brackets), "" when no queue runs
 void QueueDescribe(int moverIdx, char* buf, int len);
 // Ride a 2-wide cart from stop to stop (widetrack.h): a player queue (a job or need it was busy

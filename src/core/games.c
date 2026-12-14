@@ -822,7 +822,7 @@ static const GameDef games[] = {
     {"survival",  "Survival",  "One settler, 128x128 wilderness, fog of war: starve, dehydrate or freeze",
                   StartSurvival,  false, false, TOOLS(survivalTools), false},
     {"dollhouse", "Dollhouse", "Two people in a small apartment: needs and mood, nobody dies",
-                  StartDollhouse, true,  true,  TOOLS(dollhouseTools), true},
+                  StartDollhouse, true,  true,  TOOLS(dollhouseTools), true, true},
     {"island",    "Island",    "Three settlers wash ashore on an island grown from the seed: rivers, forest, moor; survival rules",
                   StartIsland,    false, false, TOOLS(survivalTools), false},
     {"sandbox",   "Sandbox",   "Flat empty map, no needs, every tool: draw, build and test freely",

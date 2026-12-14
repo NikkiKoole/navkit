@@ -74,8 +74,8 @@ for every order tool), the dock layer (`src/ui/dock.c`), speed bar, game menu (E
 locked tools greyed with what they need.
 
 **Left, roughly in order:**
-1. **Object menu on the thing clicked** (cook at THIS stove; Shift appends to the selected
-   person's plan). E already queues what fits the cell; this makes it a visible menu.
+1. **Object menu on the thing clicked**: built for dollhouse 2026-12-14 (sleep / toilet / drink /
+   sit / eat / pick up / go, Shift appends). Next for it: cook at THIS stove, other games.
 2. **Sticky unlocks**: once a tool was available it stays (greyed with what it needs); today
    `GameToolStateOf` asks `available()` every frame, so a button locks again when you spend below it.
 3. Job labels that read badly ("Deliver To Ws Carcass"): a `JobPlanLabel` per job type.

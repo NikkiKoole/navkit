@@ -23,6 +23,7 @@
 #include <string.h>
 #include <math.h>
 #include <stdlib.h>
+#include <stdarg.h>
 #include "../simulation/floordirt.h"
 
 MoverQueue moverQueues[MAX_MOVERS];
@@ -493,6 +494,18 @@ void QueueTick(int moverIdx) {
     for (int guard = 0; guard < MAX_MOVER_ACTIONS; guard++) {
         if (q->current >= q->count) { QueueFinish(moverIdx); return; }
         MoverAction* a = &q->steps[q->current];
+        if (a->type == ACT_USE_FURNITURE) {   // the need takes over (needs.c): the queue ends here
+            int f = a->target;
+            NeedUse use = (NeedUse)a->pad;
+            bool player = q->source == QUEUE_FROM_PLAYER;
+            QueueEnd(moverIdx);
+            const char* why = NeedUseWhyNot(moverIdx, f, use);
+            if (why || !NeedStartUseAt(moverIdx, f, use)) {
+                if (player) AddMessage(TextFormat("%s: %s", MoverDisplayName(moverIdx), why ? why : "can't"), GRAY);
+                MoverGetRidOfTrash(&movers[moverIdx], moverIdx);
+            }
+            return;
+        }
         StepResult r = STEP_FAILED;
         switch (a->type) {
             case ACT_WALK_TO: r = QStepWalkTo(moverIdx, a); break;
@@ -541,6 +554,7 @@ const char* QueueStepName(int moverIdx) {
         case ACT_STOW:         return "Putting it away";
         case ACT_CASH_IN:      return "Cashing in cans";
         case ACT_TIDY:         return "Tidying up";
+        case ACT_USE_FURNITURE: return TextFormat("Going to the %s", what);
         case ACT_RIDE_WIDE:
             switch (WideRideState(moverIdx)) {
                 case WT_RIDE_WAITING: return TextFormat("Waiting for the cart at stop %d", a->target);
@@ -575,6 +589,7 @@ static const char* StepLabel(const MoverAction* a) {
         case ACT_CASH_IN:      return "Cash in";
         case ACT_TIDY:         return "Tidy";
         case ACT_RIDE_WIDE:    return TextFormat("Ride %d>%d", a->target, a->pad);
+        case ACT_USE_FURNITURE: return a->pad == NEED_USE_SLEEP ? "Sleep" : a->pad == NEED_USE_TOILET ? "Toilet" : "Drink";
         default:          return "?";
     }
 }
@@ -608,80 +623,184 @@ static void DropCurrentBusiness(int moverIdx) {
     }
 }
 
-// The item on cell (x,y,z) a command means: food first, then anything not fixed in place
-static int ItemForCommand(int moverIdx, int x, int y, int z) {
-    int best = -1;
+static bool QItemOnCell(const Item* it, int x, int y, int z) {
+    return (int)(it->x / CELL_SIZE) == x && (int)(it->y / CELL_SIZE) == y && (int)it->z == z;
+}
+
+__attribute__((format(printf, 7, 8)))
+static CellCommand* QAddCommand(CellCommand* out, int* n, int max, int verb, int target, const char* why, const char* fmt, ...) {
+    if (*n >= max) return NULL;
+    CellCommand* c = &out[(*n)++];
+    c->verb = (uint8_t)verb;
+    c->target = target;
+    c->why = why;
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(c->label, sizeof c->label, fmt, ap);
+    va_end(ap);
+    return c;
+}
+
+// Commands for the items on a cell, one per kind of thing (two Breads: one "Eat Bread")
+static void QItemCommands(int moverIdx, int x, int y, int z, int pass, CellCommand* out, int* n, int max) {
+    bool seen[ITEM_TYPE_COUNT] = { false };
     for (int i = 0; i < itemHighWaterMark; i++) {
         const Item* it = &items[i];
         if (!it->active || (it->state != ITEM_ON_GROUND && it->state != ITEM_IN_STOCKPILE)) continue;
-        if ((int)(it->x / CELL_SIZE) != x || (int)(it->y / CELL_SIZE) != y || (int)it->z != z) continue;
+        if (it->type == ITEM_TRASH_BIN || !QItemOnCell(it, x, y, z)) continue;
         if (it->reservedBy != -1 && it->reservedBy != moverIdx) continue;
-        if (ItemIsEdible(it->type) && it->condition != CONDITION_ROTTEN) return i;
-        if (best < 0 && !(itemDefs[it->type].flags & IF_FIXED)) best = i;
+        if (seen[it->type]) continue;
+        bool food = ItemIsEdible(it->type) && it->condition != CONDITION_ROTTEN;
+        bool money = ItemIsMoney(it->type);
+        bool loose = !(itemDefs[it->type].flags & IF_FIXED);
+        const char* why = MoverCanAfford(moverIdx, i) ? NULL : "can't pay";
+        if (pass == 0 && food) {
+            seen[it->type] = true;
+            QAddCommand(out, n, max, CMD_EAT, i, why, "Eat %s", ItemName(it->type));
+        } else if (pass == 1 && money) {
+            char mb[24];
+            seen[it->type] = true;
+            QAddCommand(out, n, max, CMD_PICK_UP_MONEY, i, NULL, "Pick up %s", MoneyFormat(it->stackCount, mb, sizeof mb));
+        } else if (pass == 2 && loose && !money) {
+            seen[it->type] = true;
+            QAddCommand(out, n, max, CMD_PICK_UP, i, why, "Pick up %s", ItemName(it->type));
+        }
     }
-    return best;
 }
 
-bool QueueCommandAt(int moverIdx, int x, int y, int z, bool append, char* said, int saidLen) {
+int QueueCommandsAt(int moverIdx, int x, int y, int z, bool append, CellCommand* out, int max) {
+    int n = 0;
+    if (moverIdx < 0 || moverIdx >= moverCount || !movers[moverIdx].active) return 0;
+    if (x < 0 || x >= gridWidth || y < 0 || y >= gridHeight || z < 0 || z >= gridDepth) return 0;
+    MoverQueue* q = &moverQueues[moverIdx];
+    bool adding = append && QueueBusy(moverIdx) && q->source == QUEUE_FROM_PLAYER;
+
+    // The order E picks in: a bin to search, food, a bottle machine, money, a thing, a seat,
+    // the bed / toilet / tap, the ground
+    for (int i = 0; i < itemHighWaterMark; i++)
+        if (items[i].active && items[i].type == ITEM_TRASH_BIN && items[i].state == ITEM_ON_GROUND && QItemOnCell(&items[i], x, y, z)) {
+            QAddCommand(out, &n, max, CMD_SEARCH_BIN, i, NULL, "Search the bin");
+            break;
+        }
+    QItemCommands(moverIdx, x, y, z, 0, out, &n, max);
+    int f = GetFurnitureAt(x, y, z);
+    if (f >= 0 && furniture[f].type == FURNITURE_BOTTLE_MACHINE)
+        QAddCommand(out, &n, max, CMD_CASH_IN, f, MoverDepositUnits(moverIdx) == 0 && !adding ? "no cans to hand in" : NULL, "Cash in the cans");
+    QItemCommands(moverIdx, x, y, z, 1, out, &n, max);
+    QItemCommands(moverIdx, x, y, z, 2, out, &n, max);
+    if (f >= 0 && (GetFurnitureDef(furniture[f].type)->capabilities & CAP_SEATING)) {
+        const char* why = NULL;
+        if (!FurnitureHasRoom(f) && q->seat != f) why = "taken";
+        else if (adding && q->seat >= 0 && q->seat != f) why = "one seat per plan";
+        QAddCommand(out, &n, max, CMD_SIT, f, why, "Sit");
+    }
+    static const struct { NeedUse use; int verb; const char* label; } uses[] = {
+        { NEED_USE_SLEEP, CMD_SLEEP, "Sleep" }, { NEED_USE_TOILET, CMD_TOILET, "Use the toilet" },
+        { NEED_USE_TAP, CMD_DRINK_TAP, "Drink" },
+    };
+    for (int u = 0; u < (int)(sizeof uses / sizeof uses[0]); u++)
+        if (FurnitureOffersUse(f, uses[u].use))
+            QAddCommand(out, &n, max, uses[u].verb, f, NeedUseWhyNot(moverIdx, f, uses[u].use), "%s", uses[u].label);
+    if (IsCellWalkableAt(z, y, x)) QAddCommand(out, &n, max, CMD_GO, -1, NULL, "Go here");
+    return n;
+}
+
+const char* QueueCellName(int x, int y, int z) {
+    if (x < 0 || x >= gridWidth || y < 0 || y >= gridHeight || z < 0 || z >= gridDepth) return "";
+    int f = GetFurnitureAt(x, y, z);
+    if (f >= 0) return GetFurnitureDef(furniture[f].type)->name;
+    for (int i = 0; i < itemHighWaterMark; i++)
+        if (items[i].active && (items[i].state == ITEM_ON_GROUND || items[i].state == ITEM_IN_STOCKPILE) && QItemOnCell(&items[i], x, y, z))
+            return ItemName(items[i].type);
+    return IsCellWalkableAt(z, y, x) ? "Here" : "";
+}
+
+static NeedUse QVerbUse(int verb) {
+    return verb == CMD_SLEEP ? NEED_USE_SLEEP : verb == CMD_TOILET ? NEED_USE_TOILET : NEED_USE_TAP;
+}
+
+bool QueueCommandRun(int moverIdx, int x, int y, int z, const CellCommand* c, bool append, char* said, int saidLen) {
     said[0] = '\0';
-    if (moverIdx < 0 || moverIdx >= moverCount || !movers[moverIdx].active) return false;
-    if (x < 0 || x >= gridWidth || y < 0 || y >= gridHeight || z < 0 || z >= gridDepth) return false;
+    if (moverIdx < 0 || moverIdx >= moverCount || !movers[moverIdx].active || !c) return false;
     MoverQueue* q = &moverQueues[moverIdx];
     bool adding = append && QueueBusy(moverIdx) && q->source == QUEUE_FROM_PLAYER;
     const char* who = MoverDisplayName(moverIdx);
+    if (c->why) { snprintf(said, (size_t)saidLen, "%s: %s", who, c->why); return false; }
+    if (adding && q->count > 0 && q->steps[q->count - 1].type == ACT_USE_FURNITURE) {
+        snprintf(said, (size_t)saidLen, "%s: nothing can come after that", who);
+        return false;
+    }
 
-    // What is there: a bin to search, an item, a seat, ground
-    int bin = -1;
-    for (int i = 0; i < itemHighWaterMark && bin < 0; i++)
-        if (items[i].active && items[i].type == ITEM_TRASH_BIN && items[i].state == ITEM_ON_GROUND &&
-            (int)(items[i].x / CELL_SIZE) == x && (int)(items[i].y / CELL_SIZE) == y && (int)items[i].z == z) bin = i;
-    int item = ItemForCommand(moverIdx, x, y, z);
-    int f = GetFurnitureAt(x, y, z);
-    bool machine = f >= 0 && furniture[f].type == FURNITURE_BOTTLE_MACHINE;
-    bool seat = f >= 0 && (GetFurnitureDef(furniture[f].type)->capabilities & CAP_SEATING) &&
-                (FurnitureHasRoom(f) || q->seat == f);
-    bool ground = IsCellWalkableAt(z, y, x);
-    if (bin < 0 && item < 0 && !seat && !machine && !ground) return false;
-    if (seat && adding && q->seat >= 0 && q->seat != f) { snprintf(said, (size_t)saidLen, "%s: one seat per queue", who); return false; }
-
+    int item = -1, f = -1;
     MoverAction steps[4];
     int n = 0;
-    const char* doing;
-    if (bin >= 0) {
-        steps[n++] = ActWalkToItem(bin, false);
-        steps[n++] = ActSearchBin(bin);
-        doing = "search the bin";
-        item = -1;   // nothing to reserve: the search takes what it finds
-    } else if (item >= 0 && ItemIsEdible(items[item].type)) {
-        steps[n++] = ActWalkToItem(item, false);
-        steps[n++] = ActPickUp(item, false);
-        steps[n++] = ActEatHeld();
-        doing = TextFormat("eat %s", ItemName(items[item].type));
-    } else if (machine) {
-        int cans = MoverDepositUnits(moverIdx);
-        if (cans == 0 && !adding) { snprintf(said, (size_t)saidLen, "%s: no cans to hand in", who); return false; }
-        steps[n++] = ActWalkToFurniture(f, false);
-        steps[n++] = ActCashIn(f);
-        doing = cans > 0 ? TextFormat("cash in %d can%s", cans, cans == 1 ? "" : "s") : "cash in the cans";
-        item = -1;
-    } else if (item >= 0 && ItemIsMoney(items[item].type)) {
-        char mb[24];
-        steps[n++] = ActWalkToItem(item, false);
-        steps[n++] = ActPickUp(item, false);   // straight into the purse
-        doing = TextFormat("pick up %s", MoneyFormat(items[item].stackCount, mb, sizeof mb));
-    } else if (item >= 0) {
-        steps[n++] = ActWalkToItem(item, false);
-        steps[n++] = ActPickUp(item, false);
-        steps[n++] = ActStowHeld();   // into the bag if there's room, else it stays in the hand
-        doing = TextFormat("pick up %s", ItemName(items[item].type));
-    } else if (seat) {
-        steps[n++] = ActWalkToFurniture(f, false);
-        steps[n++] = ActSit(f, false);
-        steps[n++] = ActWait(GameHoursToGameSeconds(QUEUE_SIT_WHILE_GH));
-        doing = TextFormat("sit on the %s", GetFurnitureDef(furniture[f].type)->name);
-    } else {
-        steps[n++] = ActWalkToCell(x, y, z, false);
-        doing = TextFormat("go to %d,%d", x, y);
+    const char* doing = "";
+    switch (c->verb) {
+        case CMD_SEARCH_BIN:
+            steps[n++] = ActWalkToItem(c->target, false);
+            steps[n++] = ActSearchBin(c->target);
+            doing = "search the bin";
+            break;
+        case CMD_EAT:
+            item = c->target;
+            steps[n++] = ActWalkToItem(item, false);
+            steps[n++] = ActPickUp(item, false);
+            steps[n++] = ActEatHeld();
+            doing = TextFormat("eat %s", ItemName(items[item].type));
+            break;
+        case CMD_CASH_IN: {
+            int cans = MoverDepositUnits(moverIdx);
+            steps[n++] = ActWalkToFurniture(c->target, false);
+            steps[n++] = ActCashIn(c->target);
+            doing = cans > 0 ? TextFormat("cash in %d can%s", cans, cans == 1 ? "" : "s") : "cash in the cans";
+            break;
+        }
+        case CMD_PICK_UP_MONEY: {
+            char mb[24];
+            item = c->target;
+            steps[n++] = ActWalkToItem(item, false);
+            steps[n++] = ActPickUp(item, false);   // straight into the purse
+            doing = TextFormat("pick up %s", MoneyFormat(items[item].stackCount, mb, sizeof mb));
+            break;
+        }
+        case CMD_PICK_UP:
+            item = c->target;
+            steps[n++] = ActWalkToItem(item, false);
+            steps[n++] = ActPickUp(item, false);
+            steps[n++] = ActStowHeld();   // into the bag if there's room, else it stays in the hand
+            doing = TextFormat("pick up %s", ItemName(items[item].type));
+            break;
+        case CMD_SIT:
+            f = c->target;
+            steps[n++] = ActWalkToFurniture(f, false);
+            steps[n++] = ActSit(f, false);
+            steps[n++] = ActWait(GameHoursToGameSeconds(QUEUE_SIT_WHILE_GH));
+            doing = TextFormat("sit on the %s", GetFurnitureDef(furniture[f].type)->name);
+            break;
+        case CMD_SLEEP: case CMD_TOILET: case CMD_DRINK_TAP: {
+            NeedUse use = QVerbUse(c->verb);
+            const char* fname = GetFurnitureDef(furniture[c->target].type)->name;
+            doing = use == NEED_USE_SLEEP ? TextFormat("sleep in the %s", fname)
+                  : use == NEED_USE_TOILET ? "use the toilet" : TextFormat("drink at the %s", fname);
+            if (!adding) {   // the need does it from here (needs.c): its walk, its use
+                DropCurrentBusiness(moverIdx);
+                QueueReset(moverIdx);
+                if (!NeedStartUseAt(moverIdx, c->target, use)) {
+                    const char* why = NeedUseWhyNot(moverIdx, c->target, use);
+                    snprintf(said, (size_t)saidLen, "%s: %s", who, why ? why : "can't");
+                    return false;
+                }
+                snprintf(said, (size_t)saidLen, "%s: %s", who, doing);
+                return true;
+            }
+            steps[n++] = ActUseFurniture(c->target, use);   // after what was queued: the need takes over there
+            break;
+        }
+        case CMD_GO:
+            steps[n++] = ActWalkToCell(x, y, z, false);
+            doing = TextFormat("go to %d,%d", x, y);
+            break;
+        default: return false;
     }
     if (item >= 0 && !MoverCanAfford(moverIdx, item)) {
         char mb[24];
@@ -690,6 +809,8 @@ bool QueueCommandAt(int moverIdx, int x, int y, int z, bool append, char* said, 
         return false;
     }
     if (adding && q->count + n > MAX_MOVER_ACTIONS) { snprintf(said, (size_t)saidLen, "%s: queue is full", who); return false; }
+    char doingBuf[96];   // TextFormat's buffer may be reused by what comes next
+    snprintf(doingBuf, sizeof doingBuf, "%s", doing);
 
     if (!adding) {
         DropCurrentBusiness(moverIdx);
@@ -697,11 +818,25 @@ bool QueueCommandAt(int moverIdx, int x, int y, int z, bool append, char* said, 
     }
     for (int i = 0; i < n; i++) QueuePush(moverIdx, steps[i]);
     if (item >= 0 && items[item].reservedBy == -1) ReserveItem(item, moverIdx);
-    if (seat && q->seat != f) { ReserveFurniture(f, moverIdx); q->seat = f; }
+    if (f >= 0 && q->seat != f) { ReserveFurniture(f, moverIdx); q->seat = f; }
     if (!adding) QueueStart(moverIdx, QUEUE_FROM_PLAYER);
-    snprintf(said, (size_t)saidLen, "%s: %s%s", who, adding ? "then " : "", doing);
-    EventLog("Mover %d player command: %s%s", moverIdx, adding ? "then " : "", doing);
+    snprintf(said, (size_t)saidLen, "%s: %s%s", who, adding ? "then " : "", doingBuf);
+    EventLog("Mover %d player command: %s%s", moverIdx, adding ? "then " : "", doingBuf);
     return true;
+}
+
+bool QueueCommandAt(int moverIdx, int x, int y, int z, bool append, char* said, int saidLen) {
+    said[0] = '\0';
+    CellCommand cmds[MAX_CELL_COMMANDS];
+    int n = QueueCommandsAt(moverIdx, x, y, z, append, cmds, MAX_CELL_COMMANDS);
+    if (n == 0) return false;
+    // The first command, as E always picked; it passes over a taken seat and a bed / toilet /
+    // tap it can't use now (to the ground: go there). Other reasons are said ("can't pay").
+    int pick = 0;
+    while (pick < n - 1 && cmds[pick].why &&
+           ((cmds[pick].verb == CMD_SIT && strcmp(cmds[pick].why, "taken") == 0) ||
+            cmds[pick].verb == CMD_SLEEP || cmds[pick].verb == CMD_TOILET || cmds[pick].verb == CMD_DRINK_TAP)) pick++;
+    return QueueCommandRun(moverIdx, x, y, z, &cmds[pick], append, said, saidLen);
 }
 
 bool QueueRideWide(int moverIdx, int fromStop, int toStop, char* said, int saidLen) {

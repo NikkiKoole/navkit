@@ -25,6 +25,7 @@
 #include "../world/pipes.h"
 #include "../world/mechanisms.h"
 #include "../render/play_hud.h"   // the bottom bar's keys
+#include "../ui/object_menu.h"
 
 // Forward declaration
 void HandleInput(void);
@@ -3062,7 +3063,10 @@ void HandleInput(void) {
     // ========================================================================
     
     if (CheckKey(KEY_ESCAPE)) {
-        if (GameMenuIsOpen()) {
+        if (ObjectMenuIsOpen()) {
+            ObjectMenuClose();   // the menu on the thing clicked first: the person stays selected
+            return;
+        } else if (GameMenuIsOpen()) {
             shouldQuit = true;   // Esc on the open menu quits (user's call 2026-12-04); Space continues
             return;
         } else if (inputAction != ACTION_NONE || inputMode != MODE_NORMAL) {
@@ -3131,6 +3135,17 @@ void HandleInput(void) {
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !frontViewMode) {
                 Vector2 mw = ScreenToWorld(GetMousePosition());
                 Selection pick = PickSelectionAt(mw.x, mw.y, z);
+                // With a person selected (games with GameDef.objectMenu): a click on a thing opens
+                // what the person can do with it (src/ui/object_menu.c); a click on another person
+                // selects them; a click on nothing just closes an open menu
+                bool menuWasOpen = ObjectMenuIsOpen();
+                ObjectMenuClose();
+                if (ObjectMenuWanted() && pick.kind != SEL_MOVER && pick.kind != SEL_ANIMAL &&
+                    ObjectMenuTryOpen(selection.idx, gx, gy, z)) {
+                    selectClickHeld = true;
+                    return;
+                }
+                if (menuWasOpen && pick.kind == SEL_NONE) { selectClickHeld = true; return; }
                 if (pick.kind != SEL_NONE) {
                     Select(pick.kind, pick.idx);
                     selectClickHeld = true;

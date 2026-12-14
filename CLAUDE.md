@@ -264,7 +264,9 @@ Left-click in normal mode selects a mover, animal, workshop, stockpile or bluepr
 plus buttons. Actions behind buttons live in `selection.c` (`ToggleMoverDraft`, `WorkshopAddBill`,
 ...) and the old hover keys call the same functions, so keys and buttons can't drift apart.
 With a mover selected, **E** puts what fits the cell under the mouse in its action queue (eat
-that, sit there, go there; Shift+E appends): `src/entities/action_queue.c`.
+that, sit there, go there; Shift+E appends): `src/entities/action_queue.c`. In games with
+`GameDef.objectMenu` (dollhouse) a left click on a thing opens the menu of everything that fits
+(`QueueCommandsAt`, `src/ui/object_menu.c`: sleep in this bed, use this toilet, eat that, ...).
 New per-entity actions go there too; object-level ones as a row in the `SelectionVerb` table
 (name, label, key, run): the hover keys, the inspector's button row and the `?` help panel read it.
 

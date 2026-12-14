@@ -8,6 +8,7 @@
 #include "furniture.h"
 #include "action_queue.h"
 #include "talk.h"
+#include "../simulation/needs.h"
 #include "../world/grid.h"
 #include <stdio.h>
 #include <string.h>
@@ -102,7 +103,8 @@ int BuildMoverPlan(int moverIdx, MoverPlan* out) {
     // 1. A need it is seeing to cuts in front of everything
     PlanNeedRow nr;
     if (PlanNeedRowFor(m->freetimeState, &nr)) {
-        PlanStep* s = PlanAdd(out, (PlanSource)nr.source, nr.what);
+        PlanSource src = NeedOrdered(moverIdx) ? PLAN_ORDER : (PlanSource)nr.source;   // you sent it (object menu)
+        PlanStep* s = PlanAdd(out, src, nr.what);
         if (s) { s->need = nr.need; if (nr.seeking) PlanTargetGoal(s, m); }
     }
 
