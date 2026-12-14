@@ -1358,6 +1358,9 @@ static void ConsoleTrampoline(int argc, const char** argv) {
     if (d) RunArgv(d, argc, argv);
 }
 
+// Past the limit the last rows were silently not commands (2026-12-14: spawnmovers, find)
+_Static_assert(COMMAND_COUNT + 4 <= CON_MAX_COMMANDS, "command table outgrew the console: raise CON_MAX_COMMANDS (console.h)");
+
 void Commands_RegisterWithConsole(void) {
     // The console keeps a pointer to the help text: usage + help, made once per row
     static char helpText[COMMAND_COUNT][320];

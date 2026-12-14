@@ -3,6 +3,7 @@
 #include "../game_state.h"
 #include "../entities/mover.h"
 #include "../entities/jobs.h"
+#include "../entities/action_queue.h"
 #include "time.h"
 #include "../simulation/balance.h"
 #include <stdio.h>
@@ -18,11 +19,13 @@ typedef enum {
     DB_TOILET,
     DB_WARM,         // standing at a fire
     DB_IDLE,         // no job, no need
+    DB_FREE,         // an action queue that isn't about a need: home life (relax, tidy, look out),
+                     // sitting or walking on the player's order, searching bins, a cart ride
     DB_COUNT
 } DayBucket;
 
 static const char* bucketNames[DB_COUNT] = {
-    "sleep", "work", ">work", ">needs", "eat", "drink", "toilet", "warm", "idle"
+    "sleep", "work", ">work", ">needs", "eat", "drink", "toilet", "warm", "idle", "free"
 };
 
 // >needs split by what the mover walks to
@@ -45,14 +48,30 @@ static DayRecord days[DB_MAX_DAYS];
 static int firstDay = -1;
 static float lastX[MAX_MOVERS], lastY[MAX_MOVERS], lastZ[MAX_MOVERS];
 static int lastState[MAX_MOVERS], lastJob[MAX_MOVERS];
+static bool lastQueueEat[MAX_MOVERS];   // on a queue's eat step last tick (a meal starts when it gets there)
+
+// An action queue by the step it is on: eating (and lingering at the table) is eat; getting
+// there for a meal still to come is walking to food; the rest is free time
+static bool QStepIsEat(int moverIdx) {
+    const MoverQueue* q = &moverQueues[moverIdx];
+    return q->current < q->count && (q->steps[q->current].type == ACT_EAT || q->steps[q->current].type == ACT_LINGER);
+}
+static bool QMealAhead(int moverIdx) {
+    const MoverQueue* q = &moverQueues[moverIdx];
+    for (int s = q->current; s < q->count; s++) if (q->steps[s].type == ACT_EAT) return true;
+    return false;
+}
 
 static DayBucket BucketOf(const Mover* m, bool moving) {
+    if (m->freetimeState == FREETIME_QUEUE) {
+        int i = (int)(m - movers);
+        return QStepIsEat(i) ? DB_EAT : QMealAhead(i) ? DB_TO_NEED : DB_FREE;
+    }
     switch (m->freetimeState) {
         case FREETIME_RESTING:               return DB_SLEEP;
         case FREETIME_EATING:
         case FREETIME_FORAGING:
-        case FREETIME_SCROUNGING:
-        case FREETIME_QUEUE:                 return DB_EAT;   // its one user so far: sit-then-eat
+        case FREETIME_SCROUNGING:            return DB_EAT;
         case FREETIME_DRINKING:
         case FREETIME_DRINKING_NATURAL:
         case FREETIME_DRINKING_TAP:          return DB_DRINK;
@@ -103,6 +122,7 @@ void DayBudgetBegin(void) {
     for (int i = 0; i < moverCount; i++) {
         lastX[i] = movers[i].x; lastY[i] = movers[i].y; lastZ[i] = movers[i].z;
         lastState[i] = movers[i].freetimeState;
+        lastQueueEat[i] = false;
         lastJob[i] = movers[i].currentJobId;
     }
 }
@@ -122,10 +142,15 @@ void DayBudgetTick(void) {
         r->moverSeconds += dt;
         r->secs[BucketOf(m, moving)] += dt;
         int w = WalkOf(m->freetimeState);
+        if (m->freetimeState == FREETIME_QUEUE && !QStepIsEat(i) && QMealAhead(i)) w = DW_FOOD;
         if (w >= 0) r->walkSecs[w] += dt;
 
         int s = m->freetimeState;
         if (s == FREETIME_EATING && lastState[i] != FREETIME_EATING) r->counts[DC_MEALS]++;
+        bool queueEat = s == FREETIME_QUEUE && moverQueues[i].current < moverQueues[i].count &&
+                        moverQueues[i].steps[moverQueues[i].current].type == ACT_EAT;
+        if (queueEat && !lastQueueEat[i]) r->counts[DC_MEALS]++;   // sit-then-eat, an order to eat
+        lastQueueEat[i] = queueEat;
         if (IsDrinking(s) && !IsDrinking(lastState[i])) r->counts[DC_DRINKS]++;
         if ((s == FREETIME_USING_TOILET || s == FREETIME_USING_BUSH) &&
             lastState[i] != FREETIME_USING_TOILET && lastState[i] != FREETIME_USING_BUSH) r->counts[DC_TOILET]++;

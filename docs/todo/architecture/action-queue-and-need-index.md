@@ -194,9 +194,55 @@ interaction" (`QueueCommandsAt` keeps its shape; `NeedStartUseAt` goes away).
 - **Scope**: free time only (needs, the object menu, home life, City 1999). Jobs stay their own
   system for now; "work as an interaction" is a later, bigger question.
 
+### Baseline (step 0, measured 2026-12-14)
+
+Commit f741c4f5 plus two measuring fixes made for it: the console held 64 commands, so the last
+table rows (`spawnmovers`, `find`) silently weren't commands and `--exec "spawnmovers ..."` did
+nothing headless (now 128, a static assert in commands.c); the day budget counted every second
+in an action queue as eating and counted no meal eaten through the queue (now: the queue's eat
+and linger steps are eat, walking to a meal still in the queue is walking to food, the rest is a
+new column `free`; a queue reaching its eat step is a meal). Every run: `--headless --seed 7`.
+The same seed gives the same numbers (dollhouse and the island stress run, each twice: identical).
+
+**Behaviour** (`--day-budget`, game hours per person per day, averaged over full days):
+
+| run | sleep | work | >work | >needs | eat | drink | toilet | idle | free | meals | drinks | toilet uses |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| dollhouse, 3 days (`--game dollhouse --ticks 151200`) | 6.2 | 0.0 | 0.2 | 3.5 | 0.4 | 1.3 | 0.4 | 12.0 | 0.0 | 0.8 | 4.2 | 4.4 |
+| dayrhythm, 1 day (`--scenario dayrhythm --ticks 50400`) | 8.0 | 10.9 | 1.7 | 1.4 | 2.0 | 0.0 | 0.0 | 0.0 | 0.0 | 4.0 | 0.0 | 0.0 |
+| town, 14 days (`--game town --set townStarter 6 --ticks 302400`) | 7.4 | 4.6 | 3.5 | 3.9 | 0.7 | 1.3 | 0.5 | 2.2 | 0.0 | 1.4 | 4.2 | 4.5 |
+| island, 3 settlers, 3 days (`--game island --ticks 151200`) | 9.6 | 0.0 | 0.1 | 4.8 | 0.8 | 1.5 | 0.3 | 6.7 | 0.0 | 1.5 | 3.9 | 1.7 |
+
+Walking to needs by target (h/day): dollhouse food 0.3 drink 1.2 toilet 1.2 bed 0.8; town food
+0.7 drink 0.6 toilet 0.7 bed 1.9; island food 1.2 drink 3.6. Arrivals: dollhouse 721, dayrhythm
+301, town 2828, island 219. Unattended, the island's 3 settlers starve on day 4 (nobody plays
+them): the island row is days 1-3 only. Dollhouse: idle 12 h a day, free 0.0 (home life doesn't
+run in this setup), 0.8 meals a day.
+
+**Speed** (`--profile`, ms per tick, average / worst):
+
+| run | whole tick | Freetime | FreetimeDecide | FreetimeStates | Forage | Move | Repath |
+|---|---|---|---|---|---|---|---|
+| dollhouse, 3 days | 0.08 | - | - | - | - | - | - |
+| town, 14 days | 0.17 | - | - | - | - | 0.003 | 0.003 |
+| world 512, 100 movers, 1200 ticks (`--scenario world --set scenarioSize 512`) | 5.46 | 0.044 / 0.24 | 0.015 | - | - | 0.161 / 16.2 | 0.304 / 11.2 |
+| island + 2000 (`--exec "spawnmovers 2000 add" --ticks 50400`) | 13.1 | **10.5 / 298** | 6.7 | 3.7 / 99 | **6.6 / 298** | 0.64 / 41 | 0.087 |
+
+(-: under the profiler's floor.) The island stress run is the doc's harsh test: ~1120 of the 2003
+are removed at spawn (stuck in rock), ~845 starve during the day, 34 are left; 14104 arrivals,
+identical on both runs (the second run's one 12-minute tick was the machine pausing, not the
+game: its other numbers match the first).
+
+**Found on the way: freetime got slow again.** In 2025-11 this run went from 1.80 to 0.11 ms of
+freetime per tick (the berry search fixes above); today it is **10.5 ms**, nearly all of it the
+berry search (Forage 6.6 ms, 16784 ticks over 5 ms) and the ongoing states (3.7 ms). Something
+since then gets past the gate (a guess to check: the wider second bush search, setting
+`forageFar`). It is not the queue's doing, but it is in the way of measuring the queue on this
+run: worth fixing first, or measuring the queue work on the other runs.
+
 ### Order
 
-0. **Measure** the baseline (`--profile`, `--day-budget` as above) and write the numbers here.
+0. ~~**Measure** the baseline~~: done 2026-12-14, "Baseline" above.
 1. **Interactions over the steps**, no new behaviour: today's users (player commands, sit-then-eat,
    home life `adverts.c`, town, the bottle run, wide-cart rides) push interactions; the head
    expands into today's steps; trash and lingering move inside Eat. Tests and scenarios green,

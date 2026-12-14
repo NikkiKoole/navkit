@@ -122,6 +122,7 @@ void Console_Init(void) {
 void Console_RegisterCmd(const char* name, ConsoleCmdFn fn, const char* help) {
     if (commandCount >= CON_MAX_COMMANDS) {
         Console_Printf(RED, "ERROR: Command registry full (max %d)", CON_MAX_COMMANDS);
+        TraceLog(LOG_WARNING, "Console command registry full (max %d): '%s' not registered", CON_MAX_COMMANDS, name);
         return;
     }
     commands[commandCount].name = name;
