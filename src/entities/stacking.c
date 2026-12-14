@@ -14,13 +14,25 @@ int MergeItemIntoStack(int existingIdx, int incomingIdx) {
     if (room <= 0) return 0;
 
     int toMerge = items[incomingIdx].stackCount;
-    // Spoilage: take the worse (higher) timer on merge
-    if (items[incomingIdx].spoilageTimer > items[existingIdx].spoilageTimer) {
-        items[existingIdx].spoilageTimer = items[incomingIdx].spoilageTimer;
-    }
-    // Condition: take the worse (higher) condition on merge
-    if (items[incomingIdx].condition > items[existingIdx].condition) {
-        items[existingIdx].condition = items[incomingIdx].condition;
+    // Spoilage: the stack's age is the average of its units' ages. Taking the older one made a
+    // stack that is eaten from and topped up (a shelf, a kitchen) never get any fresher: it aged
+    // from its first unit on and rotted whole (the diner's kitchen bread: 19 loaves a year, on a
+    // fridge). Rotten mixed in keeps the whole stack rotten.
+    int moved = toMerge <= room ? toMerge : room;
+    if (items[incomingIdx].condition == CONDITION_ROTTEN || items[existingIdx].condition == CONDITION_ROTTEN) {
+        if (items[incomingIdx].spoilageTimer > items[existingIdx].spoilageTimer)
+            items[existingIdx].spoilageTimer = items[incomingIdx].spoilageTimer;
+        items[existingIdx].condition = CONDITION_ROTTEN;
+    } else {
+        int have = items[existingIdx].stackCount;
+        if (have + moved > 0)
+            items[existingIdx].spoilageTimer = (items[existingIdx].spoilageTimer * have +
+                                                items[incomingIdx].spoilageTimer * moved) / (float)(have + moved);
+        float limit = ItemSpoilageLimit(items[existingIdx].type);
+        if (ItemSpoils(items[existingIdx].type) && limit > 0.0f)   // fresh / stale from the new age
+            items[existingIdx].condition = items[existingIdx].spoilageTimer / limit >= 0.5f ? CONDITION_STALE : CONDITION_FRESH;
+        else if (items[incomingIdx].condition > items[existingIdx].condition)
+            items[existingIdx].condition = items[incomingIdx].condition;
     }
     if (toMerge <= room) {
         // Full merge — incoming item is consumed

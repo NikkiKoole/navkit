@@ -351,7 +351,7 @@ describe(spoilage_containers) {
 // =============================================================================
 
 describe(spoilage_stacking) {
-    it("should take worse timer on stack merge") {
+    it("should average the timer over the units on stack merge") {
         InitTestGridFromAscii("....\n....\n");
         ClearItems();
         int a = SpawnItem(0, 0, 1, ITEM_BERRIES);
@@ -361,21 +361,24 @@ describe(spoilage_stacking) {
         items[a].spoilageTimer = 300.0f;
         items[b].spoilageTimer = 100.0f;
         MergeItemIntoStack(a, b);
-        expect(items[a].spoilageTimer == 300.0f);
+        expect(fabsf(items[a].spoilageTimer - 200.0f) < 0.01f);
         expect(items[a].stackCount == 10);
     }
 
-    it("should take worse condition on stack merge") {
+    it("should set fresh / stale from the averaged age on stack merge; rotten spoils the stack") {
         InitTestGridFromAscii("....\n....\n");
         ClearItems();
+        float limit = ItemSpoilageLimit(ITEM_BERRIES);
         int a = SpawnItem(0, 0, 1, ITEM_BERRIES);
         int b = SpawnItem(0, 0, 1, ITEM_BERRIES);
-        items[a].stackCount = 5;
-        items[b].stackCount = 5;
-        items[a].condition = CONDITION_FRESH;
-        items[b].condition = CONDITION_STALE;
+        items[a].stackCount = 1; items[a].spoilageTimer = limit * 0.9f; items[a].condition = CONDITION_STALE;
+        items[b].stackCount = 4; items[b].spoilageTimer = 0.0f;
         MergeItemIntoStack(a, b);
-        expect(items[a].condition == CONDITION_STALE);
+        expect(items[a].condition == CONDITION_FRESH);   // 0.18 of the limit
+        int c = SpawnItem(0, 0, 1, ITEM_BERRIES);
+        items[c].stackCount = 1; items[c].spoilageTimer = limit; items[c].condition = CONDITION_ROTTEN;
+        MergeItemIntoStack(a, c);
+        expect(items[a].condition == CONDITION_ROTTEN);
     }
 
     it("should copy timer on stack split") {

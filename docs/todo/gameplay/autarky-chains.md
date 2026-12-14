@@ -420,8 +420,15 @@ species, cow / calf look. Plan below.
 - A town year (14 people, pasture, butcher, diner, dairy; same run with the rule off / on):
   rotted 58 -> 36 (bread 35 -> 24; butcher 23 -> 11, supermarket 15 -> 4, diner 16 -> 20, the
   diner's being kitchen bread), harvests 243 / 242.
-- Next: a cellar (a cool store, about 8-10 C all year: what summer needs), and the diner's
-  kitchen bread.
+- Stack ages are averaged (stacking.c `MergeItemIntoStack`): merging units into a stack used to
+  give it the older unit's age, so a stack that is eaten from and topped up (the diner's kitchen
+  bread, on a fridge) never got fresher and rotted whole. Now the age is the average over the
+  units; rotten mixed in still makes the stack rotten; fresh / stale follow the new age.
+  The same year: bread wasted 24 -> 0, rotted in all 36 -> 16 (12 cooked + 4 raw meat, all at the
+  butcher); harvests 236.
+- Open: the dairy's cheese shelf held 74 with "makes until 30" (47 before this change too).
+- Next: a cellar (a cool store, about 8-10 C all year) for survival and the island, which have
+  no fridges early; the town's stores are on fridges already.
 
 ## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
 
