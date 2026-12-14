@@ -426,7 +426,33 @@ species, cow / calf look. Plan below.
   units; rotten mixed in still makes the stack rotten; fresh / stale follow the new age.
   The same year: bread wasted 24 -> 0, rotted in all 36 -> 16 (12 cooked + 4 raw meat, all at the
   butcher); harvests 236.
-- Open: the dairy's cheese shelf held 74 with "makes until 30" (47 before this change too).
+- The dairy's cheese past its target (74 with "makes until 30"): the wedges lay on the counter's
+  floor, the bill counted only the (empty) shelf, and nobody carried them. Three faults, fixed
+  2026-12-14:
+  - The stockpile slot cache (`stockpileSlotCache`) learned of room only when stockpiles were
+    added, moved or re-prioritised. A shelf eaten empty stayed "full" for its type for good: the
+    haul phase skips types with no room, so no haul refreshed it. Now a stockpile that gets room
+    (`NoteStockpileRoomFreed`: a unit taken, a slot cleared, a stack shrunk) has the cache's
+    "no room" entries for its types and materials looked up again on the next rebuild.
+  - An "until N" bill also counts its output lying on its output tile (`WorkshopOutputLying`):
+    made, not put away yet. The crafter stops and is free to carry it.
+  - The nearest idle hauler a town worker on shift elsewhere: the item was called out of range
+    and nobody further away was asked. The idle-mover search skips movers `TownJobAllowed` refuses.
+  - Found on the way: picking up a unit split off a stockpiled stack (a seed to plant, a load of
+    compost) cleared the whole slot (`TakeItemFromStockpileSlot` keeps the stack's count), and
+    the split unit was marked as a loose ground item on the stockpile cell (`SplitStack` unmarks).
+    Both showed as freeSlotCount audit violations (towncompost).
+  - Debug: console `whyhaul ITEM` / `whyhaul X Y [Z]` (why an item is or isn't carried: the haul
+    checks, the stockpile, the slot cache, each idle mover), `--describe-cell` lists the items and
+    the stockpile there, `town list` says what was eaten ("eaten: 345 Bread, 92 Burger, 134
+    Cheese"), the butcher's straw, a mover's workplace by its kind (every one was "bakery").
+  - A year: cheese eaten 135 (94 before), no cheese past the target, no bread wasted, audit clean.
+- Tried and dropped: cooking meat to demand (as the bread). Rot moved from cooked to raw meat
+  (12 cooked + 4 raw -> 24 raw): one butcher works a cow's 40 raw in ~5 days (2 h a batch of 4
+  at the stove or the smokehouse), raw keeps 2 days off the fridge and the chilled raw store holds
+  10. Measured with meat in town only, the target stayed 11-16.
+- Open: raw meat rot swings between runs of the same town (4 to 28 a year) like the bread did;
+  the butcher's hands (one worker) and its chilled raw room are the limit. Harvests 224-243.
 - Next: a cellar (a cool store, about 8-10 C all year) for survival and the island, which have
   no fridges early; the town's stores are on fridges already.
 

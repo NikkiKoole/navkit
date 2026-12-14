@@ -17,6 +17,9 @@
 #include "../src/entities/workshops.h"
 #include "../src/core/time.h"
 #include "../src/game_state.h"
+#include "../src/core/state_audit.h"
+#include "../src/entities/stockpiles.h"
+#include "../src/entities/item_defs.h"
 #include "test_helpers.h"
 #include <string.h>
 
@@ -1009,6 +1012,27 @@ describe(farming) {
         for (int i = 0; i < itemHighWaterMark; i++)
             if (items[i].active && items[i].type == ITEM_COMPOST) compost += items[i].stackCount;
         expect(compost == 4);
+        // The slot still holds the stack (picking the split-off load up used to clear the slot)
+        expect(stockpiles[sp].slots[0] == c && stockpiles[sp].slotCounts[0] == 4);
+        expect(AuditStockpileFreeSlotCounts(false) == 0);
+    }
+
+    it("a store eaten empty is offered again to haulers of its type (the slot cache learns of the room)") {
+        SetupFarmGrid();
+        ClearStockpiles();
+        int sp = CreateStockpile(2, 2, 1, 1, 1);
+        SetStockpileFilter(sp, ITEM_COMPOST, true);
+        int c = SpawnItem(2.5f * CELL_SIZE, 2.5f * CELL_SIZE, 1, ITEM_COMPOST);
+        items[c].stackCount = ItemMaxStack(ITEM_COMPOST);
+        PlaceItemInStockpile(sp, 2, 2, c);
+        RebuildStockpileFreeSlotCounts();
+        InvalidateStockpileSlotCacheAll();
+        RebuildStockpileSlotCache();
+        int x, y;
+        expect(FindStockpileForItemCached(ITEM_COMPOST, MAT_NONE, &x, &y) < 0);   // full
+        DeleteItem(c);   // taken out (eaten, used)
+        RebuildStockpileSlotCache();
+        expect(FindStockpileForItemCached(ITEM_COMPOST, MAT_NONE, &x, &y) == sp);
     }
 
     // =========================================================================

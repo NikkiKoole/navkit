@@ -354,6 +354,34 @@ describe(town_waste) {
     }
 }
 
+// A "make until N" bill counts what it made that still lies on its output tile: with nobody free to
+// carry it off, the dairy's counter made cheese all summer (the shelf stayed empty, 70 on the floor)
+describe(town_bill_counts_output) {
+    it("an until-N bill stops when N lie on the output tile, unstored") {
+        SetupTown();
+        ClearItems();
+        ClearStockpiles();
+        ClearWorkshops();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        int lot = TownAddLot(LOT_WORK, 2, 13, 12, 18, 1, NULL);
+        expect(lot >= 0);
+        const TownLot* L = &townLots[lot];
+        Workshop* w = NULL;
+        for (int i = 0; i < L->wsCount && !w; i++)
+            if (workshops[L->ws[i]].type == WORKSHOP_STOVE && workshops[L->ws[i]].billCount > 0) w = &workshops[L->ws[i]];
+        expect(w != NULL);
+        if (!w) return;
+        w->bills[0].targetCount = 5;
+        expect(ShouldBillRun(w, &w->bills[0]));
+        int made = SpawnItem(w->outputTileX * CELL_SIZE + 16, w->outputTileY * CELL_SIZE + 16, (float)w->z, ITEM_BREAD);
+        items[made].stackCount = 5;
+        BuildItemSpatialGrid();   // the game rebuilds it every tick
+        expect(!ShouldBillRun(w, &w->bills[0]));
+        items[made].stackCount = 4;
+        expect(ShouldBillRun(w, &w->bills[0]));
+    }
+}
+
 describe(town_grain) {
     it("a mill gets querns that grind until N flour is in store, a granary, a flour store, a miller per two querns") {
         SetupTown();
@@ -744,6 +772,7 @@ int main(int argc, char* argv[]) {
     test(town_residents);
     test(town_bakery);
     test(town_jobs);
+    test(town_bill_counts_output);
     test(town_grain);
     test(town_compost);
     test(town_waste);

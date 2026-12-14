@@ -4327,6 +4327,10 @@ static void IdleMoverSearchCallback(int moverIdx, float distSq, void* userData) 
     if (ctx->requireCanHaul && !m->capabilities.canHaul) return;
     if (ctx->requireCanMine && !m->capabilities.canMine) return;
     if (ctx->requireCanBuild && !m->capabilities.canBuild) return;
+    // A town worker on shift may not take it (works at their workplace): look past them. Taking the
+    // nearest anyway and calling the item out of range left a dairy's cheese on the floor for good
+    // while the diner's cook stood idle next door (73 wedges by autumn, the bill counting none).
+    if (!TownJobAllowed(moverIdx, (int)(ctx->itemX / CELL_SIZE), (int)(ctx->itemY / CELL_SIZE), ctx->itemZ)) return;
 
     if (distSq < ctx->bestDistSq) {
         ctx->bestDistSq = distSq;
@@ -4336,7 +4340,7 @@ static void IdleMoverSearchCallback(int moverIdx, float distSq, void* userData) 
 
 // Helper: clear item from source stockpile slot when re-hauling
 static void ClearSourceStockpileSlot(Item* item) {
-    RemoveItemFromStockpileSlot(item->x, item->y, (int)item->z);
+    TakeItemFromStockpileSlot((int)(item - items));
 }
 
 // Extract item from container before pickup (instant, no work timer).
@@ -4724,6 +4728,7 @@ static int FindNearestIdleHauler(const Item* item, const int* excludeMovers, int
             }
             if (excluded) continue;
             if (!movers[idx].capabilities.canHaul) continue;
+            if (!TownJobAllowed(idx, (int)(item->x / CELL_SIZE), (int)(item->y / CELL_SIZE), (int)item->z)) continue;
             float dx = movers[idx].x - item->x;
             float dy = movers[idx].y - item->y;
             float distSq = dx * dx + dy * dy;
@@ -4874,6 +4879,49 @@ static bool IsItemHaulable(Item* item, int itemIdx) {
     if (!IsExplored(cellX, cellY, cellZ)) return false;
     if (IsPassiveWorkshopWorkTile(cellX, cellY, cellZ)) return false;
     return true;
+}
+
+// Why an item lying about is or isn't carried to a stockpile (console whyhaul): the checks the
+// haul phase makes, in its order, then the idle movers and what keeps each from taking it.
+void ExplainHaul(int itemIdx, char* buf, int len) {
+    if (itemIdx < 0 || itemIdx >= MAX_ITEMS || !items[itemIdx].active) { snprintf(buf, len, "item %d: no such item", itemIdx); return; }
+    Item* item = &items[itemIdx];
+    int cx = (int)(item->x / CELL_SIZE), cy = (int)(item->y / CELL_SIZE), cz = (int)item->z;
+    int at = snprintf(buf, len, "item %d %s x%d at %d,%d,%d: ", itemIdx, ItemName(item->type), item->stackCount, cx, cy, cz);
+    const char* no = NULL;
+    if (item->reservedBy != -1) no = "reserved by a job";
+    else if (item->state != ITEM_ON_GROUND) no = "not on the ground (stockpiled, carried or in a container)";
+    else if (item->unreachableCooldown > 0.0f) no = "marked unreachable (cooldown)";
+    else if (!ItemTypeIsValidForJobs(item->type)) no = "its type is no job's";
+    else if (ItemIsFixed(item->type) || ItemIsMoney(item->type)) no = "fixed or money";
+    else if (!IsItemInGatherZone(item->x, item->y, cz)) no = "outside the gather zone";
+    else if (!IsCellWalkableAt(cz, cy, cx)) no = "its cell is not walkable";
+    else if (!IsExplored(cx, cy, cz)) no = "its cell is unexplored";
+    else if (IsPassiveWorkshopWorkTile(cx, cy, cz)) no = "on a passive workshop's work tile";
+    if (no) { snprintf(buf + at, len - at, "not haulable: %s", no); return; }
+    int slotX, slotY;
+    int sp = FindStockpileForItem(item->type, item->material, &slotX, &slotY);
+    if (sp < 0) { snprintf(buf + at, len - at, "haulable, but no stockpile takes it (full, filtered or reserved)"); return; }
+    uint8_t mat = ResolveItemMaterialForJobs(item);
+    int near = FindNearestIdleHauler(item, NULL, 0);
+    at += snprintf(buf + at, len - at, "goes to stockpile %d slot %d,%d; slot cache [type][mat %d]: stockpile %d; hauler memory: %s; "
+                   "nearest idle hauler it may go to: %d", sp, slotX, slotY, mat, stockpileSlotCache[item->type][mat].stockpileIdx,
+                   ItemHaulerSkip(itemIdx) ? "skip" : "none", near);
+    if (near >= 0) {
+        Point from = { (int)(movers[near].x / CELL_SIZE), (int)(movers[near].y / CELL_SIZE), (int)movers[near].z }, to = { cx, cy, cz };
+        Point tmp[MAX_PATH];
+        int pl = FindPath(moverPathAlgorithm, from, to, tmp, MAX_PATH);
+        at += snprintf(buf + at, len - at, " (path %s, in range %s, freetime %d)", pl > 0 ? "yes" : "NO",
+                       JobInRange(near, cx, cy, cz) ? "yes" : "no", (int)movers[near].freetimeState);
+    }
+    at += snprintf(buf + at, len - at, "; %d idle movers", idleMoverCount);
+    for (int k = 0; k < idleMoverCount && at < len - 40; k++) {
+        int m = idleMoverList[k];
+        const char* why = !TownJobAllowed(m, cx, cy, cz) ? "town shift elsewhere"
+                        : !TownJobAllowed(m, slotX, slotY, stockpiles[sp].z) ? "town shift: not the stockpile's lot"
+                        : !movers[m].capabilities.canHaul ? "can't haul" : "may take it";
+        at += snprintf(buf + at, len - at, "; mover %d: %s", m, why);
+    }
 }
 
 // Extracted priority sections as noinline functions so they appear

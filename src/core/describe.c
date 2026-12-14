@@ -46,6 +46,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <ctype.h>
 #include "../entities/adverts.h"
 #include "../entities/visit.h"
 #include "../world/mechanisms.h"
@@ -549,11 +550,15 @@ static void DescribeMoverTown(int idx, DescLines* out) {
     if (home >= 0) DescAdd(out, DESC_INFO, "Lives in home #%d (%d living there)", home, TownResidents(home));
     else DescAdd(out, DESC_WARN, "Homeless");
     int job = TownJobOf(idx);
+    char place[32] = "";   // "dairy": the lot kind's name in lower case (every workplace was "bakery" but the mill and farm)
+    if (job >= 0) {
+        snprintf(place, sizeof place, "%s", TownLotKindName(townLots[job].kind));
+        for (char* c = place; *c; c++) *c = (char)tolower((unsigned char)*c);
+    }
     if (job >= 0 && townOpenHour == 0 && townCloseHour == 24)
-        DescAdd(out, DESC_INFO, "Works at the %s #%d", townLots[job].kind == LOT_MILL ? "mill" : townLots[job].kind == LOT_FARM ? "farm" : "bakery", job);
+        DescAdd(out, DESC_INFO, "Works at the %s #%d", place, job);
     else if (job >= 0) DescAdd(out, DESC_INFO, "Works at the %s #%d (%s, %d-%d h)",
-                          townLots[job].kind == LOT_MILL ? "mill" : townLots[job].kind == LOT_FARM ? "farm" : "bakery", job,
-                          TownLotOpen(job) ? "open" : "closed", townOpenHour, townCloseHour);
+                          place, job, TownLotOpen(job) ? "open" : "closed", townOpenHour, townCloseHour);
     else if (home >= 0) DescAdd(out, DESC_MUTED, "No job");
 }
 
@@ -1674,9 +1679,11 @@ void DescribeLot(int lot, DescLines* out) {
             break;
         }
         case LOT_DAIRY: {
-            int cheese = TownLotStock(lot, ITEM_CHEESE), pots = 0, full = 0, milk = 0;
+            int cheese = TownLotStock(lot, ITEM_CHEESE), pots = 0, full = 0, milk = 0, loose = 0;
             for (int i = 0; i < itemHighWaterMark; i++) {
                 if (!items[i].active) continue;
+                if (items[i].type == ITEM_CHEESE && items[i].state == ITEM_ON_GROUND &&
+                    TownLotAt((int)(items[i].x / CELL_SIZE), (int)(items[i].y / CELL_SIZE), (int)items[i].z) == lot) loose += items[i].stackCount;
                 if (items[i].type == ITEM_CLAY_POT && TownLotAt((int)(items[i].x / CELL_SIZE), (int)(items[i].y / CELL_SIZE), (int)items[i].z) == lot) {
                     pots++;
                     if (items[i].contentCount > 0) full++;
@@ -1687,6 +1694,7 @@ void DescribeLot(int lot, DescLines* out) {
                 }
             }
             DescAdd(out, cheese == 0 ? DESC_WARN : DESC_NORMAL, "Cheese on the shelf: %d (makes until %d)", cheese, townCheeseTarget);
+            if (loose > 0) DescAdd(out, DESC_SOFT_WARN, "Cheese on the floor: %d (the shelf is full or nobody carried it)", loose);
             DescAdd(out, DESC_NORMAL, "Pots: %d here, %d with milk (%d milk)", pots, full, milk);
             int giving = 0;
             for (int i = 0; i < animalCount; i++)
@@ -1703,6 +1711,8 @@ void DescribeLot(int lot, DescLines* out) {
             DescAdd(out, DESC_NORMAL, "Meat in town: %d cooked, %d raw (target %d)", cooked, raw, townMeatTarget);
             DescAdd(out, DESC_NORMAL, "Smoked meat: %d (smokes up to %d, from raw the stove won't use)",
                     TownTotalStock(ITEM_SMOKED_MEAT), townSmokedTarget);
+            int straw = TownLotStock(lot, ITEM_STRAW);
+            DescAdd(out, straw < 2 ? DESC_SOFT_WARN : DESC_NORMAL, "Straw for the smokehouse: %d%s", straw, straw < 2 ? " (it smokes with 2 a batch)" : "");
             DescAdd(out, DESC_NORMAL, "Hides: %d", TownLotStock(lot, ITEM_HIDE));
             DescAdd(out, DESC_MUTED, "Culled so far: %d", townCulled);
             break;

@@ -1491,6 +1491,17 @@ void TownSummary(char* buf, int len) {
              TownStockAll(ITEM_WHEAT), TownStockAll(ITEM_FLOUR), TownStockAll(ITEM_BREAD), TownStoreCapacity(),
              townImported[ITEM_WHEAT], townImported[ITEM_FLOUR], townWasted[ITEM_BREAD], townHarvests, townSeedKept,
              TownStockAll(ITEM_STRAW), TownStockAll(ITEM_COMPOST), townComposted);
+    // What people ate, by kind
+    {
+        int at0 = (int)strlen(buf);
+        bool first0 = true;
+        for (int t = 0; t < ITEM_TYPE_COUNT && at0 < len - 1; t++) {
+            if (mealsEaten[t] <= 0) continue;
+            at0 += snprintf(buf + at0, len - at0, "%s %d %s", first0 ? "; eaten:" : ",", mealsEaten[t], ItemName(t));
+            first0 = false;
+            if (at0 > len - 1) at0 = len - 1;
+        }
+    }
     // Every other food that rotted, by kind (bread is above)
     int at = (int)strlen(buf);
     bool first = true;

@@ -714,6 +714,23 @@ static void RunAudit(const CmdValue* v) {
     if (violations == 0) Say(GREEN, "Audit: 0 violations");
     else Say(RED, "Audit: %d violations (see console)", violations);
 }
+static void RunWhyHaul(const CmdValue* v) {
+    char buf[1024];
+    if (v[1].given) {   // a cell: every item lying there
+        int x = v[0].i, y = v[1].i, z = v[2].given ? v[2].i : currentViewZ, n = 0;
+        for (int i = 0; i < itemHighWaterMark; i++) {
+            if (!items[i].active || items[i].state != ITEM_ON_GROUND || (int)items[i].z != z) continue;
+            if ((int)(items[i].x / CELL_SIZE) != x || (int)(items[i].y / CELL_SIZE) != y) continue;
+            ExplainHaul(i, buf, sizeof buf);
+            Say(WHITE, "%s", buf);
+            n++;
+        }
+        if (n == 0) { Say(YELLOW, "whyhaul: nothing lies at %d,%d,%d", x, y, z); }
+        return;
+    }
+    ExplainHaul(v[0].i, buf, sizeof buf);
+    Say(WHITE, "%s", buf);
+}
 static void RunEvents(const CmdValue* v) {
     (void)v;
     EventLogDump("navkit_events.log");
@@ -1190,6 +1207,10 @@ static const CommandDef commandTable[] = {
       0, { { 0 } }, RunSave, NULL },
     { "load", "Save", "Quick load (saves/debug_save.bin)", 0, { { 0 } }, RunLoad, NULL },
     { "audit", "Save", "Run the state audit (consistency checks, see the console)", 0, { { 0 } }, RunAudit, NULL },
+    { "whyhaul", "Debug", "whyhaul ITEM or whyhaul X Y [Z] (every item lying there): why an item lying about is or isn't carried to a stockpile: the haul checks in order, the stockpile it would go to, and what keeps each idle mover from taking it",
+      3, { { .name = "item|x", .type = CARG_INT, .lo = 0, .hi = 1000000 },
+           { .name = "y", .type = CARG_INT, .optional = true, .lo = 0, .hi = 4095 },
+           { .name = "z", .type = CARG_INT, .optional = true, .lo = 0, .hi = 255 } }, RunWhyHaul, NULL },
     { "events", "Save", "Dump the event log to navkit_events.log", 0, { { 0 } }, RunEvents, NULL },
     { "level", "View", "View level up, down or a number",
       1, { { .name = "z", .type = CARG_CHOICE, .choices = levelChoices, .choiceCount = 2, .lo = 0, .hi = 255 } },

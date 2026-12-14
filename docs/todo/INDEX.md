@@ -7,6 +7,7 @@
 
 ## Recently active
 
+- **2026-12-14 Cheese past its target, stockpile slot cache** (`gameplay/autarky-chains.md` "Rot follows the temperature"): the slot cache now learns of freed room (a shelf eaten empty stayed "full"), until-N bills count their unhauled output, the hauler search skips town workers on shift elsewhere, split-unit pickups keep the slot; console `whyhaul`, `--describe-cell` lists items. Open: raw meat rot at the butcher (one worker)
 - **2026-12-13 Rot follows the temperature** (`gameplay/autarky-chains.md` "Rot follows the temperature"): town rule tempSpoil, rot halves per 10 C colder; a town year 58 -> 36 food rotted; stack ages averaged on merge (topped-up stacks rotted whole): 36 -> 16, no bread wasted; `town list` names what rotted
 - **2026-12-13 Town dairy (v140)** (`gameplay/autarky-chains.md` "Town dairy"): Dairy lot, its worker milks the pastures' cows into pots, cheese from the milk, people eat it; scenario towndairy; audit counts pot jobs' slots. A year: ~100 cheese meals; needs a home more (the town is short of hands)
 - **2026-12-13 Town smokehouse (v139)** (`gameplay/autarky-chains.md` "Bigger meat store and the smokehouse"): butcher's second chilled meat row, smokehouse smokes the raw the stove won't use (straw from harvests), smoked burgers at the diner; scenario townsmoke. A year: 96 burgers (49), butcher rot 18 (31)

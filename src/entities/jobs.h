@@ -314,6 +314,7 @@ void JobsTick(void);             // Update job state machines using per-type dri
 //   6. Build - construct at blueprints
 int WorkGiver_StockpileMaintenance(int moverIdx);
 int WorkGiver_Haul(int moverIdx);
+void ExplainHaul(int itemIdx, char* buf, int len);   // console whyhaul: why an item is (not) carried to a stockpile
 int WorkGiver_Rehaul(int moverIdx);
 int WorkGiver_Mining(int moverIdx);
 int WorkGiver_Channel(int moverIdx);

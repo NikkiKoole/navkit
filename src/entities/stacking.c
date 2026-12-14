@@ -1,6 +1,7 @@
 #include "stacking.h"
 #include "containers.h"
 #include "item_defs.h"
+#include "stockpiles.h"   // UnmarkStockpileGroundItem
 #include "../core/event_log.h"
 
 int MergeItemIntoStack(int existingIdx, int incomingIdx) {
@@ -70,6 +71,8 @@ int SplitStack(int itemIdx, int count) {
     items[newIdx].natural = items[itemIdx].natural;
     // New item inherits state from original (ground, stockpile, etc.)
     items[newIdx].state = items[itemIdx].state;
+    if (items[newIdx].state != ITEM_ON_GROUND)   // spawned as a ground item: not one lying loose on a stockpile cell
+        UnmarkStockpileGroundItem(items[newIdx].x, items[newIdx].y, (int)items[newIdx].z, newIdx);
 
     // If inside a container, new item is also inside the same container
     if (items[itemIdx].containedIn != -1) {

@@ -854,6 +854,27 @@ int CountItemsInStockpiles(ItemType type) {
     return count;
 }
 
+// Units of a type lying on a workshop's output tile (made, not yet carried away). Through the item
+// grid when it is built (every tick in the game), else a scan (tests).
+static int WorkshopOutputLying(const Workshop* ws, ItemType type) {
+    int n = 0, x = ws->outputTileX, y = ws->outputTileY, z = ws->z;
+    if (itemGrid.cellFirst && x >= 0 && x < itemGrid.gridW && y >= 0 && y < itemGrid.gridH && z >= 0 && z < itemGrid.gridD) {
+        int start, end;
+        ItemGridCellRange(z * (itemGrid.gridW * itemGrid.gridH) + y * itemGrid.gridW + x, &start, &end);
+        for (int t = start; t < end; t++) {
+            const Item* it = &items[itemGrid.itemIndices[t]];
+            if (it->active && it->state == ITEM_ON_GROUND && it->type == type) n += it->stackCount;
+        }
+        return n;
+    }
+    for (int i = 0; i < itemHighWaterMark; i++) {
+        const Item* it = &items[i];
+        if (!it->active || it->state != ITEM_ON_GROUND || it->type != type || (int)it->z != z) continue;
+        if ((int)(it->x / CELL_SIZE) == x && (int)(it->y / CELL_SIZE) == y) n += it->stackCount;
+    }
+    return n;
+}
+
 bool ShouldBillRun(Workshop* ws, Bill* bill) {
     int recipeCount;
     const Recipe* recipes = GetRecipesForWorkshop(ws->type, &recipeCount);
@@ -874,7 +895,10 @@ bool ShouldBillRun(Workshop* ws, Bill* bill) {
             return bill->completedCount < bill->targetCount;
 
         case BILL_DO_UNTIL_X: {
-            int currentCount = CountItemsInStockpiles(recipe->outputType);
+            // Stored, plus what was made here and still lies on the output tile: with nobody free
+            // to carry it away the crafter kept making (a dairy: 36 wedges on its floor, the bill
+            // counting the empty shelf). Stopped, the crafter is free to put them away.
+            int currentCount = CountItemsInStockpiles(recipe->outputType) + WorkshopOutputLying(ws, recipe->outputType);
             return currentCount < bill->targetCount;
         }
 

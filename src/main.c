@@ -1186,6 +1186,20 @@ static int RunHeadless(const char* loadFile, const char* scenarioName, const cha
         DescribeCell(cx, cy, cz, &d);
         printf("\n");
         for (int l = 0; l < d.count; l++) printf("%s\n", d.lines[l].text);
+        // What lies there (the paused hover tooltip's lines) and the stockpile it belongs to
+        int here[64], n = 0;
+        for (int it = 0; it < itemHighWaterMark && n < 64; it++)
+            if (items[it].active && items[it].state != ITEM_CARRIED && items[it].state != ITEM_IN_CONTAINER &&
+                (int)(items[it].x / CELL_SIZE) == cx && (int)(items[it].y / CELL_SIZE) == cy && (int)items[it].z == cz) here[n++] = it;
+        if (n > 0) {
+            DescribeItemsAt(here, n, cx, cy, &d);
+            for (int l = 0; l < d.count; l++) printf("%s\n", d.lines[l].text);
+        }
+        int spAt = -1;
+        if (IsPositionInStockpile((float)cx * CELL_SIZE + CELL_SIZE * 0.5f, (float)cy * CELL_SIZE + CELL_SIZE * 0.5f, cz, &spAt) && spAt >= 0) {
+            DescribeStockpile(spAt, &d);
+            for (int l = 0; l < d.count; l++) printf("  %s\n", d.lines[l].text);
+        }
     }
 
     printf("\n=== HEADLESS RESULTS ===\n");

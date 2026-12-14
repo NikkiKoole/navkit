@@ -230,6 +230,16 @@ void ClearStockpiles(void) {
 // =============================================================================
 
 // Mark/unmark a tile as having a ground item (for the groundItemIdx cache)
+// Undo MarkStockpileGroundItem for an item that turned out not to lie loose there (a unit split
+// off a stockpiled stack is spawned as a ground item, then takes the stack's state)
+void UnmarkStockpileGroundItem(float x, float y, int z, int itemIdx) {
+    int sp = -1;
+    if (!IsPositionInStockpile(x, y, z, &sp) || sp < 0) return;
+    Stockpile* p = &stockpiles[sp];
+    int idx = ((int)(y / CELL_SIZE) - p->y) * p->width + ((int)(x / CELL_SIZE) - p->x);
+    if (idx >= 0 && idx < p->width * p->height && p->groundItemIdx[idx] == itemIdx) p->groundItemIdx[idx] = -1;
+}
+
 void MarkStockpileGroundItem(float x, float y, int z, int itemIdx) {
     int tileX = (int)(x / CELL_SIZE);
     int tileY = (int)(y / CELL_SIZE);
@@ -311,8 +321,49 @@ void RebuildStockpileFreeSlotCounts(void) {
 StockpileSlotCacheEntry stockpileSlotCache[ITEM_TYPE_COUNT][MAT_COUNT];
 static bool stockpileSlotCacheDirty = true;  // Rebuild on first use and when stockpiles change
 
+// Stockpiles that got room since the last rebuild (a unit taken out: eaten, crafted, re-hauled).
+// The cache said "no room" for a type it saw full and nothing told it otherwise: a haul refreshes
+// only the type it carried, and the haul phase skips types with no room, so a full type stayed
+// "full" for good (a town dairy's cheese shelf, eaten empty, while 36 wedges lay on its floor).
+static uint8_t stockpileRoomFreed[MAX_STOCKPILES];
+static bool stockpileRoomFreedAny = false;
+static void NoteStockpileRoomFreed(const Stockpile* sp) {
+    int idx = (int)(sp - stockpiles);
+    if (idx < 0 || idx >= MAX_STOCKPILES) return;
+    stockpileRoomFreed[idx] = 1;
+    stockpileRoomFreedAny = true;
+}
+// Only the "no room" entries of the types and materials such a stockpile takes are looked up again
+static void RefreshSlotCacheForFreedRoom(void) {
+    for (int sp = 0; sp < stockpileHighWater; sp++) {
+        if (!stockpileRoomFreed[sp]) continue;
+        stockpileRoomFreed[sp] = 0;
+        const Stockpile* p = &stockpiles[sp];
+        if (!p->active) continue;
+        for (int t = 0; t < ITEM_TYPE_COUNT; t++) {
+            if (!p->allowedTypes[t]) continue;
+            for (int m = 0; m < MAT_COUNT; m++) {
+                if (!p->allowedMaterials[m] || stockpileSlotCache[t][m].stockpileIdx >= 0) continue;
+                int slotX, slotY;
+                int spIdx = FindStockpileForItem((ItemType)t, (uint8_t)m, &slotX, &slotY);
+                if (spIdx >= 0) {
+                    stockpileSlotCache[t][m].stockpileIdx = spIdx;
+                    stockpileSlotCache[t][m].slotX = slotX;
+                    stockpileSlotCache[t][m].slotY = slotY;
+                }
+            }
+        }
+    }
+    stockpileRoomFreedAny = false;
+}
+
 void RebuildStockpileSlotCache(void) {
-    if (!stockpileSlotCacheDirty) return;  // Already up-to-date
+    if (!stockpileSlotCacheDirty) {
+        if (stockpileRoomFreedAny) RefreshSlotCacheForFreedRoom();
+        return;
+    }
+    memset(stockpileRoomFreed, 0, sizeof(stockpileRoomFreed));   // the full rebuild covers them
+    stockpileRoomFreedAny = false;
     
     // Initialize all entries to "no stockpile available"
     for (int t = 0; t < ITEM_TYPE_COUNT; t++) {
@@ -1014,6 +1065,7 @@ void IncrementStockpileSlot(Stockpile* sp, int slotIdx, int itemIdx, ItemType ty
 void DecrementStockpileSlot(Stockpile* sp, int slotIdx) {
     if (sp->slotCounts[slotIdx] > 0) {
         sp->slotCounts[slotIdx]--;
+        NoteStockpileRoomFreed(sp);
         if (sp->slotCounts[slotIdx] == 0) {
             ClearStockpileSlot(sp, slotIdx);
         }
@@ -1035,6 +1087,7 @@ static bool SlotCountsAsFree(const Stockpile* sp, int s) {
 void ClearStockpileSlot(Stockpile* sp, int slotIdx) {
     // A partial stack already counted as free: emptying it must not count it twice
     bool wasFree = SlotCountsAsFree(sp, slotIdx);
+    if (sp->slotCounts[slotIdx] > 0 || sp->slots[slotIdx] >= 0) NoteStockpileRoomFreed(sp);
     sp->slots[slotIdx] = -1;
     sp->slotTypes[slotIdx] = -1;
     sp->slotMaterials[slotIdx] = MAT_NONE;
@@ -1058,6 +1111,31 @@ void RemoveItemFromStockpileSlot(float x, float y, int z) {
     ClearStockpileSlot(&stockpiles[sourceSp], idx);
 }
 
+// An item picked up out of a stockpile slot. Usually it is the slot's stack: the slot empties. A
+// unit split off the stack (a seed to plant, a load of compost) is not: the stack stays, and the
+// slot keeps it at its new count. Clearing the slot then left the remainder lying in a slot that
+// said "empty" (towncompost's seed store: freeSlotCount off, nothing counted there).
+void TakeItemFromStockpileSlot(int itemIdx) {
+    if (itemIdx < 0 || itemIdx >= MAX_ITEMS) return;
+    const Item* item = &items[itemIdx];
+    int sourceSp = -1;
+    if (!IsPositionInStockpile(item->x, item->y, (int)item->z, &sourceSp) || sourceSp < 0) return;
+    Stockpile* sp = &stockpiles[sourceSp];
+    int lx = (int)(item->x / CELL_SIZE) - sp->x, ly = (int)(item->y / CELL_SIZE) - sp->y;
+    if (lx < 0 || lx >= sp->width || ly < 0 || ly >= sp->height) return;
+    int idx = ly * sp->width + lx;
+    int slotItem = sp->slots[idx];
+    if (slotItem >= 0 && slotItem != itemIdx && items[slotItem].active && items[slotItem].state == ITEM_IN_STOCKPILE &&
+        !sp->slotIsContainer[idx]) {
+        bool wasFree = SlotCountsAsFree(sp, idx);
+        if (items[slotItem].stackCount < sp->slotCounts[idx]) NoteStockpileRoomFreed(sp);
+        sp->slotCounts[idx] = items[slotItem].stackCount;
+        sp->freeSlotCount += (int)SlotCountsAsFree(sp, idx) - (int)wasFree;
+        return;
+    }
+    ClearStockpileSlot(sp, idx);
+}
+
 void SyncStockpileSlotCount(float x, float y, int z) {
     int sourceSp = -1;
     if (!IsPositionInStockpile(x, y, z, &sourceSp) || sourceSp < 0) return;
@@ -1069,6 +1147,7 @@ void SyncStockpileSlotCount(float x, float y, int z) {
     int idx = ly * stockpiles[sourceSp].width + lx;
     int slotItem = stockpiles[sourceSp].slots[idx];
     if (slotItem >= 0 && items[slotItem].active) {
+        if (items[slotItem].stackCount < stockpiles[sourceSp].slotCounts[idx]) NoteStockpileRoomFreed(&stockpiles[sourceSp]);
         stockpiles[sourceSp].slotCounts[idx] = items[slotItem].stackCount;
     }
 }

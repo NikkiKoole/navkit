@@ -141,6 +141,7 @@ void ClearStockpileSlot(Stockpile* sp, int slotIdx);
 void RemoveItemFromStockpileSlot(float x, float y, int z);
 
 // Sync slotCounts to match item's stackCount (after SplitStack reduces it)
+void TakeItemFromStockpileSlot(int itemIdx);   // picked up: the slot empties, or keeps the stack a unit was split from
 void SyncStockpileSlotCount(float x, float y, int z);
 void SyncStockpileSlotCountForItem(int itemIdx);
 
@@ -195,6 +196,7 @@ int FindGroundItemOnStockpile(int* outStockpileIdx, bool* outIsAbsorb);
 
 // Ground item cache - call when items land on or leave stockpile tiles
 void MarkStockpileGroundItem(float x, float y, int z, int itemIdx);
+void UnmarkStockpileGroundItem(float x, float y, int z, int itemIdx);
 void RebuildStockpileGroundItemCache(void);  // full rebuild from item positions
 
 // Free slot cache - call once per frame before job assignment
