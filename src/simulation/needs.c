@@ -220,6 +220,7 @@ static void ClaimBush(int plantIdx, int moverIdx) {
 // (a search that can't find anything walks its whole budget; with hundreds of hungry movers
 // and no free bush that was the cost)
 static int freeRipeBushes;
+static int freeBushList[MAX_PLANTS];   // those bushes (plant index), for the reachability gate
 
 static void BuildForageClaims(void) {
     forageStamp++;
@@ -235,7 +236,7 @@ static void BuildForageClaims(void) {
         if (forageClaimStamp[i] == forageStamp) continue;
         const Designation* d = GetDesignation(p->x, p->y, p->z);
         if (d && d->type == DESIGNATION_HARVEST_BERRY && d->assignedMover >= 0) continue;
-        freeRipeBushes++;
+        freeBushList[freeRipeBushes++] = i;
     }
 }
 
@@ -254,6 +255,23 @@ static bool RipeBushAt(void* user, int x, int y, int z) {
     return !BushTakenByOther((int)(p - plants), ((ForageCtx*)user)->moverIdx);
 }
 
+// A free ripe bush the flood could find: no further than `cells` in a straight line (a walk is
+// never shorter) and in the mover's connected area (IsReachable: its "no" is always right). Without
+// one the flood can only fail. Measured 2026-12-14 (island + 2000): 66141 of 66286 far searches
+// failed with free bushes in range that no one could walk to (across water, on cut-off patches),
+// ~6.5 ms each: freetime 10.5 ms a tick (docs/todo/architecture/action-queue-and-need-index.md).
+static bool FreeBushWithin(Point from, int cells, int moverIdx) {
+    for (int k = 0; k < freeRipeBushes; k++) {
+        int i = freeBushList[k];
+        const Plant* p = &plants[i];
+        if (!p->active || p->stage != PLANT_STAGE_RIPE || BushTakenByOther(i, moverIdx)) continue;
+        int dx = p->x - from.x, dy = p->y - from.y;
+        if (dx * dx + dy * dy > cells * cells) continue;
+        if (IsReachable(from, (Point){ p->x, p->y, p->z })) return true;
+    }
+    return false;
+}
+
 // Plant index of the nearest ripe bush the mover can walk to, -1 if none
 static int FindForageBush(const Mover* m, int moverIdx) {
     if (freeRipeBushes <= 0) return -1;   // nothing to find anywhere: skip the flood (also for sleepers)
@@ -261,10 +279,12 @@ static int FindForageBush(const Mover* m, int moverIdx) {
     ForageCtx ctx = {moverIdx};
     Point found = from;
     // Near first (~48 cells); none there: once more as far as forageFarCells (three settlers
-    // pick their own area bare: docs/bugs/island-settlers-starve.md)
+    // pick their own area bare: docs/bugs/island-settlers-starve.md). Each flood only when a
+    // free bush it could find exists (FreeBushWithin)
     if (!RipeBushAt(&ctx, from.x, from.y, from.z) &&
-        NavFindNearest(NavGame(), from, RipeBushAt, &ctx, FORAGE_SEARCH_COST, &found, NULL, 0, NULL) < 0 &&
-        (forageFarCells * 10 <= FORAGE_SEARCH_COST ||
+        (!FreeBushWithin(from, FORAGE_SEARCH_COST / 10, moverIdx) ||
+         NavFindNearest(NavGame(), from, RipeBushAt, &ctx, FORAGE_SEARCH_COST, &found, NULL, 0, NULL) < 0) &&
+        (forageFarCells * 10 <= FORAGE_SEARCH_COST || !FreeBushWithin(from, forageFarCells, moverIdx) ||
          NavFindNearest(NavGame(), from, RipeBushAt, &ctx, forageFarCells * 10, &found, NULL, 0, NULL) < 0))
         return -1;
     Plant* p = GetPlantAt(found.x, found.y, found.z);

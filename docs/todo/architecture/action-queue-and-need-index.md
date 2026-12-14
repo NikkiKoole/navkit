@@ -233,12 +233,30 @@ are removed at spawn (stuck in rock), ~845 starve during the day, 34 are left; 1
 identical on both runs (the second run's one 12-minute tick was the machine pausing, not the
 game: its other numbers match the first).
 
-**Found on the way: freetime got slow again.** In 2025-11 this run went from 1.80 to 0.11 ms of
-freetime per tick (the berry search fixes above); today it is **10.5 ms**, nearly all of it the
-berry search (Forage 6.6 ms, 16784 ticks over 5 ms) and the ongoing states (3.7 ms). Something
-since then gets past the gate (a guess to check: the wider second bush search, setting
-`forageFar`). It is not the queue's doing, but it is in the way of measuring the queue on this
-run: worth fixing first, or measuring the queue work on the other runs.
+**Found on the way: freetime had got slow again (fixed the same day).** In 2025-11 this run went
+from 1.80 to 0.11 ms of freetime per tick (the berry search fixes above); on 2026-12-14 it was
+**10.5 ms**, nearly all the berry search (Forage 6.6 ms) and the ongoing states (3.7 ms, the
+starving sleeper's "food to wake for?" check calls the same search). Cause: the wider second bush
+search (`forageFarCells` 160, added 2026-11-26 for the island settlers) runs whenever the near one
+finds nothing, and the gate only asked "is there a free ripe bush anywhere". Counted over the day:
+66,289 searches; the near one found a bush 3 times, the far one 98; of the 66,141 far searches that
+failed, **every one had free bushes in range that the mover could not walk to** (across water, on a
+cut-off patch); ~1 ms a near search, ~6.5 ms a far one. Fix (`FreeBushWithin`, needs.c): each
+flood only when a free ripe bush lies within its range in a straight line and in the mover's
+connected area (`IsReachable`, O(1); its "no" is always right), so only floods that could not
+find anything are skipped. Same run, same commit otherwise:
+
+| island + 2000, one day | before | after |
+|---|---|---|
+| Freetime avg ms / ticks over 5 ms | 10.5 / 20953 | **0.24 / 97** |
+| Forage | 6.6 | 0.03 |
+| FreetimeStates | 3.7 | 0.04 |
+| whole tick | 13.1 ms | 2.8 ms |
+| run | 660 s | 140 s |
+| arrivals | 14104 | 14104 (identical) |
+
+The island's 3-settler day budget is identical to the decimal before and after; tests and the 109
+scenarios pass. The island + 2000 row in the speed table above is the "before".
 
 ### Order
 
