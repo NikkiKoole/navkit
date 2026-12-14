@@ -1,6 +1,8 @@
 # Action queue and need index: player control and needs at scale
 
-> Status: step 1 done; steps 2 and 3 started: the queue, sit-then-eat, player commands (2026-11-25). Decided with the user after the toolbar talk:
+> Status: step 1 done; steps 2 and 3 started: the queue, sit-then-eat, player commands (2026-11-25);
+> object menu (2026-12-14); **design for a Sims-style interaction queue (2026-12-14), not built yet:
+> "The Sims model" below.** Decided with the user after the toolbar talk:
 > City 1999 and Dollhouse need a way for the player to tell one person what to do, and the
 > design for that (the action queue, `../dollhouse-domestic-life.md` "Future Systems") was never
 > built. This doc checks it against the code of today and against thousands of agents.
@@ -97,6 +99,122 @@ measurement that needs it.
    steps with known durations can be fast-forwarded coarsely ("arrives in 40 s, eats for 30 s"),
    much easier than 23 hand-written states.
 5. **Player commands are cheap**: one step into one mover's queue.
+
+## The Sims model: a queue of interactions (design, 2026-12-14)
+
+> Proposed by the user 2026-12-14, after the object menu: "in the Sims the current activity is
+> just the head of the queue; the player adds or removes things; little in-between steps (walk
+> to your bed before sleeping) are put in where needed." Not built. Check this before code.
+
+### What is wrong with today's queue
+
+The queue holds **small steps**: a meal is four entries (`Walk to Bread > Pick up > Eat >
+Wait`), so 8 slots are about two orders, "remove the meal" means removing four entries and
+knowing they belong together, and sleep didn't fit: the object menu hands sleep / toilet / tap
+over to the need's own states (`NeedStartUseAt`), so nothing can be queued after a Sleep and
+the plan's "you asked" colour is lost after a load. Needs themselves (23 freetime states) are
+outside the queue altogether.
+
+### The model
+
+1. **The queue is a list of interactions**: "Eat Bread", "Sleep in Double Bed", "Use Toilet",
+   "Sit on Sofa", "Go to 12,4", "Search the bin". That is what the plan panel shows and what the
+   player adds to (click, Shift = after), removes (cancel) and later reorders.
+2. **The head is what the person is doing now.** Only the head is expanded into steps, and only
+   when it starts (walk there, pick up, lie down, sleep until rested, get up). Targets are checked
+   then, not when it was queued: a bed taken in the meantime is noticed at the start, and the
+   interaction picks another or fails with a reason ("Kira: the bed is taken").
+3. **Each interaction has its own end**: sleep until rested (and lying in until light), eat until
+   the unit is eaten (then linger, then the wrapper to a bin, all inside Eat), sit for half a
+   game hour, go until there.
+4. **Who put it there** is on each interaction: you (order), own need, own idea (home life,
+   games later), work later. The plan's colours come from it, saved with the queue: no side
+   table, nothing lost after a load.
+5. **Needs use the same queue.** When the queue is empty the person picks something and puts it
+   in, as the need search does today ("tired: go to bed" pushes Sleep with source need). A
+   critical need goes **in front** of the player's orders (setting `queueYieldsToNeeds`, the
+   autonomy dial); the interaction it pushed aside is not lost: it waits behind it and is
+   expanded again when it is the head once more (replaces `QueueSuspend` / `QueueResume`).
+6. **Cancel ends gracefully**: removing the head runs its interaction's end steps (get up from
+   the bed, put the food down), which release its seat, furniture and reserved items. Removing
+   any other entry just drops it.
+
+### Data (sketch)
+
+```c
+typedef struct {            // one entry the player sees
+    uint8_t kind;           // InteractionKind: EAT, SIT, SLEEP, TOILET, DRINK_TAP, GO, PICK_UP,
+                            // SEARCH_BIN, CASH_IN, TIDY, RIDE_WIDE, ... (append only: saved)
+    uint8_t source;         // order / need / own idea / work (PlanSource)
+    uint8_t targetKind;     // cell / item / furniture (as today's ActionTargetKind)
+    int target; int16_t x, y, z;
+} Interaction;
+
+typedef struct {
+    Interaction items[MAX_INTERACTIONS];   // the queue; items[0] = the head (8, as the Sims)
+    uint8_t count;
+    MoverAction steps[MAX_MOVER_ACTIONS];  // the head, expanded (today's steps, unchanged)
+    uint8_t stepCount, current;
+    int heldItem, seat;                    // what the head holds (released on its end / cancel)
+} MoverQueue;
+```
+
+One table row per kind (`InteractionDef`: name, label, `expand(mover, it, steps)`, `end(mover)`
+for a graceful cancel, `whyNot(mover, it)` for the menu's greyed rows), as the rest of the
+project is tables. Today's step code (walk, pick up, sit, eat, wait, search bin, cash in, tidy,
+ride) stays as the inside of an interaction; new steps where a need has no step yet
+(`ACT_SLEEP`: rest until rested / lying in, starvation wake, sleep moodlets, all moved out of
+needs.c into shared functions, not copied). The object menu's commands become "push this
+interaction" (`QueueCommandsAt` keeps its shape; `NeedStartUseAt` goes away).
+
+### What to be careful with (and how to check)
+
+- **Speed.** The queue is fixed work per mover per tick; the cost is in choosing (searches) and
+  paths. Rule: one path per walk step, never an extra repath because of the queue; expanding the
+  head plans one walk. Measure before and after each step on the same commit and seed:
+  `--profile` (freetime, pathfinding sections) on a big run (`--scenario world --set scenarioSize
+  512`, a town year), as this doc's measurements were made.
+- **Behaviour.** `--day-budget` (hours sleeping / eating / toilet / walking per day) on
+  `dayrhythm`, dollhouse, island and a town run, before and after: a move that changes how people
+  live shows there even when nothing got slower. Plus `make test`, `make scenarios-check`.
+- **"Is sleeping" is read in 8 files** besides needs.c (`FREETIME_RESTING`: rendering faces,
+  social, describe, plan, day_budget, furniture, mover, scenarios). First add helpers
+  (`MoverIsSleeping`, `MoverOnToilet`, `MoverSeekingRest`) and switch those files to them with no
+  change in behaviour; then the move only changes the helpers.
+- **The needs' small rules** must survive: lying in until light, waking to eat when starving,
+  sleep moodlets, seek timeouts and search cooldowns, toilet floor dirt and flushing, town beds
+  (`TownMayUseFurniture`), places (`MayUse`). Each has a test or gets one before it moves.
+- **What interrupts what**: one rule (critical need in front, the rest waits behind), tested for
+  the stuck cases: a queue that never resumes, a need that pushes itself in front again and again.
+- **Releasing what was held**: beds use `ReserveFurniture`, toilets and taps set `occupant`
+  directly. One way for all (the furniture API), and a furniture check in the state audit (F7)
+  before the move: a bed left "taken" forever must show there.
+- **Saves**: the queue's layout changes (save version bump, `MoverQueue` migration); a save made
+  mid-sleep must load into a sleeping person.
+- **Scope**: free time only (needs, the object menu, home life, City 1999). Jobs stay their own
+  system for now; "work as an interaction" is a later, bigger question.
+
+### Order
+
+0. **Measure** the baseline (`--profile`, `--day-budget` as above) and write the numbers here.
+1. **Interactions over the steps**, no new behaviour: today's users (player commands, sit-then-eat,
+   home life `adverts.c`, town, the bottle run, wide-cart rides) push interactions; the head
+   expands into today's steps; trash and lingering move inside Eat. Tests and scenarios green,
+   numbers unchanged.
+2. **The plan panel shows interactions**; removing one (an x on its row) cancels it gracefully.
+3. **Sleep as the pilot**: the helpers first, then `ACT_SLEEP`, then the rest search pushes a
+   Sleep interaction (source need). Measure again.
+4. **Toilet, tap**, then the other freetime states one at a time, measuring each.
+5. Later: advertisements and the autonomy dial per game (step 4 below), cook at THIS stove.
+
+### Decided (the user, 2026-12-14)
+
+- **Queue length: 8 interactions**, as the Sims.
+- **The person's own picks show in the queue** (in their own colour) and **the player may remove
+  them**; if the need is still there the person may pick it again later.
+- **A critical need in front of your orders is a per-game dial**: a game rule set by each game's
+  `start()` (default on, as `queueYieldsToNeeds` today: Dollhouse on; City 1999 and direct-control
+  games may set it lower).
 
 ## Steps
 
