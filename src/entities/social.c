@@ -5,9 +5,20 @@
 #include "relations.h"
 #include "../core/time.h"
 #include "../simulation/balance.h"
+#include "action_queue.h"
+#include "chase.h"
+#include "furniture.h"
+#include "places.h"
+#include "town.h"
+#include "../core/event_log.h"
+#include <math.h>
+#include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 
 float moverSocial[MAX_MOVERS];
+double socialCompanySeconds = 0.0;      // game seconds anyone spent in company (not saved): a measure
+double socialOutCompanySeconds = 0.0;   // of it, out for company
 bool socialNeedEnabled = false;   // off until lonely movers go out to find company (joint-activities step 2b): town citizens ended at 0% (all very lonely, mood 53% -> 45%)
 float socialDrainGH = 24.0f;   // a day awake on its own: lonely (0.3) after ~17 hours
 float socialGainGH = 1.0f;     // an hour with a friend: from very lonely to plenty
@@ -25,6 +36,18 @@ static void SocialAdd(int* out, int* n, int max, int j) {
     if (*n < max) out[(*n)++] = j;
 }
 
+#define SOCIAL_NEAR_CELLS 5   // seated at tables this close: in company
+
+bool SocialSeatedNear(int i, int j) {
+    if (i == j || i < 0 || j < 0 || i >= moverCount || j >= moverCount) return false;
+    int ti = MoverDiningAt(i), tj = MoverDiningAt(j);
+    if (ti < 0 || tj < 0) return false;
+    if (ti == tj) return true;
+    const Furniture* a = &furniture[ti];
+    const Furniture* b = &furniture[tj];
+    return a->z == b->z && abs(a->x - b->x) <= SOCIAL_NEAR_CELLS && abs(a->y - b->y) <= SOCIAL_NEAR_CELLS;
+}
+
 int SocialCompany(int i, int* out, int max) {
     int n = 0;
     if (i < 0 || i >= moverCount || !movers[i].active) return 0;
@@ -34,9 +57,11 @@ int SocialCompany(int i, int* out, int max) {
         for (int k = 0; k < tk->count; k++) if (tk->members[k] != i) SocialAdd(out, &n, max, tk->members[k]);
         if (tk->focus >= 0 && tk->focus != i && tk->focus < moverCount && movers[tk->focus].active) SocialAdd(out, &n, max, tk->focus);
     }
-    int table = MoverDiningAt(i);   // eating at a table with others
-    if (table >= 0)
-        for (int j = 0; j < moverCount; j++) if (j != i && MoverDiningAt(j) == table) SocialAdd(out, &n, max, j);
+    // Seated at a table, eating or out for company, with others seated at tables near by (the
+    // same table or one across the room: out among people; at one table only, two at a diner's
+    // two tables sat alone)
+    if (MoverDiningAt(i) >= 0)
+        for (int j = 0; j < moverCount; j++) if (j != i && SocialSeatedNear(i, j)) SocialAdd(out, &n, max, j);
     int a = MoverActivity(i);   // a game
     if (a >= 0)
         for (int j = 0; j < moverCount; j++) if (j != i && ActivityHas(a, j)) SocialAdd(out, &n, max, j);
@@ -66,8 +91,166 @@ void SocialTick(void) {
         int others[16];
         int n = SocialCompany(i, others, 16);
         float v = moverSocial[i];
-        if (n > 0) v += gain * SocialCompanyScale(i, others, n);
+        if (n > 0) {
+            v += gain * SocialCompanyScale(i, others, n);
+            socialCompanySeconds += dt;
+            if (SocialGoOutBusy(i)) socialOutCompanySeconds += dt;
+        }
         else if (m->freetimeState != FREETIME_RESTING) v -= drain;   // (asleep: neither)
         moverSocial[i] = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Going out for company
+// ---------------------------------------------------------------------------
+
+bool socialGoOut = true;
+float socialGoOutBelow = 0.4f;
+long socialOutings = 0;
+
+#define GO_OUT_RANGE   64       // cells it looks round for a table worth going to
+#define GO_OUT_MIN_GH  0.75f    // how long it stays at most, with company (game hours)
+#define GO_OUT_MAX_GH  1.5f
+#define GO_OUT_GAP_GH  0.5f     // before it goes out again (or looks again, nothing found)
+
+static bool goingOut[MAX_MOVERS];
+static float goOutGap[MAX_MOVERS];
+static int goOutTable[MAX_MOVERS];   // the table it goes to (for others choosing: company on its way)
+static bool goOutMet[MAX_MOVERS];    // found company on this outing
+long socialOutingsMet = 0;             // outings that found company (not saved)
+
+void SocialGoOutClear(void) {
+    memset(goingOut, 0, sizeof(goingOut));
+    memset(goOutGap, 0, sizeof(goOutGap));
+}
+
+bool SocialGoOutBusy(int i) { return i >= 0 && i < moverCount && goingOut[i] && QueueBusy(i); }
+
+bool SocialGoOutDescribe(int i, char* buf, int len) {
+    if (!SocialGoOutBusy(i)) return false;
+    snprintf(buf, (size_t)len, "Out for company");
+    return true;
+}
+
+static float GoOutRand(float lo, float hi) { return lo + (hi - lo) * (float)GetRandomValue(0, 10000) / 10000.0f; }
+
+// Free, nothing pressing; still (asking someone along: idle wandering is free too)
+static bool GoOutFree(int i, bool still) {
+    const Mover* m = &movers[i];
+    if (!m->active || m->currentJobId >= 0 || m->freetimeState != FREETIME_NONE || m->isDrafted) return false;
+    if (m->transportState != TRANSPORT_NONE || (still && (m->pathIndex >= 0 || m->needsRepath))) return false;
+    if (townLotHighWater > 0 && TownHomeOf(i) < 0) return false;   // a newcomer: the town walks it home first
+    if (MoverTalk(i) >= 0 || MoverInActivity(i) || QueueBusy(i) || QueueSuspended(i)) return false;
+    return !PlayWantsToStop(i);
+}
+
+// The seat most worth going to: people it likes at the table, a meeting place, not too far.
+// -1: none (no table with anyone, no meeting place in reach)
+static int GoOutPickSeat(int i) {
+    const Mover* m = &movers[i];
+    int mx = (int)(m->x / CELL_SIZE), my = (int)(m->y / CELL_SIZE), mz = (int)m->z;
+    int best = -1;
+    float bestScore = 0.0f;
+    for (int f = 0; f < furnitureHighWater; f++) {
+        const Furniture* s = &furniture[f];
+        if (!s->active || s->z != mz || !(GetFurnitureDef(s->type)->capabilities & CAP_SEATING)) continue;
+        int dx = s->x - mx, dy = s->y - my;
+        if (dx * dx + dy * dy > GO_OUT_RANGE * GO_OUT_RANGE || !FurnitureHasRoom(f)) continue;
+        float place = TownMeetingPlace(i, s->x, s->y, s->z);   // < 0: not a place to go (someone's home)
+        if (place < 0.0f || !MayUse(i, s->x, s->y, s->z)) continue;
+        int table = QueueTableOfSeat(f);
+        if (table < 0) continue;
+        float company = 0.0f;
+        for (int j = 0; j < moverCount; j++) {   // at a table near by, or on the way to one for company
+            if (j == i) continue;
+            int tj = MoverDiningAt(j);
+            if (tj < 0 && SocialGoOutBusy(j)) tj = goOutTable[j];
+            if (tj < 0 || tj >= MAX_FURNITURE || !furniture[tj].active || furniture[tj].z != s->z) continue;
+            if (abs(furniture[tj].x - furniture[table].x) > SOCIAL_NEAR_CELLS || abs(furniture[tj].y - furniture[table].y) > SOCIAL_NEAR_CELLS) continue;
+            float like = 0.5f + RelationLike(i, j) / 100.0f;
+            if (like > 0.0f) company += like;
+        }
+        float attraction = company + place;
+        if (attraction <= 0.0f) continue;
+        float score = attraction / (1.0f + sqrtf((float)(dx * dx + dy * dy)) / 16.0f);
+        if (score > bestScore) { bestScore = score; best = f; }
+    }
+    return best;
+}
+
+long socialInvites = 0;   // outings someone was asked along to (not saved)
+
+static void GoOutStart(int i, int seat, int with) {
+    QueueReset(i);
+    QueuePush(i, ActWalkToFurniture(seat, false));
+    QueuePush(i, ActSit(seat, false));
+    QueuePush(i, ActSocialise(GameHoursToGameSeconds(GoOutRand(GO_OUT_MIN_GH, GO_OUT_MAX_GH))));
+    ReserveFurniture(seat, i);
+    moverQueues[i].seat = seat;
+    QueueStart(i, QUEUE_FROM_FREETIME);
+    goingOut[i] = true;
+    goOutTable[i] = QueueTableOfSeat(seat);
+    goOutMet[i] = false;
+    socialOutings++;
+    if (with >= 0) EventLog("Mover %d comes along with %d for company: seat %d at %d,%d", i, with, seat, furniture[seat].x, furniture[seat].y);
+    else EventLog("Mover %d goes out for company: seat %d at %d,%d (social %.0f%%)", i, seat,
+                  furniture[seat].x, furniture[seat].y, moverSocial[i] * 100.0f);
+}
+
+#define GO_OUT_ASK_CELLS 20   // whom it may ask along: this close
+
+// Someone to ask along, -1 none. Says yes by how lonely it is and how much it likes the asker.
+static int GoOutCompanion(int i) {
+    const Mover* m = &movers[i];
+    int best = -1;
+    float bestLike = -1e9f;
+    for (int c = 0; c < moverCount; c++) {
+        if (c == i || goingOut[c] || !GoOutFree(c, false)) continue;
+        const Mover* o = &movers[c];
+        if ((int)o->z != (int)m->z) continue;
+        float dx = (o->x - m->x) / CELL_SIZE, dy = (o->y - m->y) / CELL_SIZE;
+        if (dx * dx + dy * dy > GO_OUT_ASK_CELLS * GO_OUT_ASK_CELLS) continue;
+        float like = RelationLike(c, i);
+        if (like < 0.0f || moverSocial[c] >= SOCIAL_GOOD_COMPANY) continue;
+        if (like > bestLike) { bestLike = like; best = c; }
+    }
+    if (best < 0) return -1;
+    float yes = (1.0f - moverSocial[best]) * 0.7f + bestLike / 200.0f;
+    return GoOutRand(0.0f, 1.0f) < yes ? best : -1;
+}
+
+static void GoOutDone(int i) {
+    goingOut[i] = false;
+    goOutGap[i] = GameHoursToGameSeconds(GO_OUT_GAP_GH);
+}
+
+void SocialGoOutTick(float dt) {
+    for (int i = 0; i < moverCount; i++) {
+        if (goingOut[i]) {
+            if (!goOutMet[i] && QueueBusy(i)) {
+                int others[4];
+                if (SocialCompany(i, others, 4) > 0) { goOutMet[i] = true; socialOutingsMet++; }
+            }
+            if (!QueueBusy(i) && !QueueSuspended(i)) GoOutDone(i);   // done (a need puts it aside: the queue's)
+            continue;
+        }
+        if (goOutGap[i] > 0.0f) goOutGap[i] -= dt;
+    }
+    if (!socialGoOut || !SocialActive()) return;
+    // Starting: each free, lonely mover looks round once a second
+    for (int i = (int)(currentTick % TICK_RATE); i < moverCount; i += TICK_RATE) {
+        if (goingOut[i] || goOutGap[i] > 0.0f || moverSocial[i] >= socialGoOutBelow || !GoOutFree(i, true)) continue;
+        int seat = GoOutPickSeat(i);
+        if (seat < 0) { goOutGap[i] = GameHoursToGameSeconds(GO_OUT_GAP_GH); continue; }
+        GoOutStart(i, seat, -1);
+        // Asks someone along: a free mover close by (a housemate, a neighbour) that doesn't
+        // dislike it and hasn't had plenty of company; it picks a seat by the same rule, and the
+        // one just leaving counts as company there. Alone, outings met nobody (13 of 109)
+        int c = GoOutCompanion(i);
+        if (c >= 0) {
+            int cs = GoOutPickSeat(c);
+            if (cs >= 0) { GoOutStart(c, cs, i); socialInvites++; }
+        }
     }
 }

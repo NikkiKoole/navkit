@@ -2,6 +2,7 @@
 // Moved here from console.c's Cmd_* functions (behaviour kept) and from the dev sidebar's
 // hand-written buttons (ui_panels.c), which now run these rows.
 #include "commands.h"
+#include "../entities/social.h"
 #include "find.h"
 #include "console.h"
 #include "../game_state.h"
@@ -214,6 +215,18 @@ static void RunTown(const CmdValue* v) {
         Say(WHITE, "meals eaten: %d bread, %d burgers, %d cooked meat, %d other; meat in town %d cooked, %d raw; burgers %d",
             mealsEaten[ITEM_BREAD], mealsEaten[ITEM_BURGER], mealsEaten[ITEM_COOKED_MEAT], otherMeals,
             TownTotalStock(ITEM_COOKED_MEAT), TownTotalStock(ITEM_RAW_MEAT), TownTotalStock(ITEM_BURGER));
+        if (SocialActive()) {   // company (social.h): how the town is doing, and outings to the diner
+            float sum = 0.0f; int n = 0, lonely = 0;
+            for (int i = 0; i < moverCount; i++) {
+                if (!movers[i].active) continue;
+                sum += moverSocial[i]; n++;
+                lonely += moverSocial[i] < SOCIAL_LONELY;
+            }
+            float perDay = (n > 0 && dayNumber > 0) ? (float)(socialCompanySeconds / GameHoursToGameSeconds(1.0f)) / n / dayNumber : 0.0f;
+            float outPerDay = (n > 0 && dayNumber > 0) ? (float)(socialOutCompanySeconds / GameHoursToGameSeconds(1.0f)) / n / dayNumber : 0.0f;
+            Say(WHITE, "social: average %.0f%%, %d of %d lonely; %ld outings for company (%ld asked along), %ld found some; in company %.2f h a day each (%.2f out)",
+                n ? 100.0f * sum / n : 0.0f, lonely, n, socialOutings, socialInvites, socialOutingsMet, perDay, outPerDay);
+        }
         for (int i = 0; i < townLotHighWater; i++) {
             const TownLot* L = &townLots[i];
             if (!L->active) continue;

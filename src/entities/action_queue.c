@@ -3,6 +3,8 @@
 #include "widetrack.h"
 #include "money.h"
 #include "talk.h"
+#include "chase.h"
+#include "social.h"
 #include "items.h"
 #include "item_defs.h"
 #include "inventory.h"
@@ -408,12 +410,15 @@ static int QTableOfSeat(int seat) {
     return -1;
 }
 
-// Someone else eating in a seat at this table right now
+int QueueTableOfSeat(int seat) { return QTableOfSeat(seat); }
+
+// Someone else eating in a seat at this table right now, or sitting there for company
 static bool QOtherDinerEating(int moverIdx, int table) {
     for (int j = 0; j < moverCount; j++) {
         if (j == moverIdx || !movers[j].active || !QueueBusy(j)) continue;
         const MoverQueue* q = &moverQueues[j];
-        if (q->current >= q->count || q->steps[q->current].type != ACT_EAT || q->seat < 0) continue;
+        if (q->current >= q->count || q->seat < 0) continue;
+        if (q->steps[q->current].type != ACT_EAT && q->steps[q->current].type != ACT_SOCIALISE) continue;
         if (QTableOfSeat(q->seat) == table) return true;
     }
     return false;
@@ -426,6 +431,23 @@ static StepResult QStepLinger(int moverIdx, MoverAction* a) {
     if (a->target < 0 || !QOtherDinerEating(moverIdx, a->target)) return STEP_DONE;
     movers[moverIdx].timeWithoutProgress = 0.0f;
     a->progress += gameDeltaTime;
+    return a->progress >= a->duration ? STEP_DONE : STEP_RUNNING;
+}
+
+// Out for company (social.c): stays while someone seated at a table near by keeps it company
+// (eating, lingering, out for company too), up to its time; alone, it gives up after
+// SOCIALISE_ALONE_GH. A need puts it aside (QueueSoft): hungry, the nearest food is the diner's
+// burgers, eaten at its tables.
+static StepResult QStepSocialise(int moverIdx, MoverAction* a) {
+    MoverQueue* q = &moverQueues[moverIdx];
+    Mover* m = &movers[moverIdx];
+    if (!a->started) { a->started = 1; a->target = QTableOfSeat(q->seat); }
+    if (a->target < 0) return STEP_DONE;
+    m->timeWithoutProgress = 0.0f;
+    a->progress += gameDeltaTime;
+    bool company = false;
+    for (int j = 0; j < moverCount && !company; j++) company = SocialSeatedNear(moverIdx, j);
+    if (!company && a->progress >= GameHoursToGameSeconds(SOCIALISE_ALONE_GH)) return STEP_DONE;
     return a->progress >= a->duration ? STEP_DONE : STEP_RUNNING;
 }
 
@@ -442,16 +464,28 @@ static bool QueueWillEat(int moverIdx) {
     return false;
 }
 
+// Sitting out for company is no errand: it gives way to any need a free mover would go and see
+// to (a drink, the toilet, a meal), not only a critical one, and is taken up again after. Ended
+// there, an outing lasted till the first drink (people drink four times a day) and those asked
+// along got up before the one who asked arrived.
+static bool QueueSoft(int moverIdx) {
+    const MoverQueue* q = &moverQueues[moverIdx];
+    for (int s = q->current; s < q->count; s++) if (q->steps[s].type == ACT_SOCIALISE) return true;
+    return false;
+}
 bool QueueWantsInterrupt(int moverIdx) {
     if (!queueYieldsToNeeds || !QueueBusy(moverIdx)) return false;
     if (movers[moverIdx].needSearchCooldown > 0.0f) return false;   // looked in vain just now: carry on
     if (WideRideState(moverIdx) != WT_RIDE_NONE) return false;      // in a stop's line or on a cart: sees it through
+    if (QueueSoft(moverIdx)) return PlayWantsToStop(moverIdx);
     return MoverHasCriticalNeed(moverIdx, QueueWillEat(moverIdx));
 }
 
 bool QueueReadyToResume(int moverIdx) {
     if (!moverQueues[moverIdx].suspended) return false;
-    return movers[moverIdx].needSearchCooldown > 0.0f || !MoverHasCriticalNeed(moverIdx, QueueWillEat(moverIdx));
+    if (movers[moverIdx].needSearchCooldown > 0.0f) return true;
+    if (QueueSoft(moverIdx)) return !PlayWantsToStop(moverIdx);
+    return !MoverHasCriticalNeed(moverIdx, QueueWillEat(moverIdx));
 }
 
 void QueueSuspend(int moverIdx) {
@@ -472,7 +506,8 @@ void QueueResume(int moverIdx) {
     if (q->current < q->count) q->steps[q->current].started = 0;
     // A meal put aside (toilet, ...): back to the seat first, then eat / linger on
     if (q->seat >= 0 && q->current < q->count && QFurnitureValid(q->seat) &&
-        (q->steps[q->current].type == ACT_EAT || q->steps[q->current].type == ACT_LINGER) &&
+        (q->steps[q->current].type == ACT_EAT || q->steps[q->current].type == ACT_LINGER ||
+         q->steps[q->current].type == ACT_SOCIALISE) &&
         !QAtCell(&movers[moverIdx], furniture[q->seat].x, furniture[q->seat].y, furniture[q->seat].z)) {
         MoverAction back[2] = { ActWalkToFurniture(q->seat, true), ActSit(q->seat, true) };
         QueueInsert(moverIdx, q->current, back, 2);
@@ -514,6 +549,7 @@ void QueueTick(int moverIdx) {
             case ACT_EAT:     r = QStepEat(moverIdx, a); break;
             case ACT_WAIT:    r = QStepWait(moverIdx, a); break;
             case ACT_LINGER:  r = QStepLinger(moverIdx, a); break;
+            case ACT_SOCIALISE: r = QStepSocialise(moverIdx, a); break;
             case ACT_PUT_TRASH_IN: r = QStepPutTrashIn(moverIdx, a); break;
             case ACT_DROP_TRASH:   r = QStepDropTrash(moverIdx, a); break;
             case ACT_SEARCH_BIN:   r = QStepSearchBin(moverIdx, a); break;
@@ -548,6 +584,7 @@ const char* QueueStepName(int moverIdx) {
         case ACT_EAT:     return "Eating";
         case ACT_WAIT:    return "Waiting";
         case ACT_LINGER:  return "Lingering at the table";
+        case ACT_SOCIALISE: return "Sitting with company";
         case ACT_PUT_TRASH_IN: return TextFormat("Throwing trash in the %s", what);
         case ACT_DROP_TRASH:   return "Dropping trash";
         case ACT_SEARCH_BIN:   return "Searching the bin";
@@ -582,6 +619,7 @@ static const char* StepLabel(const MoverAction* a) {
         case ACT_EAT:     return "Eat";
         case ACT_WAIT:    return "Wait";
         case ACT_LINGER:  return "Linger";
+        case ACT_SOCIALISE: return "Company";
         case ACT_PUT_TRASH_IN: return "Throw away";
         case ACT_DROP_TRASH:   return "Drop trash";
         case ACT_SEARCH_BIN:   return "Search bin";

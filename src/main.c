@@ -1195,6 +1195,8 @@ static int RunHeadless(const char* loadFile, const char* scenarioName, const cha
             DescribeItemsAt(here, n, cx, cy, &d);
             for (int l = 0; l < d.count; l++) printf("%s\n", d.lines[l].text);
         }
+        int fAt = GetFurnitureAt(cx, cy, cz);   // the furniture there
+        if (fAt >= 0) printf("Furniture #%d: %s\n", fAt, GetFurnitureDef(furniture[fAt].type)->name);
         int spAt = -1;
         if (IsPositionInStockpile((float)cx * CELL_SIZE + CELL_SIZE * 0.5f, (float)cy * CELL_SIZE + CELL_SIZE * 0.5f, cz, &spAt) && spAt >= 0) {
             DescribeStockpile(spAt, &d);

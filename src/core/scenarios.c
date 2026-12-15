@@ -1,5 +1,6 @@
 // scenarios.c - Built-in demo/test scenarios (see scenarios.h)
 #include "scenarios.h"
+#include "../entities/social.h"
 #include "../game_state.h"
 #include "../world/cell_defs.h"
 #include "../world/material.h"
@@ -110,6 +111,8 @@ static void SnapshotOrRestoreSettings(void) {
     autoGames = false;   // movers starting games by themselves: a scenario that wants it sets it
     autoVisits = false;  // residents visiting friends by themselves: likewise
     homeLife = false;    // free time at home (adverts.h): likewise
+    socialNeedEnabled = false;   // the social need (social.h): likewise (the town turns it on)
+    socialGoOut = true; socialGoOutBelow = 0.4f;   // going out for company: the defaults (townsocial changes them)
     moverWanderPause = savedSettings.wanderPause;
     dayLength = savedSettings.dayLength;
     balance.baseMoverSpeed = savedSettings.baseMoverSpeed;
@@ -5422,6 +5425,59 @@ static bool TownBurgerCheck(char* why, int whyLen) {
     return true;
 }
 
+// townsocial: going out for company (social.c, gameplay/autarky-chains.md "Going out"). A diner
+// with its shared tables, two homes, four lonely people with nothing to do and no other needs:
+// they go out to the diner, ask each other along, sit together and their social need rises.
+static int townSocialLot = -1;
+static float townSocialStart = 0.0f;
+static long townSocialOutingsBefore = 0, townSocialMetBefore = 0;
+static float TownSocialAverage(void) {
+    float sum = 0.0f; int n = 0;
+    for (int i = 0; i < moverCount; i++) if (movers[i].active) { sum += moverSocial[i]; n++; }
+    return n ? sum / n : 0.0f;
+}
+static void SetupTownSocial(void) {
+    hungerEnabled = thirstEnabled = energyEnabled = bladderEnabled = false;
+    animalRespawnEnabled = false;
+    endlessMoverMode = false;
+    weatherEnabled = false;
+    talkEnabled = true;
+    socialNeedEnabled = true;
+    socialGoOut = true;
+    socialGoOutBelow = 0.9f;   // out whenever not in good company: talks at home lift them past 40% at once
+    dayLength = 60.0f;
+    dayNumber = 1;
+    TownAddRoad(0, 1, gridWidth - 1, 3, 1, NULL);
+    TownAddLot(LOT_HOME, 1, 4, 7, 9, 1, NULL);
+    TownAddLot(LOT_HOME, 8, 4, 14, 9, 1, NULL);
+    townSocialLot = TownAddLot(LOT_DINER, 16, 4, 24, 11, 1, NULL);
+    BuildEntrances();
+    BuildGraph();
+    InvalidateLighting(); InvalidateRooms();
+    for (int i = 0; i < 4; i++) {
+        SpawnMoverAt(3 + i * 3, 2, 1);
+        moverSocial[moverCount - 1] = 0.1f;   // very lonely
+    }
+    townSocialStart = TownSocialAverage();
+    townSocialOutingsBefore = socialOutings;
+    townSocialMetBefore = socialOutingsMet;
+    currentViewZ = 1;
+    AddMessage("Town social: a diner, two homes, four lonely people: they go out for company", GREEN);
+}
+static void TownSocialPrintStats(void) {
+    printf("Town social: day %d, social %.0f%% -> %.0f%%, %ld outings, %ld found company\n", dayNumber,
+           townSocialStart * 100.0f, TownSocialAverage() * 100.0f, socialOutings - townSocialOutingsBefore,
+           socialOutingsMet - townSocialMetBefore);
+}
+static bool TownSocialCheck(char* why, int whyLen) {
+    if (townSocialLot < 0) { snprintf(why, (size_t)whyLen, "the diner was refused"); return false; }
+    if (socialOutingsMet - townSocialMetBefore < 1) { snprintf(why, (size_t)whyLen, "no outing found company (%ld outings)", socialOutings - townSocialOutingsBefore); return false; }
+    if (TownSocialAverage() <= townSocialStart) { snprintf(why, (size_t)whyLen, "social didn't rise (%.0f%% -> %.0f%%)", townSocialStart * 100.0f, TownSocialAverage() * 100.0f); return false; }
+    int v = RunStateAudit(false);
+    if (v != 0) { RunStateAudit(true); snprintf(why, (size_t)whyLen, "state audit: %d violations", v); return false; }
+    return true;
+}
+
 // townsmoke: the smokehouse (gameplay/autarky-chains.md "Smoked meat"). A butcher with 20 raw meat
 // and straw dropped in it and a meat target of 0: the stove cooks none, so all of it is surplus and
 // the smokehouse smokes it (4 raw and 2 straw make 4 smoked). Next door a diner with bread and no
@@ -8280,6 +8336,8 @@ static const Scenario scenarios[] = {
                    NULL,        SetupTownCompost, NULL, TownCompostPrintStats, TownCompostCheck, 32, 32},
     {"townburger", "Town: a diner with bread and cooked meat in its kitchen, two homes, four hungry people: burgers made and eaten, the kitchen left alone (gameplay/autarky-chains.md)",
                    NULL,        SetupTownBurger, NULL, TownBurgerPrintStats, TownBurgerCheck, 32, 24},
+    {"townsocial", "Town: a diner, two homes, four lonely people with nothing to do: they go out for company, ask each other along, sit together, social rises (gameplay/autarky-chains.md)",
+                   NULL,        SetupTownSocial, NULL, TownSocialPrintStats, TownSocialCheck, 32, 24},
     {"townsmoke", "Town: a butcher with raw meat and straw, a diner with bread only: the raw past the cooking target is smoked, the diner makes burgers from it (gameplay/autarky-chains.md)",
                    NULL,        SetupTownSmoke, NULL, TownSmokePrintStats, TownSmokeCheck, 40, 24},
     {"towndairy", "Town: a pasture with cows giving milk and a dairy: its worker milks them into pots, cheese is made and eaten, nobody drinks the pots' milk (gameplay/autarky-chains.md)",

@@ -146,6 +146,8 @@ done <<'EOF'
 0   | 0 | --scenario townburger
 # townsmoke: a butcher with raw meat and straw, a diner with bread only; the check: the surplus smoked, burgers made from it
 0   | 0 | --scenario townsmoke
+# townsocial: a diner, two homes, four lonely people; the check: an outing found company, social rose
+0   | 0 | --scenario townsocial
 # towndairy: a pasture with cows giving milk and a dairy; the check: milked into pots, cheese made and eaten, nobody drinks the pots' milk
 0   | 0 | --scenario towndairy
 # field (field_gen.c): no movers; the check: the map as generated is one walkable piece

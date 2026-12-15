@@ -1277,6 +1277,7 @@ void ClearMovers(void) {
     ClearChase();
     ClearVisits();
     ClearAdverts();
+    SocialGoOutClear();
     ClearExplosions();   // knocked movers, fuses, flying items (indices go stale)
     memset(moverRouteLen, 0, sizeof(moverRouteLen));
     memset(moverRouteNext, 0, sizeof(moverRouteNext));

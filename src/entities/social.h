@@ -29,7 +29,23 @@ void SocialTick(void);           // after the talks and games (uses gameDeltaTim
 // Who it is with right now (talk, gathering, walk, table, game): fills out[] (up to max),
 // returns how many; 0 = nobody
 int SocialCompany(int moverIdx, int* out, int max);
+// Both seated at tables (eating, lingering, out for company), the same one or near by
+bool SocialSeatedNear(int i, int j);
 // Company gain multiplier for i with these others: from how much it likes them (0 = disliked)
 float SocialCompanyScale(int moverIdx, const int* others, int n);
+
+// Going out for company: a lonely, free mover walks to a seat at a table where people it likes
+// sit, or at a meeting place (a town's diner), sits down and stays while it has company
+// (ACT_SOCIALISE, action_queue.h). Only while the social need runs.
+extern bool socialGoOut;         // setting goOut
+extern float socialGoOutBelow;   // setting goOutBelow: social under this, it goes out
+extern long socialOutings;       // outings started (not saved)
+extern long socialOutingsMet;    // of them, found company (not saved)
+extern long socialInvites;       // of them, asked along by another (not saved)
+extern double socialCompanySeconds, socialOutCompanySeconds;   // game seconds in company: all, out (not saved)
+void SocialGoOutTick(float dt);
+void SocialGoOutClear(void);
+bool SocialGoOutBusy(int moverIdx);
+bool SocialGoOutDescribe(int moverIdx, char* buf, int len);
 
 #endif // SOCIAL_H

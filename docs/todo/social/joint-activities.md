@@ -185,8 +185,8 @@ this). Saving them later needs the per-kind state saved; not worth it yet.
      in its last 15 s. Hide and seek and follow the leader take two now (they grow by
      joining). `playtime`, 4 days: 9 games (4 tag, 3 hide and seek, 2 follow the leader; was
      11 of 13 tag), 9 joins, 3.1 players per game (was 2.2), meals 91 vs 89 off.
-     Not yet: **lonely movers going out to find company** (walk to where others are) - so the
-     social need stays off.
+     **Going out for company: built 2026-12-15** (user picked it for the Town: "the diner as a
+     place to go"), the social need still off everywhere (see "Going out" below).
    - **2c, done 2026-11-25**: describe lines for every role (`ChaseDescribe`): "Playing tag: it,
      counting to three / it, after Mara / running from Ben", "Hide and seek: counting, eyes shut
      / seeking / running off to hide / hiding / found", "Follow the leader: leading / behind
@@ -199,6 +199,48 @@ this). Saving them later needs the per-kind state saved; not worth it yet.
    Check: `talk`, `gathering`, `walks`, `garden-party`, `mingle`, ... unchanged.
 5. The first steps-run one: a meal together (`ACT_WAIT_FOR_GROUP`), replacing table talk's
    peeking.
+
+## Going out (built 2026-12-15, social need still off)
+
+What it does (`social.c` `SocialGoOutTick`, setting `goOut`, `goOutBelow` 0.4):
+- A lonely (social under `goOutBelow`), free, still mover picks the seat most worth going to:
+  people it likes seated at tables near by (5 cells) or on their way there, plus a meeting
+  place bonus (`TownMeetingPlace`: a town diner 2, a neighbour's home off limits), over distance.
+  It walks there, sits, and stays (`ACT_SOCIALISE`, action_queue.c) 0.75-1.5 h while someone
+  seated at a table near by keeps it company; alone it gives up after 1 h. Newcomers without a
+  town home don't go (the town walks them home with a player command).
+- It asks someone along: a free mover within 20 cells (idle wandering counts) that doesn't
+  dislike it and hasn't had plenty of company says yes by loneliness and liking, and picks a seat
+  by the same rule (the one just leaving counts as company there).
+- An outing gives way to any need a free mover would see to (a drink, the toilet, a meal) and is
+  taken up again after, back to the seat (`QueueSoft`): ending it at the first drink, those
+  asked along got up before the one who asked arrived.
+- Company at tables is wider now: seated at tables within 5 cells of each other, not only the
+  same table (`SocialSeatedNear`). Table talk (turns, liking) is still per table.
+- The diner's tables are shared (town.c): a table in each 3-wide block beside the aisle, chairs
+  round it (3 + 2 at the usual 9x7 diner; the tap takes a chair's place). Each table had one
+  chair before: nobody ever ate or sat with anyone there.
+- Debug: `town list` prints "social: average, lonely, outings (asked along), found company, hours
+  in company a day (out)"; describe "Out for company"; scenario `townsocial` (in scenarios-check).
+
+Measured, starter town + pasture, butcher, diner, dairy, social need on (24 h alone to empty):
+| | in company h/day each | outings found company | average social |
+|---|---|---|---|
+| no going out | 0.05 | - | 0% |
+| going out, one chair a table | - | - | 0% (102 outings, all alone at one seat) |
+| shared tables | 0.12 | 13 of 109 | 5% |
+| + tables near by count, wait 1 h | 0.17 | 31 of 108 | 0% |
+| + asking along, outings resume after needs | 0.33 | 51 of 91 | 2% |
+| same, drain 72 h | 0.13 | 21 of 41 | 25% (going out off: 7%) |
+
+Mood (12 days): social need off ~49%, on ~39-43%. Harvests unchanged (139-140 in 12 days).
+
+**Why it's still off in the Town.** At 24 h to empty and 1 h with a friend to full (2 h with a
+stranger) a townsperson needs ~1.3 h a day in company; outings give 0.33. The numbers were first
+guesses ("tune them when a game leans on it"); the Town leans on it now. For the user:
+- slower loneliness (`socialDrainGH` 72: average 25%, 9 of 14 still lonely);
+- more kinds of company: colleagues working side by side, housemates at home, passing talks;
+- a shared rhythm (going out after work) - against "rhythm from world facts, not clock rules".
 
 ## Seen in the game (2026-11-26)
 

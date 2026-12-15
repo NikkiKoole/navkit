@@ -40,6 +40,9 @@ typedef enum {            // append only: saves store the number
     ACT_USE_FURNITURE,    // hand over to the need at the target furniture (pad = NeedUse, needs.h:
                           // sleep in the bed, use the toilet, drink at the tap): the queue ends
                           // there, the need's own states walk, use and let go. Always last.
+    ACT_SOCIALISE,        // out for company (social.c): seated at a table, stays while someone else
+                          // sits at it, up to duration; alone it leaves after SOCIALISE_ALONE_GH;
+                          // put aside for any need a free mover would see to, then taken up again
     ACT_TYPE_COUNT
 } ActionType;
 
@@ -87,6 +90,7 @@ bool QueueInsert(int moverIdx, int pos, const MoverAction* steps, int n);
 bool QueueBusy(int moverIdx);                     // a queue is running (freetimeState == FREETIME_QUEUE)
 void QueueStart(int moverIdx, QueueSource src);   // run it: the mover's freetime state becomes FREETIME_QUEUE
 void QueueEnd(int moverIdx);                      // stop: release the seat and reserved items, freetime NONE
+int QueueTableOfSeat(int seat);                   // the table next to a seat (furniture index), -1 = none
 void QueueTick(int moverIdx);                     // do the current step (needs.c, FREETIME_QUEUE)
 // Interrupt and resume (needs.c): a critical need puts a running queue aside (QueueSuspend:
 // freetime NONE, the need is handled as usual); once the mover is free again it carries on
@@ -150,6 +154,10 @@ static inline MoverAction ActRideWide(int fromStop, int toStop, int platX, int p
 }
 static inline MoverAction ActUseFurniture(int f, int needUse) {
     return (MoverAction){ .type = ACT_USE_FURNITURE, .targetKind = ATGT_FURNITURE, .target = f, .pad = (int16_t)needUse };
+}
+#define SOCIALISE_ALONE_GH 1.0f   // how long one out for company waits at a table alone
+static inline MoverAction ActSocialise(float maxGameSeconds) {
+    return (MoverAction){ .type = ACT_SOCIALISE, .duration = maxGameSeconds, .target = -1 };
 }
 static inline MoverAction ActWait(float gameSeconds) {
     return (MoverAction){ .type = ACT_WAIT, .duration = gameSeconds, .target = -1 };

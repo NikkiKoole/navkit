@@ -5,6 +5,7 @@
 #include "../entities/relations.h"
 #include "../entities/town.h"
 #include "games.h"
+#include "../entities/social.h"
 #include "action_registry.h"
 #include "scenarios.h"
 #include "../game_state.h"
@@ -204,6 +205,7 @@ static void SetSurvivalRules(void) {
     talkEnabled = true;       // idle settlers stop to chat, walk together, mingle (talk.c)
     autoGatherings = true;    // and gather round a burning fire
     autoGames = true;         // and start games of tag, hide and seek, follow the leader (activity.c)
+    socialNeedEnabled = false;   // the social need (social.h): only the town has a place to go out to
     hungerEnabled = true;
     energyEnabled = true;
     bodyTempEnabled = true;
@@ -565,6 +567,7 @@ static void StartDollhouse(void) {
     talkEnabled = true;       // the residents stop to chat (talk.c)
     autoGatherings = true;    // and gather round the cooking, a fire, a heater
     autoGames = true;         // and start games (activity.c)
+    socialNeedEnabled = false;   // the social need (social.h): only the town has a place to go out to
     hungerEnabled = true;
     energyEnabled = true;
     thirstEnabled = true;
@@ -663,6 +666,8 @@ static void StartTown(void) {
     talkEnabled = true;
     autoGatherings = true;
     autoGames = true;
+    socialNeedEnabled = false;  // not yet: going out works (social.c), but with today's numbers a town
+                                // stays lonely (2026-12-15, gameplay/autarky-chains.md "Going out")
     hungerEnabled = true;
     energyEnabled = true;
     thirstEnabled = true;
@@ -693,6 +698,7 @@ static void StartSandbox(void) {
     talkEnabled = false;
     autoGatherings = false;
     autoGames = false;
+    socialNeedEnabled = false;   // the social need (social.h): only the town has a place to go out to
     hungerEnabled = false;
     energyEnabled = false;
     thirstEnabled = false;

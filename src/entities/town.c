@@ -1058,7 +1058,39 @@ static void TownFurnishDiner(TownLot* L) {
     }
     L->fridge = -1;   // not a pantry
     TownStaffAmenities(L);
-    // Tables along the side walls, a chair in front of each (towards the aisle), rows apart
+    // Shared tables, one in each block 3 wide either side of the door's aisle, chairs round it
+    // (2026-12-15): with one chair a table nobody ever ate or sat with anyone, and people going
+    // out for company (social.c) sat alone one after another. A block is 3 rows deep where the
+    // room has them (a table for four), else 2 (for three: the back row is the counters'); the
+    // tap's cell gets no chair.
+    int tables4 = 0;
+    for (int side = 0; side < 2; side++) {
+        int uLo = side == 0 ? 0 : doorU + 1, uHi = side == 0 ? doorU - 1 : w - 1;
+        for (int u0 = uLo; u0 + 2 <= uHi; u0 += 3)
+            for (int v0 = 1; v0 + 1 <= d - 2; v0 += 3) {
+                int vEnd = v0 + 2 <= d - 2 ? v0 + 2 : v0 + 1;
+                int cu = u0 + 1, cv = vEnd == v0 + 2 ? v0 + 1 : v0;
+                int x, y;
+                TownLocalToWorld(L, cu, cv, &x, &y);
+                if (GetFurnitureAt(x, y, L->z) >= 0) continue;
+                int chairU[4] = { cu - 1, cu + 1, cu, cu }, chairV[4] = { cv, cv, cv - 1, cv + 1 }, free = 0;
+                bool ok[4];
+                for (int k = 0; k < 4; k++) {
+                    ok[k] = chairV[k] >= v0 && chairV[k] <= vEnd;
+                    if (ok[k]) {
+                        TownLocalToWorld(L, chairU[k], chairV[k], &x, &y);
+                        ok[k] = GetFurnitureAt(x, y, L->z) < 0;
+                    }
+                    free += ok[k];
+                }
+                if (free < 2) continue;
+                TownLotFurn(L, cu, cv, FURNITURE_TABLE, MAT_OAK);
+                for (int k = 0; k < 4; k++) if (ok[k]) TownLotFurn(L, chairU[k], chairV[k], FURNITURE_CHAIR, MAT_OAK);
+                tables4++;
+            }
+    }
+    if (tables4 > 0) return;
+    // A diner too small for that: tables along the side walls, a chair in front of each
     for (int v = 1; v + 1 <= d - 2; v += 2)
         for (int side = 0; side < 2; side++) {
             int u = side == 0 ? 0 : w - 1, cu = side == 0 ? 1 : w - 2;
@@ -1702,6 +1734,15 @@ float TownWeedFactor(int x, int y, int z) {
     if (townLotHighWater == 0) return 1.0f;
     int lot = TownLotAt(x, y, z);
     return (lot >= 0 && townLots[lot].kind == LOT_FARM) ? townWeedRate : 1.0f;
+}
+
+float TownMeetingPlace(int moverIdx, int x, int y, int z) {
+    if (townLotHighWater == 0) return 0.0f;
+    int lot = TownLotAt(x, y, z);
+    if (lot < 0) return 0.0f;
+    if (townLots[lot].kind == LOT_DINER) return 2.0f;   // the town's place to meet: worth going to alone
+    if (TownIsResidence(townLots[lot].kind) && TownHomeOf(moverIdx) != lot) return -1.0f;   // a neighbour's
+    return 0.0f;
 }
 
 bool TownJobAllowed(int moverIdx, int x, int y, int z) {

@@ -54,6 +54,7 @@ void SimStep(float dt) {
     VisitTick(dt);  // visits: setting off, former guests walking home (visit.h)
     AdvertTick(dt); // free time at home: relax, look out, tidy, potter (adverts.h)
     SocialTick();   // company: up in talks and games, down alone (social.h)
+    SocialGoOutTick(dt);   // lonely movers go out for company (social.h)
     PROFILE_END(Notice);
 
     PROFILE_BEGIN(Animals);

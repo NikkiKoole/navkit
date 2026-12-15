@@ -167,6 +167,9 @@ typedef struct { int fields, tilled, waiting, growing, ripe, fertilitySum, heavy
 TownFarmStats TownFarmStatsOf(int lot);
 int  TownTotalStock(int itemType);                // units of a type anywhere in town                          // arrivals, leaving owners, flour deliveries
 int  TownHomeOf(int moverIdx);                    // lot index, -1 = no home
+// Where a lonely mover may go for company (social.c): > 0 a meeting place worth going to even
+// with nobody there yet (a diner), 0 anywhere else, < 0 not a place to go (someone else's home)
+float TownMeetingPlace(int moverIdx, int x, int y, int z);
 int  TownResidents(int lot);                      // movers who live there
 int  TownFreeBeds(void);                          // unowned beds in all homes
 int  TownHomeless(void);                          // active movers without a home (town only)

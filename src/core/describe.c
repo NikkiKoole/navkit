@@ -601,6 +601,8 @@ static void DescribeMoverActivity(int idx, DescDetail detail, DescLines* out) {
         char g[80];
         if (AdvertDescribe(idx, g, sizeof(g))) {
             DescAdd(out, DESC_INFO, "%s", g);
+        } else if (SocialGoOutDescribe(idx, g, sizeof(g))) {
+            DescAdd(out, DESC_INFO, "%s", g);
         } else if (VisitDescribe(idx, g, sizeof(g))) {
             DescAdd(out, DESC_INFO, "%s", g);
         } else if (ChaseDescribe(idx, g, sizeof(g))) {

@@ -900,7 +900,7 @@ void TableTalkTick(float dt) {
         const MoverQueue* q = &moverQueues[i];
         if (q->seat < 0 || q->current >= q->count) continue;
         int step = q->steps[q->current].type;
-        if (step != ACT_EAT && step != ACT_LINGER) continue;   // eating, or staying on while a tablemate eats
+        if (step != ACT_EAT && step != ACT_LINGER && step != ACT_SOCIALISE) continue;   // eating, staying on while a tablemate eats, out for company
         const Furniture* seat = &furniture[q->seat];
         float sx = (seat->x + 0.5f) * CELL_SIZE - movers[i].x, sy = (seat->y + 0.5f) * CELL_SIZE - movers[i].y;
         if (sx * sx + sy * sy > (CELL_SIZE * 0.6f) * (CELL_SIZE * 0.6f)) continue;   // eating, but not in the seat
