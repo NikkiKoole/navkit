@@ -213,7 +213,11 @@ static void DescribeMoverCompany(const Mover* m, DescLines* d) {
         n = SocialLightCompany(idx, with, 16);
         if (n <= 0) return;
         const char* name = movers[with[0]].name[0] ? movers[with[0]].name : "someone";
-        if (m->currentJobId >= 0) DescAdd(d, DESC_INFO, "Working alongside %s%s", name, n > 1 ? " and others" : "");
+        int lot = TownLotAt((int)(m->x / CELL_SIZE), (int)(m->y / CELL_SIZE), (int)m->z);
+        if (lot >= 0 && TownJobOf(idx) == lot) DescAdd(d, DESC_INFO, "At work with %s%s", name, n > 1 ? " and others" : "");
+        else if (lot >= 0 && TownJobOf(with[0]) == lot)
+            DescAdd(d, DESC_INFO, "At the %s with %s, who works there", TownLotKindName(townLots[lot].kind), name);
+        else if (m->currentJobId >= 0) DescAdd(d, DESC_INFO, "Working alongside %s%s", name, n > 1 ? " and others" : "");
         else DescAdd(d, DESC_INFO, "At home with %s%s", name, n > 1 ? " and others" : "");
         return;
     }

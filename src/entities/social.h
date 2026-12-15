@@ -29,7 +29,8 @@ void SocialTick(void);           // after the talks and games (uses gameDeltaTim
 // Who it is with right now (talk, gathering, walk, table, game): fills out[] (up to max),
 // returns how many; 0 = nobody
 int SocialCompany(int moverIdx, int* out, int max);
-// Light company (counts SOCIAL_LIGHT): working within a few cells of someone else working, or
+// Light company (counts SOCIAL_LIGHT): working within a few cells of someone else working, in
+// your town workplace with anyone else there (the cook and the diner's customers, both ways), or
 // housemates both at home and awake. Fills out[], returns how many
 #define SOCIAL_LIGHT 0.5f
 extern bool socialLightOn;              // setting socialLight

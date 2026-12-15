@@ -254,8 +254,20 @@ home with Ben". With it the default drain (24 h) holds, and the **Town turns the
 12 days, the Town as it starts now: average social 59%, 10 of 14 content; mood 46% (need off:
 ~49%); 149 harvests (144 off), burgers 16 (17), idle 2.0 h a day (3.2) and 0.9 h out. **The
 lonely four are the ones working alone**: the herder, the butcher, the diner's cook and the
-dairy's worker (one-person workplaces); the outings are theirs. Next ideas: a lone worker serving
-people seated near by (the cook) as company; the diner as a busier place at mealtimes.
+dairy's worker (one-person workplaces); the outings are theirs.
+
+**At your workplace with others (2026-12-15)**: light company also counts being in your town
+workplace (the lot you work at) with anyone else in it, both ways: the cook and the diner's
+customers, the dairy's worker and whoever comes for cheese. Describe: "At work with Mara", "At the
+Diner with Ben, who works there". 12 days, the same town:
+
+| 12 days | light company h/day | average social | lonely | mood | harvests |
+|---|---|---|---|---|---|
+| before | 2.57 | 58% | 4 of 14 | 44.6% | 149 |
+| workplace company | 4.10 | 83% | 1 of 14 | 51.2% | 148 |
+
+The one still lonely is the herder (26%): alone in the pasture with the cows. Next ideas: the
+herd as a little company for its herder; the diner as a busier place at mealtimes.
 
 ## Seen in the game (2026-11-26)
 

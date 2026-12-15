@@ -10,6 +10,7 @@
 #include "furniture.h"
 #include "places.h"
 #include "town.h"
+#include "town.h"
 #include "../core/event_log.h"
 #include <math.h>
 #include <stdlib.h>
@@ -91,14 +92,34 @@ static bool SocialAtHomeTogether(int i, int j) {
     return place > 0 && PlaceContains(place, ax, ay, az) && PlaceContains(place, bx, by, bz);
 }
 
+// The town workplace a mover is in and works at (-1: none): its cook in the diner, its worker in
+// the dairy
+static int SocialAtWorkLot(const Mover* m, int idx) {
+    int lot = TownJobOf(idx);
+    if (lot < 0 || lot >= townLotHighWater || !townLots[lot].active) return -1;
+    const TownLot* L = &townLots[lot];
+    int x = (int)(m->x / CELL_SIZE), y = (int)(m->y / CELL_SIZE);
+    return ((int)m->z == L->z && x >= L->x1 && x <= L->x2 && y >= L->y1 && y <= L->y2) ? lot : -1;
+}
+
+static bool SocialInLot(const Mover* m, int lot) {
+    const TownLot* L = &townLots[lot];
+    int x = (int)(m->x / CELL_SIZE), y = (int)(m->y / CELL_SIZE);
+    return (int)m->z == L->z && x >= L->x1 && x <= L->x2 && y >= L->y1 && y <= L->y2;
+}
+
 int SocialLightCompany(int i, int* out, int max) {
     int n = 0;
     if (i < 0 || i >= moverCount || !movers[i].active || !SocialAwake(i)) return 0;
     const Mover* m = &movers[i];
     bool working = m->currentJobId >= 0;
+    int workLot = SocialAtWorkLot(m, i);   // serving: anyone else in my workplace, customers too
     for (int j = 0; j < moverCount && n < max; j++) {
         if (j == i || !movers[j].active || !SocialAwake(j)) continue;
         const Mover* o = &movers[j];
+        if (workLot >= 0 && SocialInLot(o, workLot)) { out[n++] = j; continue; }
+        int theirs = SocialAtWorkLot(o, j);   // a customer: served by whoever works there
+        if (theirs >= 0 && SocialInLot(m, theirs)) { out[n++] = j; continue; }
         if (working && o->currentJobId >= 0 && (int)o->z == (int)m->z &&
             fabsf(o->x - m->x) <= SOCIAL_SIDE_CELLS * CELL_SIZE && fabsf(o->y - m->y) <= SOCIAL_SIDE_CELLS * CELL_SIZE) {
             out[n++] = j;
