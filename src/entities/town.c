@@ -937,6 +937,22 @@ static void TownFurnishButcher(TownLot* L) {
             if (L->storeCount > before) SetStockpilePriority(L->stores[L->storeCount - 1], 5);
         }
     }
+    // A third chilled row in front of the workshops, both sides of the door's aisle (the workshops
+    // are single cells, worked standing on them): four meat cells held raw, a hide, raw and smoked
+    // in small stacks, and the rest of a cow lay by the block (2026-12-15). Only the row behind the
+    // second one, never the workshops' own row.
+    if (d >= 4) {
+        for (int side = 0; side < 2; side++) {
+            int u1 = side == 0 ? 0 : doorU + 1, u2 = side == 0 ? doorU - 1 : w - 1;
+            if (u2 < u1) continue;
+            int before = L->storeCount;
+            TownLotStoreTypes(L, u1, d - 2, u2, d - 2, meat, 3);   // meat only
+            if (L->storeCount > before) {
+                SetStockpilePriority(L->stores[L->storeCount - 1], 3);
+                for (int u = u1; u <= u2; u++) TownLotFurn(L, u, d - 2, FURNITURE_FRIDGE, MAT_IRON);
+            }
+        }
+    }
     L->fridge = -1;   // not a pantry
     TownStaffAmenities(L);
 }

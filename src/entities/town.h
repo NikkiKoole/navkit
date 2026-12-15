@@ -19,7 +19,7 @@
 #define TOWN_LOT_MAX 24
 #define TOWN_MAX_LOT_FURN 64   // a big barracks fills up (saves store each lot's count: raising it is safe)
 #define TOWN_MAX_LOT_WS 24
-#define TOWN_MAX_LOT_STORES 4
+#define TOWN_MAX_LOT_STORES 6   // not saved: relinked from the stockpiles in the lot on load
 
 typedef struct { int x1, y1, x2, y2, z; } TownRoad;   // z = the walking level on it
 

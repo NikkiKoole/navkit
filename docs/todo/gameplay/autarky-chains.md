@@ -466,6 +466,12 @@ species, cow / calf look. Plan below.
   lower a count now go through `SetSlotCountNoting`. Year: raw meat rotted 28 -> 8, bread 0,
   harvests 225. Still small: the butcher's four meat fridge cells (raw, hide, raw, smoked) hold
   little next to a 40-meat cow and a smoked target of 40.
+- 2026-12-15, a third chilled meat row (approved by the user): in front of the workshops, both
+  sides of the door's aisle (the workshops are single cells, worked standing on them); meat
+  cells 4 -> 8, `TOWN_MAX_LOT_STORES` 4 -> 6 (not saved: relinked from the lot's stockpiles).
+  Year: 3 cows culled, 111 burgers eaten (92), meat rotted 9 (4 raw, 5 cooked; it was 28 raw from
+  3 cows), bread 0, harvests 222. Open, small: single pieces of meat rot on the floor of a farm
+  lot (4 of the 9 at 74,54): carried there by someone, not traced yet.
 
 ## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
 
