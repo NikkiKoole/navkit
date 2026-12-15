@@ -453,8 +453,18 @@ species, cow / calf look. Plan below.
   10. Measured with meat in town only, the target stayed 11-16.
 - Open: raw meat rot swings between runs of the same town (4 to 28 a year) like the bread did;
   the butcher's hands (one worker) and its chilled raw room are the limit. Harvests 224-243.
-- Next: a cellar (a cool store, about 8-10 C all year) for survival and the island, which have
-  no fridges early; the town's stores are on fridges already.
+- **Cellar: parked (user 2026-12-15: Town first, fridges solve it there).** What it would take,
+  looked at 2026-12-15: (1) ground temperature: today `GetAmbientTemperature(z)` counts depth from
+  the top of the map and `ambientDepthDecay` is 0, so a dug room has the outside air's season and
+  day swing; a cell with ground over and round it should drift to the year's mean (survival 15 C),
+  the day swing gone a level or two down, the seasons a few deeper, depth counted from the
+  terrain's surface there, doors letting outside air in. (2) `tempSpoilage` on in survival and
+  the island (a balance call: survival summers reach 40 C = 4x rot, winters freeze it nearly
+  still). (3) Later: haulers bring spoiling food to the coolest store, a "Cellar" room name,
+  frost damage to stored crops (else winter food keeps best outdoors). Brings: a reason to dig,
+  summer food at ~10 C keeps 8x longer than at 40 C (a clay pot in it = a fridge), a lean season
+  to store for, a place for livestock meat and cheese in survival. Survival has no buildable
+  fridge today (only dollhouse and town place them).
 - 2026-12-14, the butcher's raw meat (28 a year, the last waste): not the one worker (a second
   butcher full time: 16 rotted from 2 cows instead of 28 from 3, and the town lost harvests and
   burgers). `town rotlog` (new: the last 64 throw-outs, when, where, stored or on the floor, on a

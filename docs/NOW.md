@@ -58,8 +58,8 @@ Two threads are live. Pick by what the user asks for; both serve every lens.
 Built: livestock in Town, the smokehouse (v139), the dairy (v140), rot that follows the
 temperature (`tempSpoil`), stack ages averaged on merge, and the hauling fixes the dairy's cheese
 turned up (slot cache, "until N" bills, town workers on shift). A town year: no bread wasted,
-cheese on target, audit clean. **Open:** raw meat rot swings between runs (4 to 28 a year);
-one butcher and a 10-slot chilled room are the limit. Where we are: `todo/gameplay/autarky-chains.md`.
+cheese on target, audit clean; butcher meat rot 28 -> 9 a year (slot cache fix + a third
+chilled meat row, 2026-12-15), 111 burgers. Cellar parked (Town first, fridges do it there). Where we are: `todo/gameplay/autarky-chains.md`.
 
 ### One UI for many ways of playing
 
