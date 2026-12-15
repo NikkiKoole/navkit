@@ -212,9 +212,9 @@ static void RunTown(const CmdValue* v) {
         int otherMeals = 0;
         for (int t = 0; t < ITEM_TYPE_COUNT; t++)
             if (t != ITEM_BREAD && t != ITEM_BURGER && t != ITEM_COOKED_MEAT) otherMeals += mealsEaten[t];
-        Say(WHITE, "meals eaten: %d bread, %d burgers, %d cooked meat, %d other; meat in town %d cooked, %d raw; burgers %d",
+        Say(WHITE, "meals eaten: %d bread, %d burgers, %d cooked meat, %d other; meat in town %d cooked, %d raw; burgers %d; cows culled %d",
             mealsEaten[ITEM_BREAD], mealsEaten[ITEM_BURGER], mealsEaten[ITEM_COOKED_MEAT], otherMeals,
-            TownTotalStock(ITEM_COOKED_MEAT), TownTotalStock(ITEM_RAW_MEAT), TownTotalStock(ITEM_BURGER));
+            TownTotalStock(ITEM_COOKED_MEAT), TownTotalStock(ITEM_RAW_MEAT), TownTotalStock(ITEM_BURGER), townCulled);
         if (SocialActive()) {   // company (social.h): how the town is doing, and outings to the diner
             float sum = 0.0f; int n = 0, lonely = 0;
             for (int i = 0; i < moverCount; i++) {
@@ -245,6 +245,12 @@ static void RunTown(const CmdValue* v) {
                                 item->stackCount, item->reservedBy >= 0 ? "r" : "");
             }
             if (len > 0) Say(WHITE, "   stacks:%s", stacks);
+            if (L->kind == LOT_FARM) {   // how the field is doing (compost keeps it up)
+                TownFarmStats st = TownFarmStatsOf(i);
+                Say(WHITE, "   field: %d cells, %d tilled, fertility %d/255, %d growing, %d ripe, %d weedy; straw %d, compost %d",
+                    st.fields, st.tilled, st.tilled ? st.fertilitySum / st.tilled : 0, st.growing, st.ripe, st.heavyWeeds,
+                    TownLotStock(i, ITEM_STRAW), TownLotStock(i, ITEM_COMPOST));
+            }
         }
         return;
     }

@@ -167,6 +167,7 @@ const StockpileFilterDef STOCKPILE_FILTERS[] = {
     {ITEM_COOKED_LENTILS,FILTER_CAT_FARM,     "Cooked Lentils",MAROON},
     {ITEM_COMPOST,      FILTER_CAT_FARM,      "Compost",      BROWN},
     {ITEM_STRAW,        FILTER_CAT_FARM,      "Straw",        YELLOW},
+    {ITEM_MANURE,       FILTER_CAT_FARM,      "Manure",       DARKBROWN},
     {ITEM_MILK,         FILTER_CAT_FOOD,      "Milk",         RAYWHITE},
     // Textile
     {ITEM_CLOTH,         FILTER_CAT_TEXTILE,   "Cloth",         BEIGE},

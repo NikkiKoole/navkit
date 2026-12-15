@@ -915,6 +915,8 @@ static const Setting settings[] = {
       "Game days a cow gives milk after it has a calf. 0: no milk.", NULL),
     SET_FLOAT("livestockUdderHours", "Livestock: udder fills (h)", "Entities/Animals", livestockUdderHours, 1.0f, 1.0f, 72.0f,
       "Game hours for a fed cow's udder to fill; then a worker with an empty clay pot milks it.", NULL),
+    SET_FLOAT("livestockDungBites", "Livestock: bites per pat", "Entities/Animals", livestockDungBites, 1.0f, 0.0f, 100.0f,
+      "Tame animals drop a pat of manure every this many bites (grass or hay) on average: a cow eats ~5 a day. Compostable: haulers gather it on a town pasture's dung heap, its muck heap beside it composts it for the farms. Not while plenty lies about (a town pasture: its dung heap's room and 4 more; elsewhere 4 within 6 cells). 0 = none.", NULL),
     SET_FLOAT("grazeRegrowHours", "Grazed grass regrows (h)", "Entities/Animals", grazeRegrowHours, 1.0f, 0.0f, 480.0f,
       "Game hours a grass level an animal ate takes to grow back (slower in winter, not on dry soil).", NULL),
 

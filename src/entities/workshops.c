@@ -113,6 +113,8 @@ Recipe compostPileRecipes[] = {
     { "Compost", ITEM_NONE, 3, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_COMPOST, 1, ITEM_NONE, 0, 0.5f, 2.0f, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_ANY_COMPOSTABLE, 0, 0 },
     // A heap turned once and left to rot: a town farm's pile (one turning per three compost)
     { "Compost Heap", ITEM_NONE, 9, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_COMPOST, 3, ITEM_NONE, 0, 0.5f, 8.0f, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_ANY_COMPOSTABLE, 0, 0 },
+    // Appended (bills store the index): a heap of manure only, a town pasture's (its dung heap beside it)
+    { "Manure Heap", ITEM_MANURE, 9, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_COMPOST, 3, ITEM_NONE, 0, 0.5f, 8.0f, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0 },
 };
 int compostPileRecipeCount = sizeof(compostPileRecipes) / sizeof(compostPileRecipes[0]);
 
@@ -482,9 +484,9 @@ static inline bool ItemIsFuelOrRotten(const Item* item) {
 }
 
 static inline bool ItemIsCompostable(const Item* item) {
-    // Rotten food items, leaves, grass, or straw
+    // Rotten food items, leaves, grass, straw or manure
     if (item->condition == CONDITION_ROTTEN) return true;
-    if (item->type == ITEM_LEAVES || item->type == ITEM_GRASS || item->type == ITEM_STRAW) return true;
+    if (item->type == ITEM_LEAVES || item->type == ITEM_GRASS || item->type == ITEM_STRAW || item->type == ITEM_MANURE) return true;
     return false;
 }
 

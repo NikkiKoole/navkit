@@ -113,6 +113,7 @@ static void SnapshotOrRestoreSettings(void) {
     homeLife = false;    // free time at home (adverts.h): likewise
     socialNeedEnabled = false;   // the social need (social.h): likewise (the town turns it on)
     socialGoOut = true; socialGoOutBelow = 0.4f;   // going out for company: the defaults (townsocial changes them)
+    livestockDungBites = 5.0f;   // a pat a cow-day (townmanure: more)
     moverWanderPause = savedSettings.wanderPause;
     dayLength = savedSettings.dayLength;
     balance.baseMoverSpeed = savedSettings.baseMoverSpeed;
@@ -5089,6 +5090,102 @@ static bool TownCompostCheck(char* why, int whyLen) {
     return true;
 }
 
+// townmanure: a worn-out town farm (fertility 30, as towncompost) beside a pasture with its herd,
+// and no straw at all (townStraw 0, nothing lying): the only compost is from manure. The cows drop
+// pats as they graze (livestockDungBites 1 here: five a cow-day, so the 3000 ticks of a 30 s day
+// make a heap's worth), haulers gather them on the pasture's dung heap, the muck heap beside it
+// takes them, rots, haulers carry the compost to the farm's compost store, farmhands spread it. A heap's worth lies in the grass already (one
+// pat a cell, as the cows left them), so the first heap rots while the field is sown. Five people
+// without homes do it all (anyone does any work). Check: pats dropped, a heap made on the
+// pasture (none on the farm: it has nothing to compost), a load spread (the field's fertility up).
+static int townManureFarm = -1, townManurePasture = -1, townManureFertBefore = 0;
+
+static int TownManureFieldFertility(void) {
+    if (townManureFarm < 0) return 0;
+    const TownLot* L = &townLots[townManureFarm];
+    int n = 0;
+    for (int y = L->y1; y <= L->y2; y++)
+        for (int x = L->x1; x <= L->x2; x++)
+            if (FARM(x, y, L->z).tilled) n += FARM(x, y, L->z).fertility;
+    return n;
+}
+
+// Heaps made by the compost piles of a lot (the pasture's muck heap, the farm's)
+static int TownManureHeapsOf(int lot) {
+    if (lot < 0) return 0;
+    const TownLot* L = &townLots[lot];
+    int n = 0;
+    for (int i = 0; i < L->wsCount; i++) {
+        const Workshop* w = &workshops[L->ws[i]];
+        if (w->active && w->type == WORKSHOP_COMPOST_PILE && w->billCount > 0) n += w->bills[0].completedCount;
+    }
+    return n;
+}
+
+static void SetupTownManure(void) {
+    hungerEnabled = thirstEnabled = energyEnabled = bladderEnabled = false;
+    animalRespawnEnabled = false;
+    seasonalAmplitude = 0;   // grass all year (restored by the next scenario)
+    endlessMoverMode = false;
+    weatherEnabled = false;
+    dayLength = 30.0f;
+    dayNumber = 1;   // spring
+    townStraw = 0;   // no straw: compost only from manure
+    livestockDungBites = 2.0f;
+    dungDropped = 0;
+    for (int y = 0; y < gridHeight; y++)
+        for (int x = 0; x < gridWidth; x++) SetVegetation(x, y, 0, VEG_GRASS_TALL);
+    TownAddRoad(0, 1, gridWidth - 1, 3, 1, NULL);
+    townManureFarm = TownAddLot(LOT_FARM, 2, 4, 13, 12, 1, NULL);
+    townManurePasture = TownAddLot(LOT_PASTURE, 16, 4, 30, 18, 1, NULL);
+    if (townManureFarm < 0 || townManurePasture < 0) return;
+    const TownLot* L = &townLots[townManureFarm];
+    for (int y = L->y1; y <= L->y2; y++)
+        for (int x = L->x1; x <= L->x2; x++) {
+            if (!HasFarmDesignation(x, y, 1)) continue;
+            CancelDesignation(x, y, 1);   // tilled already: no till jobs
+            FarmCell* fc = &FARM_MUT(x, y, 1);
+            fc->tilled = 1;
+            fc->fertility = 30;
+            fc->desiredCropType = CROP_WHEAT;
+            farmActiveCells++;
+        }
+    townManureFertBefore = TownManureFieldFertility();
+    for (int k = 0; k < 9; k++)   // a heap's worth lying about
+        SpawnItem((19 + (k % 3) * 4 + 0.5f) * CELL_SIZE, (8 + (k / 3) * 3 + 0.5f) * CELL_SIZE, 1.0f, ITEM_MANURE);
+    BuildEntrances();
+    BuildGraph();
+    InvalidateLighting(); InvalidateRooms();
+    for (int i = 0; i < 5; i++) SpawnMoverAt(4 + i * 3, 2, 1);
+    currentViewZ = 1;
+    AddMessage("Town manure: a worn-out farm (no straw) beside a pasture: the cows' manure goes on the compost pile", GREEN);
+}
+
+static void TownManurePrintStats(void) {
+    int cells = townManureFarm >= 0 ? TownFarmStatsOf(townManureFarm).tilled : 0;
+    printf("Town manure: %d pats dropped (9 lay there), %d on the pasture, %d at the farm, heaps made %d on the pasture %d on the farm, %d loads spread, field fertility %d -> %d (average over %d cells)\n",
+           dungDropped, TownLotStock(townManurePasture, ITEM_MANURE), TownLotStock(townManureFarm, ITEM_MANURE),
+           TownManureHeapsOf(townManurePasture), TownManureHeapsOf(townManureFarm), townComposted, cells ? townManureFertBefore / cells : 0,
+           cells ? TownManureFieldFertility() / cells : 0, cells);
+}
+
+static bool TownManureCheck(char* why, int whyLen) {
+    if (townManureFarm < 0 || townManurePasture < 0) { snprintf(why, (size_t)whyLen, "a lot was refused"); return false; }
+    if (dungDropped < 5) { snprintf(why, (size_t)whyLen, "%d pats dropped (want 5)", dungDropped); return false; }
+    if (TownManureHeapsOf(townManurePasture) < 1) { snprintf(why, (size_t)whyLen, "no muck heap made on the pasture from %d pats", dungDropped); return false; }
+    if (TownManureHeapsOf(townManureFarm) > 0 || TownLotStock(townManureFarm, ITEM_MANURE) > 0) {
+        snprintf(why, (size_t)whyLen, "manure went to the farm (%d heaps there, %d lying)", TownManureHeapsOf(townManureFarm), TownLotStock(townManureFarm, ITEM_MANURE));
+        return false;
+    }
+    if (townComposted < 1 || TownManureFieldFertility() != townManureFertBefore + townComposted * FERTILIZE_AMOUNT) {
+        snprintf(why, (size_t)whyLen, "%d loads spread, field fertility %d -> %d", townComposted, townManureFertBefore, TownManureFieldFertility());
+        return false;
+    }
+    int v = RunStateAudit(false);
+    if (v != 0) { RunStateAudit(true); snprintf(why, (size_t)whyLen, "state audit: %d violations", v); return false; }
+    return true;
+}
+
 // townpasture: a town pasture lot (town.c TownFurnishPasture) along a road, a home for two: the
 // railing ring and gate keep the herd in while people pass the gate, a herder is hired, the herd
 // grazes and stays fed (docs/todo/gameplay/autarky-chains.md "Plan: livestock in Town", step 1)
@@ -8346,6 +8443,8 @@ static const Scenario scenarios[] = {
                    NULL,        SetupTownButcher, TownButcherTickStats, TownButcherPrintStats, TownButcherCheck, 44, 24},
     {"townhay", "Town: mid-autumn, a grazed-down pasture and a farm with ripe wheat: harvest straw goes to the pasture's hay store, the trough is filled from it (gameplay/autarky-chains.md)",
                    NULL,        SetupTownHay, TownHayTickStats, TownHayPrintStats, TownHayCheck, 36, 24},
+    {"townmanure", "Town: a worn-out farm without straw beside a pasture: the cows' manure is gathered on the dung heap, composted and spread on the field (gameplay/autarky-chains.md)",
+                   NULL,        SetupTownManure, NULL, TownManurePrintStats, TownManureCheck, 36, 24},
     {"townpasture", "Town: a pasture lot (railings, gate, trough, a bull and cows) along a road and a home for two: the herd stays in, a herder is hired (gameplay/autarky-chains.md)",
                    NULL,        SetupTownPasture, TownPastureTickStats, TownPasturePrintStats, TownPastureCheck, 32, 24},
     {"field",      "The field game's map (soils, mixed grass, trees, ground moisture), kind from settings fieldRelief and fieldWater; checks nothing is cut off as generated",

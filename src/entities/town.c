@@ -776,6 +776,30 @@ static void TownLotCell(const TownLot* L, int u, int v, int* x, int* y) {
     }
 }
 
+// A pasture's muck corner (TownFurnishPasture): the pile's two cells along x at the back corner,
+// the dung heap's two beside them, one row further in
+static void TownPastureMuck(TownLot* L, int w, int d) {
+    if (w < 5 || d < 5) return;
+    int bx, by;
+    TownLotCell(L, 1, d - 2, &bx, &by);
+    int cx = bx + 1 <= L->x2 - 1 ? bx : bx - 1, cy = by;
+    int hy = cy + 1 <= L->y2 - 1 ? cy + 1 : cy - 1;
+    if (L->wsCount < TOWN_MAX_LOT_WS) {
+        int ws = CreateWorkshop(cx, cy, L->z, WORKSHOP_COMPOST_PILE);
+        if (ws >= 0) {
+            L->ws[L->wsCount++] = ws;
+            townWsLot[ws] = (short)(L - townLots);
+            int r = TownRecipeIndex(WORKSHOP_COMPOST_PILE, "Manure Heap");
+            if (r >= 0) AddBill(ws, r, BILL_DO_FOREVER, 0);
+        }
+    }
+    if (L->storeCount >= TOWN_MAX_LOT_STORES) return;
+    int sp = CreateStockpile(cx, hy, L->z, 2, 1);
+    if (sp < 0) return;
+    for (int t = 0; t < ITEM_TYPE_COUNT; t++) SetStockpileFilter(sp, (ItemType)t, t == ITEM_MANURE);
+    L->stores[L->storeCount++] = sp;
+}
+
 static void TownFurnishPasture(TownLot* L) {
     int z = L->z;
     bool frontNS = L->front == SIDE_N || L->front == SIDE_S;
@@ -832,6 +856,12 @@ static void TownFurnishPasture(TownLot* L) {
         for (int t = 0; t < ITEM_TYPE_COUNT; t++) SetStockpileFilter(sp, (ItemType)t, ItemIsFodder((ItemType)t));
         L->stores[L->storeCount++] = sp;
     }
+    // The muck corner, at the back: a compost pile that takes only manure and the dung heap beside
+    // it. The cows drop their pats where they graze (animals.c), haulers gather them on the dung
+    // heap, anyone turns the heap, and haulers carry the compost to the farms' compost stores:
+    // three a trip, where the farms' own piles fetched pat by pat from across the town (deliveries
+    // carry one unit, and rank above the harvest).
+    TownPastureMuck(L, w, d);
     for (int c = 0; c < herd; c++) {
         int cx, cy;
         TownLotCell(L, 1 + (c * 3) % (w - 2), 2 + (c * 2) % (d - 3 > 0 ? d - 3 : 1), &cx, &cy);
@@ -1548,11 +1578,11 @@ void TownSummary(char* buf, int len) {
     for (int i = 0; i < moverCount; i++) people += movers[i].active;
     snprintf(buf, len, "Town: %d people (%d homeless, %d without a job, %d free jobs, %d free beds); "
              "stock: %d wheat, %d flour, %d bread (stores hold %d grain); imported: %d wheat, %d flour; wasted: %d bread; %d harvests, %d wheat kept as seed; "
-             "%d straw, %d compost, %d loads spread",
+             "%d straw, %d manure (%d dropped), %d compost, %d loads spread",
              people, TownHomeless(), TownUnemployed(), TownFreeJobs(), TownFreeBeds(),
              TownStockAll(ITEM_WHEAT), TownStockAll(ITEM_FLOUR), TownStockAll(ITEM_BREAD), TownStoreCapacity(),
              townImported[ITEM_WHEAT], townImported[ITEM_FLOUR], townWasted[ITEM_BREAD], townHarvests, townSeedKept,
-             TownStockAll(ITEM_STRAW), TownStockAll(ITEM_COMPOST), townComposted);
+             TownStockAll(ITEM_STRAW), TownStockAll(ITEM_MANURE), dungDropped, TownStockAll(ITEM_COMPOST), townComposted);
     // What people ate, by kind
     {
         int at0 = (int)strlen(buf);
@@ -1639,15 +1669,34 @@ bool TownMayEat(int itemIdx, int type) {
 }
 
 // A pasture's hay is the herd's: no workshop off the pasture takes it (the farms' compost piles
-// emptied the hay stores before winter). Likewise a butcher's straw is its smokehouse's. Cheap
-// when there is no town.
+// emptied the hay stores before winter), and its manure is its muck heap's (the farms' piles fetched
+// it pat by pat across the town). Likewise a butcher's straw is its smokehouse's. Cheap when there
+// is no town.
 bool TownWorkshopMayTake(int wsX, int wsY, int wsZ, int itemIdx) {
     if (townLotHighWater == 0 || itemIdx < 0 || itemIdx >= MAX_ITEMS || !items[itemIdx].active) return true;
     const Item* it = &items[itemIdx];
-    if (!ItemIsFodder(it->type)) return true;   // a carcass in the pasture goes to the butcher
+    // a carcass in the pasture goes to the butcher; its manure is its own muck heap's
+    if (!ItemIsFodder(it->type) && it->type != ITEM_MANURE) return true;
     int lot = TownLotAt((int)(it->x / CELL_SIZE), (int)(it->y / CELL_SIZE), (int)it->z);
     if (lot < 0 || (townLots[lot].kind != LOT_PASTURE && townLots[lot].kind != LOT_BUTCHER)) return true;
     return TownLotAt(wsX, wsY, wsZ) == lot;
+}
+
+// Manure a cow may still drop here: a town pasture keeps what its dung heap holds and
+// TOWN_DUNG_LYING pats more (lying in the grass until a hauler takes them). -1 = not a town
+// pasture (animals.c's own rule then). Called after a tame animal's bite: cheap when no town.
+#define TOWN_DUNG_LYING 4
+int TownDungRoom(int x, int y, int z) {
+    if (townLotHighWater == 0) return -1;
+    int lot = TownLotAt(x, y, z);
+    if (lot < 0 || townLots[lot].kind != LOT_PASTURE) return -1;
+    const TownLot* L = &townLots[lot];
+    int room = TOWN_DUNG_LYING;
+    for (int i = 0; i < L->storeCount; i++) {
+        const Stockpile* s = &stockpiles[L->stores[i]];
+        if (s->active && s->allowedTypes[ITEM_MANURE]) room += s->width * s->height * s->maxStackSize;
+    }
+    return room - TownLotStock(lot, ITEM_MANURE);
 }
 
 void TownNoteHarvest(int x, int y, int z) {

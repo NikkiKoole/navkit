@@ -562,6 +562,36 @@ describe(town_compost) {
         expect(TownFertilizeBelow(5, 15, 1) == 255 - FERTILIZE_AMOUNT + 1);
         expect(TownFertilizeBelow(30, 30, 1) == FERTILITY_LOW);
     }
+    it("a pasture has a muck corner: a dung heap (cows drop manure up to its room and 4 lying) and a manure-only compost pile") {
+        SetupTown();
+        expect(TownDungRoom(5, 15, 1) == -1);   // no town: animals.c's own rule
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        int lot = TownAddLot(LOT_PASTURE, 2, 13, 12, 21, 1, NULL);
+        expect(lot >= 0);
+        int heapRoom = 0;
+        for (int i = 0; i < townLots[lot].storeCount; i++) {
+            const Stockpile* s = &stockpiles[townLots[lot].stores[i]];
+            if (s->allowedTypes[ITEM_MANURE]) {
+                expect(!s->allowedTypes[ITEM_STRAW]);
+                heapRoom += s->width * s->height * s->maxStackSize;
+            }
+        }
+        expect(heapRoom > 0);
+        expect(TownDungRoom(6, 17, 1) == heapRoom + 4);
+        int m = SpawnItem(6 * CELL_SIZE + 16, 17 * CELL_SIZE + 16, 1, ITEM_MANURE);
+        items[m].stackCount = 3;
+        expect(TownDungRoom(6, 17, 1) == heapRoom + 1);
+        expect(TownDungRoom(30, 30, 1) == -1);   // outside the pasture
+        // the muck heap beside it composts manure only; the pasture's manure is for it alone
+        int muck = -1;
+        for (int i = 0; i < townLots[lot].wsCount; i++)
+            if (workshops[townLots[lot].ws[i]].type == WORKSHOP_COMPOST_PILE) muck = townLots[lot].ws[i];
+        expect(muck >= 0);
+        const Recipe* r = &compostPileRecipes[workshops[muck].bills[0].recipeIdx];
+        expect(r->inputType == ITEM_MANURE && r->inputItemMatch == ITEM_MATCH_EXACT);
+        expect(TownWorkshopMayTake(workshops[muck].workTileX, workshops[muck].workTileY, 1, m));
+        expect(!TownWorkshopMayTake(30, 30, 1, m));
+    }
     it("compost restores a worn-out town field: straw goes on the pile, the heap rots, the compost is spread") {
         SetupTown();
         moverPathAlgorithm = PATH_ALGO_ASTAR;
@@ -717,7 +747,7 @@ describe(town_inspector) {
         expect(DescHas(&d, "Mill #") && DescHas(&d, "Wheat in the granary"));
         DescribeLot(farm, &d);
         expect(DescHas(&d, "Farm #") && DescHas(&d, "Field: 25 cells") && DescHas(&d, "Seed: 25"));
-        expect(DescHas(&d, "Compost pile: 0 straw, 0 compost"));
+        expect(DescHas(&d, "Compost pile: 0 straw, 0 manure, 0 compost"));
         DescribeLot(granary, &d);
         expect(DescHas(&d, "Granary #") && DescHas(&d, "Holds 0 wheat, 0 flour"));
         char line[256];

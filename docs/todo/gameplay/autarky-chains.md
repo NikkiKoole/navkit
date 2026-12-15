@@ -483,6 +483,29 @@ species, cow / calf look. Plan below.
   3 cows), bread 0, harvests 222. Open, small: single pieces of meat rot on the floor of a farm
   lot (4 of the 9 at 74,54): carried there by someone, not traced yet.
 
+## Manure into the compost (built 2026-12-15, save v141)
+
+- `ITEM_MANURE` (compostable, stacks of 10). Tame animals drop a pat after a bite (grass or the
+  trough) one in `livestockDungBites` (5: a pat a cow-day; 0 = none), where they stand, never on
+  a store's cell. Not while plenty lies about: a town pasture keeps its dung heap's room and 4
+  more (`TownDungRoom`), elsewhere 4 within 6 cells. Works in every game, not just the Town.
+- A town pasture's muck corner at the back: a compost pile with the "Manure Heap" bill (9 manure
+  -> 3 compost, 8 h, manure only) and a 2-cell dung heap beside it. Haulers gather the pats on the
+  heap, anyone turns it, haulers carry the compost to the farms' compost stores. The pasture's
+  manure is only for its own pile (`TownWorkshopMayTake`, as its hay).
+- First try had the farms' own piles fetch the manure: deliveries carry one unit and rank above
+  the harvest, so every pat was a farmhand's trip across the town (14 days: 164 harvests vs 176,
+  fewer loads spread). Composting where the dung lies: haulers carry 3 compost a trip.
+- `town list`: manure (dropped), a field line per farm (fertility, growing, weedy, straw,
+  compost), cows culled. Lot inspector: pasture manure, compost pile manure.
+- Scenario `townmanure` (scenarios-check): worn-out farm, no straw, a pasture: pats dropped, a
+  muck heap made on the pasture (none on the farm), loads spread.
+- 28 days, starter town + pasture + butcher + diner + dairy, without / with manure: field
+  fertility 172 -> 207, loads spread 108 -> 147, 144 pats dropped, harvests 227 -> 219. The
+  compost is there; spreading it is the farmhands' last job (after harvest, sowing, tending), so
+  the field is short of hands, not compost (33 compost waiting at day 28). Burgers swing between
+  runs (68 / 74 here, 116 in another build of the same town): not a signal at this length.
+
 ## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
 
 Goal: a town that raises its own burger by itself, like farm -> mill -> bakery -> market
@@ -515,7 +538,7 @@ butcher workshop and its yield table (`butchering.c`, one default row today), Co
 5. **Milk to the market.** Herders' pots go to the market's chilled shelves, empty pots back (pot
    return exists). Milk spoils in 2 days: later a dairy (cheese, butter) to keep it.
 6. **Later:** hides -> tanning -> leather (exists; pays off with wear and tear), cow / calf look,
-   manure into the compost.
+   manure into the compost (built 2026-12-15, "Manure into the compost").
 
 **Step 0, baseline (2026-12-12, before any of it):** `--headless --game town --set townStarter 6
 --ticks 1209600 --day-budget --exec-end "town list"` (56 days, 21 min wall clock, 1.06 ms/tick).

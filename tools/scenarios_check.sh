@@ -136,6 +136,8 @@ done <<'EOF'
 18  | 0 | --set townArrivalGH 0.1 --set townStarter 6 --game town
 # towncompost: a worn-out town field; the check: two compost heaps made from 18 straw, four loads spread (six by ~4200 ticks)
 0   | 0 | --scenario towncompost
+# townmanure: a worn-out farm and a pasture, no straw; the check: pats dropped, a compost heap from them, a load spread
+0   | 0 | --scenario townmanure
 # townpasture: a town pasture lot; the check: the herd stays in its railings and doesn't shrink, a herder is hired
 0   | 0 | --scenario townpasture
 # townhay: mid-autumn, ripe wheat by a grazed-down pasture; the check: harvest straw reached the hay store, cows ate from the trough, the herd didn't shrink

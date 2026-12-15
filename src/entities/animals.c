@@ -11,6 +11,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../core/event_log.h"
+#include "town.h"
+#include "stockpiles.h"
 #include <math.h>
 
 // Globals
@@ -42,6 +44,8 @@ float livestockBreedGrass = 60.0f;
 float livestockMilkDays = 10.0f;
 float livestockUdderHours = 12.0f;
 int milkingsDone = 0;
+float livestockDungBites = 5.0f;
+int dungDropped = 0;
 int milkUnitsMade = 0;
 
 void LivestockSetMale(int idx, bool male) {
@@ -117,6 +121,34 @@ static bool AnimalWantsGrass(const Animal* a) {
     return !animalLife[idx].tame || animalLife[idx].fullness < 0.9f;
 }
 
+// What goes in comes out: after a bite a tame animal drops a pat (manure) now and then, one every
+// livestockDungBites bites on average (a cow eats ~5 a day), where it stands: for the compost.
+// Not while plenty lies about already: a town pasture keeps what its dung heap holds and a few
+// more (TownDungRoom), elsewhere up to DUNG_NEARBY_MAX pats within DUNG_NEARBY_RADIUS cells.
+#define DUNG_NEARBY_MAX 4
+#define DUNG_NEARBY_RADIUS 6
+static void LivestockMaybeDung(const Animal* a, int cx, int cy, int cz) {
+    if (livestockDungBites <= 0.0f || !animalLife[a - animals].tame) return;
+    if ((float)(rand() % 10000) >= 10000.0f / livestockDungBites) return;
+    // Not on a store's cell (the hay store, the dung heap): a loose pat there blocks the slot, and
+    // the store's free count only hears of it at the next job pass
+    float px = cx * CELL_SIZE + CELL_SIZE * 0.5f, py = cy * CELL_SIZE + CELL_SIZE * 0.5f;
+    if (IsPositionInStockpile(px, py, cz, NULL)) return;
+    int room = TownDungRoom(cx, cy, cz);
+    if (room < 0) {
+        int near = 0;
+        float r = DUNG_NEARBY_RADIUS * CELL_SIZE;
+        for (int i = 0; i < itemHighWaterMark && near < DUNG_NEARBY_MAX; i++) {
+            const Item* it = &items[i];
+            if (!it->active || it->type != ITEM_MANURE || (int)it->z != cz) continue;
+            if (fabsf(it->x - a->x) <= r && fabsf(it->y - a->y) <= r) near += it->stackCount;
+        }
+        room = DUNG_NEARBY_MAX - near;
+    }
+    if (room <= 0) return;
+    if (SpawnItem(px, py, (float)cz, ITEM_MANURE) >= 0) dungDropped++;
+}
+
 // One bite: the grass goes down a level (and grows back, groundwear.c) and the animal fills up
 static void AnimalBite(Animal* a, int cx, int cy, int cz) {
     int gz = GrassZ(cx, cy, cz);
@@ -126,6 +158,7 @@ static void AnimalBite(Animal* a, int cx, int cy, int cz) {
     if (l->tame && l->species < SPECIES_COUNT) {
         l->fullness += speciesDefs[l->species].fullnessPerBite;
         if (l->fullness > 1.0f) l->fullness = 1.0f;
+        LivestockMaybeDung(a, cx, cy, cz);
     }
 }
 
@@ -1002,6 +1035,7 @@ static void BehaviorSteeringGrazer(Animal* a, float dt) {
                     l->fullness += speciesDefs[l->species].fullnessPerBite;
                     if (l->fullness > 1.0f) l->fullness = 1.0f;
                     troughBites++;
+                    LivestockMaybeDung(a, cx, cy, cz);
                 }
             }
             return;

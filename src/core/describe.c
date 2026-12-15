@@ -1618,8 +1618,8 @@ void DescribeLot(int lot, DescLines* out) {
             for (int i = 0; i < L->wsCount; i++) {
                 const Workshop* w = &workshops[L->ws[i]];
                 if (!w->active || w->type != WORKSHOP_COMPOST_PILE) continue;
-                DescAdd(out, DESC_NORMAL, "Compost pile: %d straw, %d compost%s", TownLotStock(lot, ITEM_STRAW),
-                        TownLotStock(lot, ITEM_COMPOST), w->passiveReady ? " (a heap rotting)" : "");
+                DescAdd(out, DESC_NORMAL, "Compost pile: %d straw, %d manure, %d compost%s", TownLotStock(lot, ITEM_STRAW),
+                        TownLotStock(lot, ITEM_MANURE), TownLotStock(lot, ITEM_COMPOST), w->passiveReady ? " (a heap rotting)" : "");
                 break;
             }
             DescAdd(out, DESC_INFO, "Irrigated: %s", townIrrigation ? "yes" : "no (rain only)");
@@ -1662,6 +1662,7 @@ void DescribeLot(int lot, DescLines* out) {
                     DescAdd(out, furnitureFeed[L->furn[i]] <= 0.0f ? DESC_SOFT_WARN : DESC_NORMAL, "Trough: hay for %d bites", (int)furnitureFeed[L->furn[i]]);
             }
             DescAdd(out, DESC_NORMAL, "Hay store: %d", TownLotStock(lot, ITEM_DRIED_GRASS) + TownLotStock(lot, ITEM_STRAW));
+            DescAdd(out, DESC_NORMAL, "Manure: %d (dung heap and grass, for the farms' compost)", TownLotStock(lot, ITEM_MANURE));
             int head = h.cows + h.bulls + h.young, keep = TownPastureKeep(lot);
             int marked = 0;
             for (int i = 0; i < animalCount; i++) {

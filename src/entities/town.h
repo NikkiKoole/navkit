@@ -161,6 +161,7 @@ extern int townRotLogCount;
 void TownSummary(char* buf, int len);
 int  TownStoreCapacity(void);                     // wheat + flour the town's stores can hold
 // For the lot inspector (describe.c DescribeLot)
+int  TownDungRoom(int x, int y, int z);           // manure a cow may still drop there (-1: not a town pasture)
 int  TownLotStock(int lot, int itemType);         // units of a type in the lot's stores (and pantry)
 int  TownLotStoreRoom(int lot);                   // units the lot's stores hold when full
 typedef struct { int fields, tilled, waiting, growing, ripe, fertilitySum, heavyWeeds; } TownFarmStats;

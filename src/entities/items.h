@@ -99,6 +99,7 @@ typedef enum {
     ITEM_COW_CARCASS,    // A grown cow or bull, slaughtered (KillAnimal): the butcher gets cowMeatYield meat and a hide (butchering.c)
     ITEM_SMOKED_MEAT,    // Raw meat smoked over straw at a smokehouse: keeps a month (cooked meat 5 days)
     ITEM_CHEESE,         // A wedge of cheese from a pot's milk (a town dairy): keeps two months (milk 2 days)
+    ITEM_MANURE,         // A cow pat: tame livestock drop one every livestockDungBites bites (animals.c); compostable
     ITEM_TYPE_COUNT    // Must be last - number of item types
 } ItemType;
 

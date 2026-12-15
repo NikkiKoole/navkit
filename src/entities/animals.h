@@ -90,6 +90,8 @@ extern float livestockMilkDays;      // game days a cow gives milk after a calf
 extern float livestockUdderHours;    // game hours for a fed cow's udder to fill
 extern int milkingsDone;             // milkings finished since the start (not saved; scenarios read it)
 extern int milkUnitsMade;            // milk items those milkings made (not saved)
+extern float livestockDungBites;     // bites a tame animal eats per pat of manure it drops (0 = none)
+extern int dungDropped;              // pats dropped (not saved; scenarios read it)
 extern int troughBites;              // bites tame animals took from troughs (not saved)
 
 // A tame animal of a species at a cell, grown up (adult) or just born. Returns its index, -1
