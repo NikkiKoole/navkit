@@ -59,7 +59,10 @@ Built: livestock in Town, the smokehouse (v139), the dairy (v140), rot that foll
 temperature (`tempSpoil`), stack ages averaged on merge, and the hauling fixes the dairy's cheese
 turned up (slot cache, "until N" bills, town workers on shift). A town year: no bread wasted,
 cheese on target, audit clean; butcher meat rot 28 -> 9 a year (slot cache fix + a third
-chilled meat row, 2026-12-15), 111 burgers. Cellar parked (Town first, fridges do it there). Where we are: `todo/gameplay/autarky-chains.md`.
+chilled meat row, 2026-12-15), 111 burgers. Cellar parked (Town first, fridges do it there).
+Society (2026-12-15): the social need is on in the Town: company at work and at home, and lonely
+people go out to the diner (shared tables) and ask someone along (`social/joint-activities.md`
+"Going out"). Where we are: `todo/gameplay/autarky-chains.md`.
 
 ### One UI for many ways of playing
 

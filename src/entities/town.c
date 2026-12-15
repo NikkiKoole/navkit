@@ -1,6 +1,7 @@
 // town.c - Town: roads, lots and the buildings stamped on them (town.h, docs/vision/town.md)
 
 #include "town.h"
+#include "social.h"
 #include "../world/grid.h"
 #include "../world/material.h"
 #include <stdlib.h>
@@ -2000,6 +2001,7 @@ bool TownLoad(FILE* f) {
     bool ok = TownReadSection(f, true);
     burgerWrappers = townLotHighWater == 0;
     tempSpoilage = townLotHighWater > 0;
+    socialNeedEnabled = townLotHighWater > 0;   // company: at work, at home, out at the diner (social.c)
     return ok;
 }
 

@@ -19,6 +19,8 @@
 float moverSocial[MAX_MOVERS];
 double socialCompanySeconds = 0.0;      // game seconds anyone spent in company (not saved): a measure
 double socialOutCompanySeconds = 0.0;   // of it, out for company
+double socialLightSeconds = 0.0;        // in light company only (work, home; not saved)
+bool socialLightOn = true;              // setting socialLight
 bool socialNeedEnabled = false;   // off until lonely movers go out to find company (joint-activities step 2b): town citizens ended at 0% (all very lonely, mood 53% -> 45%)
 float socialDrainGH = 24.0f;   // a day awake on its own: lonely (0.3) after ~17 hours
 float socialGainGH = 1.0f;     // an hour with a friend: from very lonely to plenty
@@ -68,6 +70,45 @@ int SocialCompany(int i, int* out, int max) {
     return n;
 }
 
+// Light company: working alongside someone, or housemates both at home and awake. Counts
+// SOCIAL_LIGHT of the real thing (they mostly get on with it). A town measured 0.05 h of company a
+// day without it (talks and games only), and 0.33 with outings: work and home are where a town's
+// people are near each other most.
+#define SOCIAL_SIDE_CELLS 4
+
+static bool SocialAwake(int i) { return movers[i].freetimeState != FREETIME_RESTING; }
+
+static bool SocialAtHomeTogether(int i, int j) {
+    const Mover* a = &movers[i];
+    const Mover* b = &movers[j];
+    int ax = (int)(a->x / CELL_SIZE), ay = (int)(a->y / CELL_SIZE), az = (int)a->z;
+    int bx = (int)(b->x / CELL_SIZE), by = (int)(b->y / CELL_SIZE), bz = (int)b->z;
+    int home = TownHomeOf(i);
+    if (home >= 0) return TownHomeOf(j) == home && TownLotAt(ax, ay, az) == home && TownLotAt(bx, by, bz) == home;
+    int g = MoverHousehold(i);
+    if (g <= 0 || MoverHousehold(j) != g) return false;
+    int place = HomeOfGroup(g);
+    return place > 0 && PlaceContains(place, ax, ay, az) && PlaceContains(place, bx, by, bz);
+}
+
+int SocialLightCompany(int i, int* out, int max) {
+    int n = 0;
+    if (i < 0 || i >= moverCount || !movers[i].active || !SocialAwake(i)) return 0;
+    const Mover* m = &movers[i];
+    bool working = m->currentJobId >= 0;
+    for (int j = 0; j < moverCount && n < max; j++) {
+        if (j == i || !movers[j].active || !SocialAwake(j)) continue;
+        const Mover* o = &movers[j];
+        if (working && o->currentJobId >= 0 && (int)o->z == (int)m->z &&
+            fabsf(o->x - m->x) <= SOCIAL_SIDE_CELLS * CELL_SIZE && fabsf(o->y - m->y) <= SOCIAL_SIDE_CELLS * CELL_SIZE) {
+            out[n++] = j;
+            continue;
+        }
+        if (SocialAtHomeTogether(i, j)) out[n++] = j;
+    }
+    return n;
+}
+
 // Stranger (like 0): x0.5, friend (like 50): x1, close (100): x1.5, disliked: nothing
 float SocialCompanyScale(int i, const int* others, int n) {
     if (n <= 0) return 0.0f;
@@ -95,6 +136,9 @@ void SocialTick(void) {
             v += gain * SocialCompanyScale(i, others, n);
             socialCompanySeconds += dt;
             if (SocialGoOutBusy(i)) socialOutCompanySeconds += dt;
+        } else if (socialLightOn && (n = SocialLightCompany(i, others, 16)) > 0) {
+            v += gain * SOCIAL_LIGHT * SocialCompanyScale(i, others, n);
+            socialLightSeconds += dt;
         }
         else if (m->freetimeState != FREETIME_RESTING) v -= drain;   // (asleep: neither)
         moverSocial[i] = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);

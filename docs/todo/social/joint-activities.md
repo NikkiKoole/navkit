@@ -200,7 +200,7 @@ this). Saving them later needs the per-kind state saved; not worth it yet.
 5. The first steps-run one: a meal together (`ACT_WAIT_FOR_GROUP`), replacing table talk's
    peeking.
 
-## Going out (built 2026-12-15, social need still off)
+## Going out (built 2026-12-15) and company at work and home (on in the Town)
 
 What it does (`social.c` `SocialGoOutTick`, setting `goOut`, `goOutBelow` 0.4):
 - A lonely (social under `goOutBelow`), free, still mover picks the seat most worth going to:
@@ -235,12 +235,27 @@ Measured, starter town + pasture, butcher, diner, dairy, social need on (24 h al
 
 Mood (12 days): social need off ~49%, on ~39-43%. Harvests unchanged (139-140 in 12 days).
 
-**Why it's still off in the Town.** At 24 h to empty and 1 h with a friend to full (2 h with a
-stranger) a townsperson needs ~1.3 h a day in company; outings give 0.33. The numbers were first
-guesses ("tune them when a game leans on it"); the Town leans on it now. For the user:
-- slower loneliness (`socialDrainGH` 72: average 25%, 9 of 14 still lonely);
-- more kinds of company: colleagues working side by side, housemates at home, passing talks;
-- a shared rhythm (going out after work) - against "rhythm from world facts, not clock rules".
+Outings alone weren't enough: at 24 h to empty and 1 h with a friend to full (2 h with a
+stranger) a townsperson needs ~1.3 h a day in company; outings gave 0.33. Options put to the
+user: slower loneliness, more kinds of company, a shared rhythm. The user: go on (with my
+recommendation, more kinds of company first).
+
+**Light company (2026-12-15, setting `socialLight`, `SocialLightCompany`)**: working within 4
+cells of someone else working, or housemates both at home and awake (a town home lot, or a
+household's home place), counts half (`SOCIAL_LIGHT`). Describe: "Working alongside Mara", "At
+home with Ben". With it the default drain (24 h) holds, and the **Town turns the social need on**
+(`StartTown`, `TownLoad`):
+
+| 6 days | light company h/day | average social | lonely | mood |
+|---|---|---|---|---|
+| drain 24 h | 2.70 | 59% | 4 of 14 | 48% |
+| drain 48 h | 2.66 | 74% | 1 of 14 | 47% |
+
+12 days, the Town as it starts now: average social 59%, 10 of 14 content; mood 46% (need off:
+~49%); 149 harvests (144 off), burgers 16 (17), idle 2.0 h a day (3.2) and 0.9 h out. **The
+lonely four are the ones working alone**: the herder, the butcher, the diner's cook and the
+dairy's worker (one-person workplaces); the outings are theirs. Next ideas: a lone worker serving
+people seated near by (the cook) as company; the diner as a busier place at mealtimes.
 
 ## Seen in the game (2026-11-26)
 

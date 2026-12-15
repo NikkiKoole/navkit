@@ -666,8 +666,7 @@ static void StartTown(void) {
     talkEnabled = true;
     autoGatherings = true;
     autoGames = true;
-    socialNeedEnabled = false;  // not yet: going out works (social.c), but with today's numbers a town
-                                // stays lonely (2026-12-15, gameplay/autarky-chains.md "Going out")
+    socialNeedEnabled = true;   // company (social.c): at work, at home, out at the diner
     hungerEnabled = true;
     energyEnabled = true;
     thirstEnabled = true;

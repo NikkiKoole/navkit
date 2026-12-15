@@ -209,7 +209,14 @@ static void DescribeMoverCompany(const Mover* m, DescLines* d) {
     if (!SocialActive()) return;
     int idx = (int)(m - movers), with[16];
     int n = SocialCompany(idx, with, 16);
-    if (n <= 0) return;
+    if (n <= 0) {   // light company: at work, at home
+        n = SocialLightCompany(idx, with, 16);
+        if (n <= 0) return;
+        const char* name = movers[with[0]].name[0] ? movers[with[0]].name : "someone";
+        if (m->currentJobId >= 0) DescAdd(d, DESC_INFO, "Working alongside %s%s", name, n > 1 ? " and others" : "");
+        else DescAdd(d, DESC_INFO, "At home with %s%s", name, n > 1 ? " and others" : "");
+        return;
+    }
     bool wanted = SocialCompanyScale(idx, with, n) > 0.0f;
     char who[32];
     if (n == 1) snprintf(who, sizeof(who), "%s", movers[with[0]].name[0] ? movers[with[0]].name : "someone");

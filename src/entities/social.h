@@ -29,6 +29,12 @@ void SocialTick(void);           // after the talks and games (uses gameDeltaTim
 // Who it is with right now (talk, gathering, walk, table, game): fills out[] (up to max),
 // returns how many; 0 = nobody
 int SocialCompany(int moverIdx, int* out, int max);
+// Light company (counts SOCIAL_LIGHT): working within a few cells of someone else working, or
+// housemates both at home and awake. Fills out[], returns how many
+#define SOCIAL_LIGHT 0.5f
+extern bool socialLightOn;              // setting socialLight
+extern double socialLightSeconds;       // game seconds in light company only (not saved)
+int SocialLightCompany(int moverIdx, int* out, int max);
 // Both seated at tables (eating, lingering, out for company), the same one or near by
 bool SocialSeatedNear(int i, int j);
 // Company gain multiplier for i with these others: from how much it likes them (0 = disliked)
