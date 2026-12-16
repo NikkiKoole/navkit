@@ -36,6 +36,10 @@ int SocialCompany(int moverIdx, int* out, int max);
 extern bool socialLightOn;              // setting socialLight
 extern double socialLightSeconds;       // game seconds in light company only (not saved)
 int SocialLightCompany(int moverIdx, int* out, int max);
+// The herd as company: at work with a tame animal within a few cells (counts half of light
+// company, like a stranger's). Returns the animal, -1 = none
+extern double socialHerdSeconds;        // game seconds with the herd only (not saved)
+int SocialHerdCompany(int moverIdx);
 // Both seated at tables (eating, lingering, out for company), the same one or near by
 bool SocialSeatedNear(int i, int j);
 // Company gain multiplier for i with these others: from how much it likes them (0 = disliked)

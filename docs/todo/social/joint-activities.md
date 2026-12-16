@@ -266,8 +266,13 @@ Diner with Ben, who works there". 12 days, the same town:
 | before | 2.57 | 58% | 4 of 14 | 44.6% | 149 |
 | workplace company | 4.10 | 83% | 1 of 14 | 51.2% | 148 |
 
-The one still lonely is the herder (26%): alone in the pasture with the cows. Next ideas: the
-herd as a little company for its herder; the diner as a busier place at mealtimes.
+The one still lonely is the herder (26%): alone in the pasture with the cows.
+
+**The herd as company (2026-12-16)**: at work (a town workplace, or any job) with a tame animal
+within 4 cells counts as light company at a stranger's rate (half of light company:
+`SocialHerdCompany`, describe "At work with the herd"). 28 days: the herder 54% and 91% content
+in two runs (26% before). Still lonely over 28 days: the one-person shops (butcher, cook, dairy)
+in the quiet hours. Next idea: the diner as a busier place at mealtimes.
 
 ## Seen in the game (2026-11-26)
 

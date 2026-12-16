@@ -10,7 +10,7 @@
 #include "furniture.h"
 #include "places.h"
 #include "town.h"
-#include "town.h"
+#include "animals.h"
 #include "../core/event_log.h"
 #include <math.h>
 #include <stdlib.h>
@@ -21,6 +21,7 @@ float moverSocial[MAX_MOVERS];
 double socialCompanySeconds = 0.0;      // game seconds anyone spent in company (not saved): a measure
 double socialOutCompanySeconds = 0.0;   // of it, out for company
 double socialLightSeconds = 0.0;        // in light company only (work, home; not saved)
+double socialHerdSeconds = 0.0;         // of it, with the herd only (not saved)
 bool socialLightOn = true;              // setting socialLight
 bool socialNeedEnabled = false;   // off until lonely movers go out to find company (joint-activities step 2b): town citizens ended at 0% (all very lonely, mood 53% -> 45%)
 float socialDrainGH = 24.0f;   // a day awake on its own: lonely (0.3) after ~17 hours
@@ -130,6 +131,27 @@ int SocialLightCompany(int i, int* out, int max) {
     return n;
 }
 
+// The herd as company: at work (a town workplace, or a job) with a tame animal within a few cells.
+// Counts like light company with a stranger: a herder alone in the pasture isn't quite alone.
+// Returns the animal, or -1
+#define SOCIAL_HERD_CELLS 4
+#define SOCIAL_HERD_SCALE 0.5f
+int SocialHerdCompany(int i) {
+    if (i < 0 || i >= moverCount || !movers[i].active || !SocialAwake(i)) return -1;
+    const Mover* m = &movers[i];
+    if (m->currentJobId < 0 && SocialAtWorkLot(m, i) < 0) return -1;
+    int best = -1;
+    float bestD = 0.0f, r = SOCIAL_HERD_CELLS * CELL_SIZE;
+    for (int a = 0; a < animalCount; a++) {
+        const Animal* an = &animals[a];
+        if (!an->active || !AnimalTame(a) || (int)an->z != (int)m->z) continue;
+        float dx = fabsf(an->x - m->x), dy = fabsf(an->y - m->y);
+        if (dx > r || dy > r) continue;
+        if (best < 0 || dx + dy < bestD) { best = a; bestD = dx + dy; }
+    }
+    return best;
+}
+
 // Stranger (like 0): x0.5, friend (like 50): x1, close (100): x1.5, disliked: nothing
 float SocialCompanyScale(int i, const int* others, int n) {
     if (n <= 0) return 0.0f;
@@ -160,6 +182,10 @@ void SocialTick(void) {
         } else if (socialLightOn && (n = SocialLightCompany(i, others, 16)) > 0) {
             v += gain * SOCIAL_LIGHT * SocialCompanyScale(i, others, n);
             socialLightSeconds += dt;
+        } else if (socialLightOn && SocialHerdCompany(i) >= 0) {
+            v += gain * SOCIAL_LIGHT * SOCIAL_HERD_SCALE;
+            socialLightSeconds += dt;
+            socialHerdSeconds += dt;
         }
         else if (m->freetimeState != FREETIME_RESTING) v -= drain;   // (asleep: neither)
         moverSocial[i] = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);

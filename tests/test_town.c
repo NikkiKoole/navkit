@@ -13,6 +13,8 @@ static bool test_verbose = false;
 #include "../src/entities/mover.h"
 #include "../src/entities/furniture.h"
 #include "../src/entities/town.h"
+#include "../src/entities/social.h"
+#include "../src/entities/animals.h"
 #include "../src/entities/items.h"
 #include "../src/entities/jobs.h"
 #include "../src/simulation/balance.h"
@@ -591,6 +593,25 @@ describe(town_compost) {
         expect(r->inputType == ITEM_MANURE && r->inputItemMatch == ITEM_MATCH_EXACT);
         expect(TownWorkshopMayTake(workshops[muck].workTileX, workshops[muck].workTileY, 1, m));
         expect(!TownWorkshopMayTake(30, 30, 1, m));
+    }
+    it("the herd is company at work: a tame animal within a few cells, while working") {
+        SetupTown();
+        ClearAnimals();
+        int cow = SpawnLivestockAt(SPECIES_COW, 5, 15, 1, true);
+        expect(cow >= 0);
+        Mover* m = &movers[0];
+        InitMover(m, 7 * CELL_SIZE + 16, 15 * CELL_SIZE + 16, 1.0f, (Point){7, 15, 1}, 200.0f);
+        moverCount = 1;
+        expect(SocialHerdCompany(0) == -1);   // not at work
+        m->currentJobId = 0;                  // filling the trough, say
+        expect(SocialHerdCompany(0) == cow);
+        m->x = 12 * CELL_SIZE + 16;           // too far from it
+        expect(SocialHerdCompany(0) == -1);
+        m->x = 7 * CELL_SIZE + 16;
+        animalLife[cow].tame = 0;             // a wild one isn't
+        expect(SocialHerdCompany(0) == -1);
+        m->currentJobId = -1;
+        ClearAnimals();
     }
     it("compost restores a worn-out town field: straw goes on the pile, the heap rots, the compost is spread") {
         SetupTown();
