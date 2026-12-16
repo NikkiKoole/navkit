@@ -1714,6 +1714,19 @@ int TownDungRoom(int x, int y, int z) {
     return room - TownLotStock(lot, ITEM_MANURE);
 }
 
+// A town pasture's hay as grass for young: each hay or straw in its stores counts TOWN_HAY_GRASS
+// grass levels. The grass alone kept a herd at 4 on the starter pasture (168 levels, 300 wanted
+// for a fifth) while 101 hay sat in its store: few calves, a cow culled a month, a burger a day
+// for 18 people. With the hay the farm's straw grows the herd; the calves eat the grass short,
+// the trough takes the hay, and with the hay gone they stop. 0 = not a town pasture.
+#define TOWN_HAY_GRASS 2
+int TownHayGrass(int x, int y, int z) {
+    if (townLotHighWater == 0) return 0;
+    int lot = TownLotAt(x, y, z);
+    if (lot < 0 || townLots[lot].kind != LOT_PASTURE) return 0;
+    return TOWN_HAY_GRASS * (TownLotStock(lot, ITEM_DRIED_GRASS) + TownLotStock(lot, ITEM_STRAW));
+}
+
 void TownNoteHarvest(int x, int y, int z) {
     int lot = TownLotAt(x, y, z);
     if (lot < 0 || townLots[lot].kind != LOT_FARM) return;

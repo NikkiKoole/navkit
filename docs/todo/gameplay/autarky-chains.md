@@ -506,6 +506,25 @@ species, cow / calf look. Plan below.
   the field is short of hands, not compost (33 compost waiting at day 28). Burgers swing between
   runs (68 / 74 here, 116 in another build of the same town): not a signal at this length.
 
+## Hay grows the herd (2026-12-16, no save change)
+
+Burgers were short: ~1 a day for 18 people. The chain from meat to burger was fine (one cow, 40
+meat: 32 burgers, 8 rotted; a run with 200 meat a cow rotted 129 on the butcher's floor, but only
+because the fridges hold ~40). The limit was calves: the starter pasture's grass (168 levels in
+sight, 300 wanted for a fifth head) kept the herd at 4 with hardly a calf, so a cow was culled a
+month, while 101 hay sat in the pasture's store. Now a town pasture's hay counts
+`TOWN_HAY_GRASS` (2) grass levels a unit for young (`TownHayGrass`, animals.c's grass check;
+describe "Too little grass and hay"). 28 days, 18 people:
+
+| 28 days | cows culled | burgers | cheese | rotted raw meat | harvests |
+|---|---|---|---|---|---|
+| grass only | 1 | 32 | 100 | 8 | 384 |
+| grass and hay | 3 | 86 | 154 | 16 | 372 |
+
+At the end the grass was down to 17 of 192 cells, hay 86 left. Still ~3 burgers a day: a busy
+diner (eating out, `social/joint-activities.md`) wants ~10. Next levers: a bigger pasture or a
+second one (the player's), the keep from grass and hay, more meat per cow.
+
 ## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
 
 Goal: a town that raises its own burger by itself, like farm -> mill -> bakery -> market

@@ -781,7 +781,7 @@ void DescribeAnimal(int idx, DescLines* out) {
                 if (LivestockGrassForYoung(idx, &grass, &herd))
                     DescAdd(out, DESC_MUTED, "Ready for young (needs another close by)");
                 else
-                    DescAdd(out, DESC_MUTED, "Too little grass for young (%d, wants %.0f for %d)", grass,
+                    DescAdd(out, DESC_MUTED, "Too little grass and hay for young (%d, wants %.0f for %d)", grass,
                             livestockBreedGrass * (herd + 1), herd + 1);
             }
         }

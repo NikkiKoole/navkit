@@ -67,7 +67,7 @@ Society (2026-12-15): the social need is on in the Town: company at work and at 
 people go out to the diner (shared tables) and ask someone along (`social/joint-activities.md`
 "Going out"); the herd is company for its herder; loneliness comes over days, not a day
 (2026-12-16: nobody lonely in a month). The diner is still quiet: eating out is built (`townEatOut`) but
-the town makes ~1 burger a day for 18 people; the burger chain (herd size, butcher, cook) is the limit. Where we are: `todo/gameplay/autarky-chains.md`.
+the town makes ~3 burgers a day for 18 people (hay now grows the herd: was 1); more herd is the lever. Where we are: `todo/gameplay/autarky-chains.md`.
 
 ### One UI for many ways of playing
 

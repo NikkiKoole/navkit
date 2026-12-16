@@ -1316,7 +1316,8 @@ static void AnimalRespawnTick(float dt) {
 
 // Grass around a tame animal against its herd: the grass levels (short 1 .. taller 4) on open
 // cells in sight within LIVESTOCK_GRASS_RADIUS, and the animals of its kind in that square
-// (itself included). Enough for young when grass >= livestockBreedGrass * (herd + 1).
+// (itself included), plus a town pasture's hay (TownHayGrass). Enough for young when
+// grass >= livestockBreedGrass * (herd + 1).
 #define LIVESTOCK_GRASS_RADIUS 8
 bool LivestockGrassForYoung(int idx, int* outGrass, int* outHerd) {
     if (idx < 0 || idx >= animalCount || !animals[idx].active) return false;
@@ -1331,6 +1332,7 @@ bool LivestockGrassForYoung(int idx, int* outGrass, int* outHerd) {
             if (veg <= 0 || !AnimalCellOpen(x, y, cz) || !AnimalLineClear(a->x, a->y, x, y, cz)) continue;
             grass += veg;
         }
+    grass += TownHayGrass(cx, cy, cz);   // a town pasture's hay store counts too
     float reach = CELL_SIZE * (LIVESTOCK_GRASS_RADIUS + 0.5f);
     for (int j = 0; j < animalCount; j++) {
         if (!animals[j].active || !animalLife[j].tame || animalLife[j].species != animalLife[idx].species) continue;
