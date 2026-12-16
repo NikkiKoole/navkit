@@ -377,7 +377,7 @@ bigger farm, granaries big enough for 7 days (~170 wheat for 12 people), food th
 
 ### Farmhands and weeds (2026-11-25/26, user: "weed cleaning job yes"; slower weeds on town farms)
 
-- **Farms are workplaces**: a farmhand per 24 field cells (`TOWN_FARM_CELLS_PER_HAND`), opening
+- **Farms are workplaces**: a farmhand per 24 field cells (16 since 2026-12-16: 28 days harvests 220 -> 297; `TOWN_FARM_CELLS_PER_HAND`), opening
   hours, the on-shift rule (they work the field). The farm got a tap and a toilet at the end of
   its road-side row.
 - **Weeds**: the farming system's weeds go heavy (half growth) ~21 game hours after weeding;

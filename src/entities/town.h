@@ -41,7 +41,7 @@ typedef enum { LOT_HOME, LOT_WORK, LOT_MILL, LOT_FARM, LOT_GRANARY, LOT_BARRACKS
 // that gives milk (after a calf) and brings it back full; counters along the back wall make cheese
 // from the milk until townCheeseTarget, a chilled cheese shelf right of the door (people pick it up).
 #define TownIsWorkplace(k) ((k) == LOT_WORK || (k) == LOT_MILL || (k) == LOT_FARM || (k) == LOT_PASTURE || (k) == LOT_BUTCHER || (k) == LOT_DINER || (k) == LOT_DAIRY)   // jobs, opening hours
-#define TOWN_FARM_CELLS_PER_HAND 24   // a farmhand tends ~24 cells (weeds go heavy in ~21 h; a tend takes 0.4 h)
+#define TOWN_FARM_CELLS_PER_HAND 16   // a farmhand per 16 cells: at 24 (4 hands for a 93-cell field) the compost waited, spreading is the last farm job
 typedef enum { SIDE_N, SIDE_E, SIDE_S, SIDE_W } TownSide;
 
 typedef struct {

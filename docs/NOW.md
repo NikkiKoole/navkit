@@ -61,10 +61,12 @@ turned up (slot cache, "until N" bills, town workers on shift). A town year: no 
 cheese on target, audit clean; butcher meat rot 28 -> 9 a year (slot cache fix + a third
 chilled meat row, 2026-12-15), 111 burgers. Cellar parked (Town first, fridges do it there).
 Manure (v141, 2026-12-15): cows drop it, the pasture's muck heap composts it, haulers take the
-compost to the farms: fields richer (172 -> 207 in 28 days); the farms are short of hands, not compost.
+compost to the farms: fields richer (172 -> 207 in 28 days). A farmhand per 16 field cells, not 24
+(2026-12-16): 28 days harvests 220 -> 297.
 Society (2026-12-15): the social need is on in the Town: company at work and at home, and lonely
 people go out to the diner (shared tables) and ask someone along (`social/joint-activities.md`
-"Going out"). Where we are: `todo/gameplay/autarky-chains.md`.
+"Going out"); the herd is company for its herder (2026-12-16); still lonely over a month: the
+one-person shops (butcher, cook, dairy). Where we are: `todo/gameplay/autarky-chains.md`.
 
 ### One UI for many ways of playing
 
