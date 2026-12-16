@@ -1670,6 +1670,19 @@ bool TownMayEat(int itemIdx, int type) {
     return true;
 }
 
+// Eating out: a diner's burger counts townEatOut times nearer than it is, so people walk to the
+// diner for a meal and eat at its tables (company: whoever else is eating or sitting there). Only
+// while it has burgers: with none, the bread at home is nearest again.
+float townEatOut = 3.0f;
+
+float TownFoodAppeal(int itemIdx) {
+    if (townLotHighWater == 0 || townEatOut <= 1.0f || itemIdx < 0 || itemIdx >= MAX_ITEMS) return 1.0f;
+    const Item* it = &items[itemIdx];
+    if (!it->active || it->type != ITEM_BURGER) return 1.0f;
+    int lot = TownLotAt((int)(it->x / CELL_SIZE), (int)(it->y / CELL_SIZE), (int)it->z);
+    return (lot >= 0 && townLots[lot].kind == LOT_DINER) ? townEatOut : 1.0f;
+}
+
 // A pasture's hay is the herd's: no workshop off the pasture takes it (the farms' compost piles
 // emptied the hay stores before winter), and its manure is its muck heap's (the farms' piles fetched
 // it pat by pat across the town). Likewise a butcher's straw is its smokehouse's. Cheap when there

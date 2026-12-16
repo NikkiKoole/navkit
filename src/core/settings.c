@@ -835,6 +835,8 @@ static const Setting settings[] = {
       "Cheese a dairy makes up to: a wedge from each milk its worker brings from the pastures' cows (cows give milk for livestockMilkDays after a calf). Keeps two months.", NULL),
     SET_INT("townSmokedTarget", "Smoked meat", "Town", townSmokedTarget, 1.0f, 0, 400,
       "Smoked meat a butcher's smokehouse makes up to, from raw meat the stove won't get to (4 raw and 2 straw make 4). Keeps a month; the diner makes burgers from it when there is no fresh meat.", NULL),
+    SET_FLOAT("townEatOut", "Eating out", "Town", townEatOut, 0.5f, 1.0f, 20.0f,
+      "A diner's burger counts this many times nearer than it is in a hungry person's food search: people walk to the diner for a meal and eat at its tables, in company. 1 = the nearest food, as anywhere.", NULL),
     SET_INT("townBurgerTarget", "Burgers on the shelf", "Town", townBurgerTarget, 0.5f, 0, 200,
       "Town: diners make burgers (a loaf and a cooked meat each) until this many are in stores. Burgers keep two days on the diner's chilled shelf.", NULL),
     SET_INT("cowMeat", "Meat per cow", "Town", cowMeatYield, 1.0f, 1, 200,

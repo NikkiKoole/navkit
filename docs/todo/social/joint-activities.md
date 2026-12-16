@@ -295,6 +295,14 @@ met someone): people seldom stand free and still. Real company (talks, tables, g
 0.14 h a day each; nearly all company is light. Next: eating out (a meal at the diner, with
 whoever is there) would put people at its tables when others come by.
 
+**Eating out (2026-12-16, built, waiting on burgers)**: a diner's burger counts `townEatOut` (3)
+times nearer in a hungry person's food search (`TownFoodAppeal`, needs.c), so people walk to the
+diner for a meal. Measured: no change, because there are no burgers to go for. 28 days, 18
+people: 32 burgers eaten with eating out at 1, 3 or 6 (the shelf empty at the end; a herd of 4 on
+the test pasture gives one cow a month, 40 meat). With five times the meat (`cowMeat 200`): 44-52
+burgers and ~150 raw meat rotted, so the meat-to-burger chain (butcher's stoves, one cook) is
+the limit too. People eat ~1.4 meals a day: a busy diner needs ~10 burgers a day, now ~1-2.
+
 ## Seen in the game (2026-11-26)
 
 The user watched `playtime`: "it wasn't very clear yet, but that is ok". From the outside a

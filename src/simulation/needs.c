@@ -116,7 +116,8 @@ static int FindNearestEdibleInStockpile(int moverIdx, float x, float y, int z) {
         float dx = items[i].x - x;
         float dy = items[i].y - y;
         float dz = ((int)items[i].z - z) * CELL_SIZE;
-        float distSq = dx * dx + dy * dy + dz * dz;
+        float appeal = TownFoodAppeal(i);   // eating out: a town diner's burger counts nearer
+        float distSq = (dx * dx + dy * dy + dz * dz) / (appeal * appeal);
         if (distSq < bestDistSq) {
             bestDistSq = distSq;
             bestIdx = i;
