@@ -272,7 +272,28 @@ The one still lonely is the herder (26%): alone in the pasture with the cows.
 within 4 cells counts as light company at a stranger's rate (half of light company:
 `SocialHerdCompany`, describe "At work with the herd"). 28 days: the herder 54% and 91% content
 in two runs (26% before). Still lonely over 28 days: the one-person shops (butcher, cook, dairy)
-in the quiet hours. Next idea: the diner as a busier place at mealtimes.
+in the quiet hours.
+
+**Slower loneliness, drop-ins (2026-12-16)**. User: "if someone is working a day alone he should
+not get deeply lonely; if that is his life, then yes". `socialDrainGH` 24 -> 72: a day working
+alone takes about a fifth, lonely after about three days alone. And drop-ins (setting `dropIn`,
+0.5 a free game hour): someone not lonely now and then goes to a meeting place (the diner) or a
+table where people sit. 28 days, 18 people (two more homes than the usual test town):
+
+| 28 days, 18 people | average social | lonely | harvests | mood |
+|---|---|---|---|---|
+| drain 24 (before) | 68-92% | 1-5 | 270-377 | 43-44% |
+| drain 72, no drop-ins | 100% | 0 | 369 | 45.8% |
+| drain 72, drop-ins | 95% | 0 | 386 | 48.1% |
+
+Tried and dropped: a second worker in the one-person shops (butcher, diner, dairy) for company:
+harvests 357 -> 267 (the spare people stopped helping the farm), burgers 101 -> 110, and slow
+loneliness already kept the shopkeepers content.
+
+Still open: the diner isn't busy. Drop-ins come one at a time (39 in 28 days, 7 of 44 outings
+met someone): people seldom stand free and still. Real company (talks, tables, games) is
+0.14 h a day each; nearly all company is light. Next: eating out (a meal at the diner, with
+whoever is there) would put people at its tables when others come by.
 
 ## Seen in the game (2026-11-26)
 

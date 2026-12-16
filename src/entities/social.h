@@ -50,6 +50,8 @@ float SocialCompanyScale(int moverIdx, const int* others, int n);
 // (ACT_SOCIALISE, action_queue.h). Only while the social need runs.
 extern bool socialGoOut;         // setting goOut
 extern float socialGoOutBelow;   // setting goOutBelow: social under this, it goes out
+extern float socialDropInGH;     // setting dropIn: chances per free game hour of dropping in where people sit
+extern long socialDropIns;       // outings that were drop-ins (not saved)
 extern long socialOutings;       // outings started (not saved)
 extern long socialOutingsMet;    // of them, found company (not saved)
 extern long socialInvites;       // of them, asked along by another (not saved)

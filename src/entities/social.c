@@ -24,7 +24,7 @@ double socialLightSeconds = 0.0;        // in light company only (work, home; no
 double socialHerdSeconds = 0.0;         // of it, with the herd only (not saved)
 bool socialLightOn = true;              // setting socialLight
 bool socialNeedEnabled = false;   // off until lonely movers go out to find company (joint-activities step 2b): town citizens ended at 0% (all very lonely, mood 53% -> 45%)
-float socialDrainGH = 24.0f;   // a day awake on its own: lonely (0.3) after ~17 hours
+float socialDrainGH = 72.0f;   // lonely (0.3) after ~50 hours awake alone, about three days: a day working alone takes a fifth (24: lonely after a day, the one-person shops were)
 float socialGainGH = 1.0f;     // an hour with a friend: from very lonely to plenty
 
 #define SOCIAL_EVERY 10        // ticks between updates per mover (staggered by index)
@@ -199,6 +199,8 @@ void SocialTick(void) {
 bool socialGoOut = true;
 float socialGoOutBelow = 0.4f;
 long socialOutings = 0;
+float socialDropInGH = 0.5f;   // setting dropIn: chances a game hour of dropping in where people sit
+long socialDropIns = 0;        // outings that were drop-ins (not saved)
 
 #define GO_OUT_RANGE   64       // cells it looks round for a table worth going to
 #define GO_OUT_MIN_GH  0.75f    // how long it stays at most, with company (game hours)
@@ -237,8 +239,9 @@ static bool GoOutFree(int i, bool still) {
 }
 
 // The seat most worth going to: people it likes at the table, a meeting place, not too far.
-// -1: none (no table with anyone, no meeting place in reach)
-static int GoOutPickSeat(int i) {
+// -1: none (no table with anyone, no meeting place in reach). withCompany (dropping in): only a
+// meeting place or a table where someone already sits
+static int GoOutPickSeat(int i, bool withCompany) {
     const Mover* m = &movers[i];
     int mx = (int)(m->x / CELL_SIZE), my = (int)(m->y / CELL_SIZE), mz = (int)m->z;
     int best = -1;
@@ -262,6 +265,7 @@ static int GoOutPickSeat(int i) {
             float like = 0.5f + RelationLike(i, j) / 100.0f;
             if (like > 0.0f) company += like;
         }
+        if (withCompany && company <= 0.0f && place <= 0.0f) continue;   // a meeting place: worth it empty
         float attraction = company + place;
         if (attraction <= 0.0f) continue;
         float score = attraction / (1.0f + sqrtf((float)(dx * dx + dy * dy)) / 16.0f);
@@ -329,18 +333,27 @@ void SocialGoOutTick(float dt) {
         if (goOutGap[i] > 0.0f) goOutGap[i] -= dt;
     }
     if (!socialGoOut || !SocialActive()) return;
-    // Starting: each free, lonely mover looks round once a second
+    // Starting: each free, lonely mover looks round once a second. One not lonely drops in now
+    // and then at a meeting place (a town's diner) or where people already sit. With slow
+    // loneliness nobody fell under 80% and nobody sat at tables: drop-ins only for those short
+    // of plenty, or only to people already sitting, never happened: the lonely start a table, the others
+    // join it (alone, a lonely one met nobody in 75 of 86 outings: it came to an empty diner)
+    float dropIn = socialDropInGH * dt * TICK_RATE / GameHoursToGameSeconds(1.0f);
     for (int i = (int)(currentTick % TICK_RATE); i < moverCount; i += TICK_RATE) {
-        if (goingOut[i] || goOutGap[i] > 0.0f || moverSocial[i] >= socialGoOutBelow || !GoOutFree(i, true)) continue;
-        int seat = GoOutPickSeat(i);
-        if (seat < 0) { goOutGap[i] = GameHoursToGameSeconds(GO_OUT_GAP_GH); continue; }
+        if (goingOut[i] || goOutGap[i] > 0.0f) continue;
+        bool lonely = moverSocial[i] < socialGoOutBelow;
+        if (!lonely && GoOutRand(0.0f, 1.0f) >= dropIn) continue;
+        if (!GoOutFree(i, true)) continue;
+        int seat = GoOutPickSeat(i, !lonely);
+        if (seat < 0) { if (lonely) goOutGap[i] = GameHoursToGameSeconds(GO_OUT_GAP_GH); continue; }
+        if (!lonely) socialDropIns++;
         GoOutStart(i, seat, -1);
         // Asks someone along: a free mover close by (a housemate, a neighbour) that doesn't
         // dislike it and hasn't had plenty of company; it picks a seat by the same rule, and the
         // one just leaving counts as company there. Alone, outings met nobody (13 of 109)
         int c = GoOutCompanion(i);
         if (c >= 0) {
-            int cs = GoOutPickSeat(c);
+            int cs = GoOutPickSeat(c, false);
             if (cs >= 0) { GoOutStart(c, cs, i); socialInvites++; }
         }
     }

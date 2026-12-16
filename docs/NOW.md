@@ -65,8 +65,8 @@ compost to the farms: fields richer (172 -> 207 in 28 days). A farmhand per 16 f
 (2026-12-16): 28 days harvests 220 -> 297.
 Society (2026-12-15): the social need is on in the Town: company at work and at home, and lonely
 people go out to the diner (shared tables) and ask someone along (`social/joint-activities.md`
-"Going out"); the herd is company for its herder (2026-12-16); still lonely over a month: the
-one-person shops (butcher, cook, dairy). Where we are: `todo/gameplay/autarky-chains.md`.
+"Going out"); the herd is company for its herder; loneliness comes over days, not a day
+(2026-12-16: nobody lonely in a month). The diner is still quiet: eating out is next. Where we are: `todo/gameplay/autarky-chains.md`.
 
 ### One UI for many ways of playing
 

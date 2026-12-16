@@ -926,7 +926,9 @@ static void TownFurnishButcher(TownLot* L) {
         }
     }
     // One butcher: on shift a worker stays on the lot, and a butcher has work only now and then; two
-    // sat idle and the town lost the hands (a third fewer harvests in a year)
+    // sat idle and the town lost the hands (a third fewer harvests in a year). Tried again for
+    // company, 2026-12-16, with homes for them: harvests 357 -> 267 in 28 days, and slower
+    // loneliness (socialDrainGH 72) already kept the lone shopkeepers content
     L->beds = blocks + stoves > 0 ? 1 : 0;
     static const ItemType carcasses[] = { ITEM_COW_CARCASS, ITEM_CARCASS };
     static const ItemType meat[] = { ITEM_COOKED_MEAT, ITEM_RAW_MEAT, ITEM_SMOKED_MEAT, ITEM_HIDE };

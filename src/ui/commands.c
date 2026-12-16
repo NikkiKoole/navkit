@@ -225,8 +225,8 @@ static void RunTown(const CmdValue* v) {
             float perDay = (n > 0 && dayNumber > 0) ? (float)(socialCompanySeconds / GameHoursToGameSeconds(1.0f)) / n / dayNumber : 0.0f;
             float outPerDay = (n > 0 && dayNumber > 0) ? (float)(socialOutCompanySeconds / GameHoursToGameSeconds(1.0f)) / n / dayNumber : 0.0f;
             float lightPerDay = (n > 0 && dayNumber > 0) ? (float)(socialLightSeconds / GameHoursToGameSeconds(1.0f)) / n / dayNumber : 0.0f;
-            Say(WHITE, "social: average %.0f%%, %d of %d lonely; %ld outings for company (%ld asked along), %ld found some; in company %.2f h a day each (%.2f out), light company (work, home) %.2f h",
-                n ? 100.0f * sum / n : 0.0f, lonely, n, socialOutings, socialInvites, socialOutingsMet, perDay, outPerDay, lightPerDay);
+            Say(WHITE, "social: average %.0f%%, %d of %d lonely; %ld outings for company (%ld asked along, %ld drop-ins), %ld found some; in company %.2f h a day each (%.2f out), light company (work, home) %.2f h",
+                n ? 100.0f * sum / n : 0.0f, lonely, n, socialOutings, socialInvites, socialDropIns, socialOutingsMet, perDay, outPerDay, lightPerDay);
         }
         for (int i = 0; i < townLotHighWater; i++) {
             const TownLot* L = &townLots[i];
