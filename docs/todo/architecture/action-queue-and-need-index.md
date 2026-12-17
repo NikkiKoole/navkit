@@ -211,8 +211,13 @@ The same seed gives the same numbers (dollhouse and the island stress run, each 
 | dollhouse, 3 days (`--game dollhouse --ticks 151200`) | 6.2 | 0.0 | 0.2 | 3.5 | 0.4 | 1.3 | 0.4 | 12.0 | 0.0 | 0.8 | 4.2 | 4.4 |
 | dayrhythm, 1 day (`--scenario dayrhythm --ticks 50400`) | 8.0 | 10.9 | 1.7 | 1.4 | 2.0 | 0.0 | 0.0 | 0.0 | 0.0 | 4.0 | 0.0 | 0.0 |
 | town, 14 days (`--game town --set townStarter 6 --ticks 302400`) | 7.4 | 4.6 | 3.5 | 3.9 | 0.7 | 1.3 | 0.5 | 2.2 | 0.0 | 1.4 | 4.2 | 4.5 |
+| town, 14 days, again at 3dedf233 (2026-12-17: social need on, going out, more farmhands) | 7.4 | 4.4 | 3.2 | 4.0 | 0.7 | 1.3 | 0.5 | 2.6 | 0.0 | 1.4 | 4.2 | 4.5 |
 | island, 3 settlers, 3 days (`--game island --ticks 151200`) | 9.6 | 0.0 | 0.1 | 4.8 | 0.8 | 1.5 | 0.3 | 6.7 | 0.0 | 1.5 | 3.9 | 1.7 |
 
+Town at 3dedf233: 2891 arrivals, 0.19 ms/tick, walking to food 0.7 drink 0.7 toilet 0.7 bed 1.9;
+**use this row as Town's "before"**. Dollhouse and dayrhythm at 3dedf233: identical to the first
+runs. Going out for company (`social.c`, 2026-12-16) is a new queue user (walk to a seat, sit,
+`ACT_SOCIALISE`): step 1 has to carry it over too.
 Walking to needs by target (h/day): dollhouse food 0.3 drink 1.2 toilet 1.2 bed 0.8; town food
 0.7 drink 0.6 toilet 0.7 bed 1.9; island food 1.2 drink 3.6. Arrivals: dollhouse 721, dayrhythm
 301, town 2828, island 219. Unattended, the island's 3 settlers starve on day 4 (nobody plays
@@ -262,7 +267,8 @@ scenarios pass. The island + 2000 row in the speed table above is the "before".
 
 0. ~~**Measure** the baseline~~: done 2026-12-14, "Baseline" above.
 1. **Interactions over the steps**, no new behaviour: today's users (player commands, sit-then-eat,
-   home life `adverts.c`, town, the bottle run, wide-cart rides) push interactions; the head
+   home life `adverts.c`, going out for company `social.c`, town, the bottle run, wide-cart rides)
+   push interactions; the head
    expands into today's steps; trash and lingering move inside Eat. Tests and scenarios green,
    numbers unchanged.
 2. **The plan panel shows interactions**; removing one (an x on its row) cancels it gracefully.
