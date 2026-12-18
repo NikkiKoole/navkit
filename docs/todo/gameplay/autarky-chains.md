@@ -533,6 +533,23 @@ the butcher's fridges and the diner's counter now. And the second pasture had 2 
 on bare grass: spare bulls are culled only while the town wants meat, so they stand and eat what
 cows would calve on.
 
+**The burger chain per day (2026-12-18)**: console `town days` (the day log: herd, culls, raw and
+cooked meat in town, the diners' kitchen meat and bread and burger shelf, averaged over each day;
+burgers eaten). It showed the kitchen holding 4-8 meat and ~11 loaves while the shelf stayed at
+1-4 of 12: the cook. A trace of the cook (`--trace-mover`): 4 burger jobs a day of 1-1.5 h each:
+the counter recipes took a game hour. Now a quarter hour (Make Burger, Make Smoked Burger, Make
+Sandwich). And spare bulls are culled whatever the meat stock. Two pastures, 28 days:
+
+| 28 days | culled | burgers | raw meat rotted | mood |
+|---|---|---|---|---|
+| before | 4 | 104 | 4 | 47.8% |
+| bulls culled always | 6 | 98 | 56 | |
+| and quarter-hour burgers | 7 | 163 | 112 | 51.1% |
+
+Up to 15 burgers on a good day. The limit moved to the butcher: raw meat stood at 100-145 for a
+week and rotted. One worker butchers (2.5 h a cow), cooks (2 h for 4) and smokes (2 h for 4): a
+cow's 40 meat is ~22 h of work. Seen too: the cook sleeps on the diner's chairs (1-5 h at a time).
+
 ## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
 
 Goal: a town that raises its own burger by itself, like farm -> mill -> bakery -> market

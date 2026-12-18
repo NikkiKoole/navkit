@@ -171,6 +171,17 @@ int  TownLotStock(int lot, int itemType);         // units of a type in the lot'
 int  TownLotStoreRoom(int lot);                   // units the lot's stores hold when full
 typedef struct { int fields, tilled, waiting, growing, ripe, fertilitySum, heavyWeeds; } TownFarmStats;
 TownFarmStats TownFarmStatsOf(int lot);
+// The day log (debug, console `town days`): per game day, averages over the day (not saved)
+typedef struct {
+    int day, samples;
+    float cookedMeat, rawMeat;      // in town (all stores and the floor)
+    float kitchenMeat, kitchenBread, shelf;   // the diners: cooked + smoked meat, loaves, burgers
+    float herd;                     // tame animals
+    int culled, burgersEaten;       // that day
+} TownDayRow;
+#define TOWN_DAY_LOG 64
+extern TownDayRow townDayLog[TOWN_DAY_LOG];
+extern int townDayLogCount;
 int  TownTotalStock(int itemType);                // units of a type anywhere in town                          // arrivals, leaving owners, flour deliveries
 int  TownHomeOf(int moverIdx);                    // lot index, -1 = no home
 // Where a lonely mover may go for company (social.c): > 0 a meeting place worth going to even

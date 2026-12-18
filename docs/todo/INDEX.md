@@ -6,6 +6,7 @@
 > their section below). Last tidied 2026-11-25 (stale docs checked against the code).
 
 ## Recently active
+- **2026-12-18 Burger chain per day** (`gameplay/autarky-chains.md` "The burger chain per day"): console `town days`; the cook took a game hour a burger (counter recipes now a quarter hour), spare bulls culled always: two pastures, 28 days, burgers 104 -> 163, mood 47.8 -> 51.1%. Now the butcher (one worker) is the limit: 112 raw meat rotted
 - **2026-12-16 Hay grows the herd** (`gameplay/autarky-chains.md` "Hay grows the herd"): a town pasture's hay counts toward calving (the grass alone kept the herd at 4): 28 days culled 1 -> 3, burgers 32 -> 86, cheese 100 -> 154
 - **2026-12-16 Eating out** (`social/joint-activities.md` "Eating out"): a diner burger counts `townEatOut` (3) times nearer in the food search; no effect yet: ~1 burger a day for 18 people (herd of 4 = a cow a month; with 5x meat, 150 raw meat rotted before it became burgers). The burger chain's throughput is next
 - **2026-12-16 Slower loneliness, drop-ins** (`social/joint-activities.md` "Slower loneliness"): `socialDrainGH` 24 -> 72 (a day alone takes a fifth, days alone make lonely): 28 days, 18 people: 0 lonely, social 95-100%; drop-ins at the diner (`dropIn`); a second shop worker tried and dropped (harvests 357 -> 267). Diner still quiet: next, eating out

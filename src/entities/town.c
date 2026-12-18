@@ -19,6 +19,7 @@
 #include "../simulation/mood.h"
 #include <string.h>
 #include "animals.h"
+#include "../simulation/needs.h"
 
 TownRoad townRoads[TOWN_MAX_ROADS];
 int townRoadCount = 0;
@@ -82,6 +83,7 @@ void ClearTown(void) {
     for (int i = 0; i < MAX_WORKSHOPS; i++) townWsLot[i] = -1;
     townHousekeepTimer = 0.0f;
     townArrivalTimer = 0.0f;
+    townDayLogCount = 0;
     townHarvests = 0;
     townCulled = 0;
     memset(townImported, 0, sizeof(townImported));
@@ -1160,10 +1162,10 @@ void TownPastureAdjustKeep(int lot, int delta) {
     townLots[lot].keep = keep;
 }
 
-// Culling (needs a butcher lot): while the town holds less meat than townMeatTarget (meat in
-// stores, carcasses and animals already marked at what the butcher will get from them), a pasture whose herd is over its keep
-// gets one animal marked for slaughter at a time: a spare bull (one serves ~6 cows; already when
-// the herd is at its keep) first, then the oldest cow. Never a calf, never a cow with a calf (giving milk), never under a bull and two cows.
+// Culling (needs a butcher lot): a pasture gets one animal marked for slaughter at a time: a spare
+// bull (one serves ~6 cows; already when the herd is at its keep) whenever there is one, and while
+// the town holds less meat than townMeatTarget (meat in stores, carcasses and animals already
+// marked at what the butcher will get from them) and the herd is over its keep, the oldest cow. Never a calf, never a cow with a calf (giving milk), never under a bull and two cows.
 int townCulled = 0;
 static bool TownHasLot(LotKind kind) {
     for (int l = 0; l < townLotHighWater; l++) if (townLots[l].active && townLots[l].kind == kind) return true;
@@ -1178,9 +1180,10 @@ static void TownCull(void) {
             meat += GetButcherYieldFor(items[i].type, (MaterialType)items[i].material)->products[0].count;
     int perCow = GetButcherYieldFor(ITEM_COW_CARCASS, MAT_NONE)->products[0].count;
     for (int i = 0; i < animalCount; i++) if (animals[i].active && animals[i].markedForHunt) meat += perCow;
-    for (int l = 0; l < townLotHighWater && meat < townMeatTarget; l++) {
+    for (int l = 0; l < townLotHighWater; l++) {
         const TownLot* L = &townLots[l];
         if (!L->active || L->kind != LOT_PASTURE) continue;
+        bool wantMeat = meat < townMeatTarget;
         TownHerd h = TownHerdOf(l);
         int head = h.cows + h.bulls + h.young, keep = TownPastureKeep(l);
         if (head < keep) continue;
@@ -1188,7 +1191,9 @@ static void TownCull(void) {
         if (bullsKeep < 1) bullsKeep = 1;
         // A spare bull goes once the herd is at its keep (he eats what a cow would calve on), a cow
         // only past it
-        bool spareBull = h.bulls > bullsKeep, spareCow = h.cows > 2 && head > keep;
+        // A spare bull goes whether or not the town wants meat (its meat is smoked, keeps a month):
+        // only while it wanted meat, a second pasture stood with 2 cows and 5 bulls on bare grass
+        bool spareBull = h.bulls > bullsKeep, spareCow = wantMeat && h.cows > 2 && head > keep;
         if (!spareBull && !spareCow) continue;
         int best = -1;
         float bestAge = -1.0f;
@@ -1853,6 +1858,41 @@ static void TownHandOutJobs(void) {
     }
 }
 
+// The day log (debug: console `town days`): the meat-to-burger chain averaged over each game day,
+// to see where meat waits (a snapshot at the end of a run said too little). Not saved.
+TownDayRow townDayLog[TOWN_DAY_LOG];
+int townDayLogCount = 0;
+static int townDayStartBurgers, townDayStartCulled;
+
+static void TownDayLogSample(void) {
+    TownDayRow* r = townDayLogCount > 0 ? &townDayLog[(townDayLogCount - 1) % TOWN_DAY_LOG] : NULL;
+    if (!r || r->day != dayNumber) {
+        r = &townDayLog[townDayLogCount++ % TOWN_DAY_LOG];
+        memset(r, 0, sizeof(*r));
+        r->day = dayNumber;
+        townDayStartBurgers = mealsEaten[ITEM_BURGER];
+        townDayStartCulled = townCulled;
+    }
+    float kitchenMeat = 0, kitchenBread = 0, shelf = 0, herd = 0;
+    for (int l = 0; l < townLotHighWater; l++) {
+        if (!townLots[l].active || townLots[l].kind != LOT_DINER) continue;
+        kitchenMeat += TownLotStock(l, ITEM_COOKED_MEAT) + TownLotStock(l, ITEM_SMOKED_MEAT);
+        kitchenBread += TownLotStock(l, ITEM_BREAD);
+        shelf += TownLotStock(l, ITEM_BURGER);
+    }
+    for (int i = 0; i < animalCount; i++) herd += animals[i].active && AnimalTame(i);
+    float n = (float)r->samples, k = 1.0f / (n + 1.0f);
+    r->cookedMeat += (TownStockAll(ITEM_COOKED_MEAT) - r->cookedMeat) * k;
+    r->rawMeat += (TownStockAll(ITEM_RAW_MEAT) - r->rawMeat) * k;
+    r->kitchenMeat += (kitchenMeat - r->kitchenMeat) * k;
+    r->kitchenBread += (kitchenBread - r->kitchenBread) * k;
+    r->shelf += (shelf - r->shelf) * k;
+    r->herd += (herd - r->herd) * k;
+    r->samples++;
+    r->burgersEaten = mealsEaten[ITEM_BURGER] - townDayStartBurgers;
+    r->culled = townCulled - townDayStartCulled;
+}
+
 void TownTick(float dt) {
     if (townLotHighWater == 0) return;
     townArrivalTimer += dt;
@@ -1860,6 +1900,7 @@ void TownTick(float dt) {
     float housekeep = GameHoursToGameSeconds(0.1f);
     if (townHousekeepTimer < housekeep) return;
     townHousekeepTimer = 0.0f;
+    TownDayLogSample();
     // Owners who are gone free their bed
     for (int l = 0; l < townLotHighWater; l++) {
         TownLot* L = &townLots[l];

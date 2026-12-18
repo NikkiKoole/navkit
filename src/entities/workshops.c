@@ -186,12 +186,13 @@ Recipe stoveRecipes[] = {
 };
 int stoveRecipeCount = sizeof(stoveRecipes) / sizeof(stoveRecipes[0]);
 
-// Counter recipes: 1x1 prep station (no heat, just assembly)
+// Counter recipes: 1x1 prep station (no heat, just assembly): a quarter of a game hour (2026-12-18:
+// at an hour a town diner's cook made ~5 burgers a day with the kitchen full; a loaf bakes in half)
 Recipe counterRecipes[] = {
-    { "Make Sandwich", ITEM_BREAD, 1, ITEM_COOKED_MEAT, 1, ITEM_NONE, 0, ITEM_SANDWICH, 1, ITEM_NONE, 0, 1.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
-    { "Make Burger",   ITEM_BREAD, 1, ITEM_COOKED_MEAT, 1, ITEM_NONE, 0, ITEM_BURGER, 1, ITEM_NONE, 0, 1.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
+    { "Make Sandwich", ITEM_BREAD, 1, ITEM_COOKED_MEAT, 1, ITEM_NONE, 0, ITEM_SANDWICH, 1, ITEM_NONE, 0, 0.25f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
+    { "Make Burger",   ITEM_BREAD, 1, ITEM_COOKED_MEAT, 1, ITEM_NONE, 0, ITEM_BURGER, 1, ITEM_NONE, 0, 0.25f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
     // Appended (bills store the index): a town diner's second bill, when there is no fresh meat
-    { "Make Smoked Burger", ITEM_BREAD, 1, ITEM_SMOKED_MEAT, 1, ITEM_NONE, 0, ITEM_BURGER, 1, ITEM_NONE, 0, 1.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
+    { "Make Smoked Burger", ITEM_BREAD, 1, ITEM_SMOKED_MEAT, 1, ITEM_NONE, 0, ITEM_BURGER, 1, ITEM_NONE, 0, 0.25f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
     // Appended: a town dairy's. A pot's milk (the craft takes it out of the pot, FindItemInContainers)
     { "Make Cheese", ITEM_MILK, 1, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_CHEESE, 1, ITEM_NONE, 0, 0.5f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
 };

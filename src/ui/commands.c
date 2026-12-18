@@ -254,6 +254,16 @@ static void RunTown(const CmdValue* v) {
         }
         return;
     }
+    if (n >= 1 && strcasecmp(what, "days") == 0) {   // the day log: the meat chain averaged per day
+        int first = townDayLogCount > TOWN_DAY_LOG ? townDayLogCount - TOWN_DAY_LOG : 0;
+        Say(WHITE, "day  herd culled  raw  cooked | kitchen meat bread | shelf  eaten   (averages over the day)");
+        for (int k = first; k < townDayLogCount; k++) {
+            const TownDayRow* r = &townDayLog[k % TOWN_DAY_LOG];
+            Say(WHITE, "%3d %5.1f %6d %5.1f %6.1f | %12.1f %5.1f | %5.1f %6d", r->day, r->herd, r->culled, r->rawMeat,
+                r->cookedMeat, r->kitchenMeat, r->kitchenBread, r->shelf, r->burgersEaten);
+        }
+        return;
+    }
     if (n >= 1 && strcasecmp(what, "rotlog") == 0) {   // the last throw-outs of rotten food
         int first = townRotLogCount > TOWN_ROT_LOG ? townRotLogCount - TOWN_ROT_LOG : 0;
         if (townRotLogCount == 0) Say(WHITE, "Nothing rotted yet");
@@ -271,7 +281,7 @@ static void RunTown(const CmdValue* v) {
         Say(GREEN, "Pasture %d keeps %d head%s", x1, TownPastureKeep(x1), townLots[x1].keep == 0 ? " (from the grass)" : "");
         return;
     }
-    if (n < 5) { Say(RED, "usage: town road|home|bakery|mill|farm|granary|barracks|toilets|market|pasture|butcher|diner|dairy|remove x1 y1 x2 y2, town keep LOT N, town rotlog, or town list"); return; }
+    if (n < 5) { Say(RED, "usage: town road|home|bakery|mill|farm|granary|barracks|toilets|market|pasture|butcher|diner|dairy|remove x1 y1 x2 y2, town keep LOT N, town rotlog, town days, or town list"); return; }
     const char* why = NULL;
     if (strcasecmp(what, "road") == 0) {
         if (TownAddRoad(x1, y1, x2, y2, z, &why) < 0) Say(RED, "No road: %s", why);
@@ -1225,7 +1235,7 @@ static const CommandDef commandTable[] = {
     { "rain", "Simulation/Water", "Start or stop rain (coverage in %)",
       1, { { .name = "amount", .type = CARG_CHOICE, .optional = true, .choices = rainChoices, .choiceCount = 4, .lo = 1, .hi = 100 } },
       RunRain, NULL },
-    { "town", "World/Town", "Town roads and lots at the viewed level: town road|home|bakery|mill|farm|granary|barracks|toilets|market|pasture|butcher|diner|remove x1 y1 x2 y2, town keep LOT N (a pasture's herd, 0 = from the grass), town list",
+    { "town", "World/Town", "Town roads and lots at the viewed level: town road|home|bakery|mill|farm|granary|barracks|toilets|market|pasture|butcher|diner|remove x1 y1 x2 y2, town keep LOT N (a pasture's herd, 0 = from the grass), town rotlog (what rotted where), town days (the meat chain per day), town list",
       1, { { .name = "what x1 y1 x2 y2", .type = CARG_TEXT, .optional = true } }, RunTown, NULL },
     { "reveal", "World", "Lift the fog of war: every cell explored (dev cheat; survival/island)",
       0, { { 0 } }, RunReveal, NULL },
