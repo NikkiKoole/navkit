@@ -178,7 +178,9 @@ typedef struct {
     float kitchenMeat, kitchenBread, shelf;   // the diners: cooked + smoked meat, loaves, burgers
     float herd;                     // tame animals
     int culled, burgersEaten;       // that day
+    int dinerMeals, dinerSeated, burgersAway;   // meals eaten in a diner (seated at a table), burgers eaten elsewhere
 } TownDayRow;
+void TownNoteMeal(int moverIdx, int itemType);   // needs.c: a meal eaten (the day log)
 #define TOWN_DAY_LOG 64
 extern TownDayRow townDayLog[TOWN_DAY_LOG];
 extern int townDayLogCount;

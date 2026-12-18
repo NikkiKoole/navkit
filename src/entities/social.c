@@ -277,7 +277,7 @@ static int GoOutPickSeat(int i, bool withCompany) {
 long socialInvites = 0;   // outings someone was asked along to (not saved)
 
 static void GoOutStart(int i, int seat, int with) {
-    QueueReset(i);
+    QueueDrop(i);
     QueuePush(i, ActWalkToFurniture(seat, false));
     QueuePush(i, ActSit(seat, false));
     QueuePush(i, ActSocialise(GameHoursToGameSeconds(GoOutRand(GO_OUT_MIN_GH, GO_OUT_MAX_GH))));

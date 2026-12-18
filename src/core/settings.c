@@ -525,6 +525,8 @@ static const Setting settings[] = {
       "Hunger and thirst drain multiplier while resting (0.5: a meal and a drink last the night)."),
 
     // --- Mover balance: meals (sit-then-eat, the action queue) ---
+    SET_BOOL("dinerStay", "Stay on after a diner meal", "Mover Balance", dinerStay,
+      "After a meal at a meeting place (a town's diner) people stay a quarter hour alone, up to an hour in company. Off: they linger only while someone at their table still eats."),
     SET_BOOL("sitToEat", "Sit to eat", "Mover Balance", sitToEat,
       "At its food, a mover with a free hand and a free chair, sofa or desk within 10 cells takes one portion there and eats sitting (the action queue). Off: eats standing where the food lies."),
     SET_BOOL("queueYieldsToNeeds", "Needs interrupt orders", "Mover Balance", queueYieldsToNeeds,

@@ -1871,6 +1871,16 @@ static void TownHandOutJobs(void) {
 TownDayRow townDayLog[TOWN_DAY_LOG];
 int townDayLogCount = 0;
 static int townDayStartBurgers, townDayStartCulled;
+static int townDayDinerMeals, townDayDinerSeated, townDayBurgersAway;
+
+void TownNoteMeal(int moverIdx, int type) {
+    if (townLotHighWater == 0 || moverIdx < 0 || moverIdx >= moverCount) return;
+    const Mover* m = &movers[moverIdx];
+    int lot = TownLotAt((int)(m->x / CELL_SIZE), (int)(m->y / CELL_SIZE), (int)m->z);
+    bool diner = lot >= 0 && townLots[lot].kind == LOT_DINER;
+    if (diner) { townDayDinerMeals++; if (MoverDiningAt(moverIdx) >= 0) townDayDinerSeated++; }
+    else if (type == ITEM_BURGER) townDayBurgersAway++;
+}
 
 static void TownDayLogSample(void) {
     TownDayRow* r = townDayLogCount > 0 ? &townDayLog[(townDayLogCount - 1) % TOWN_DAY_LOG] : NULL;
@@ -1880,6 +1890,7 @@ static void TownDayLogSample(void) {
         r->day = dayNumber;
         townDayStartBurgers = mealsEaten[ITEM_BURGER];
         townDayStartCulled = townCulled;
+        townDayDinerMeals = townDayDinerSeated = townDayBurgersAway = 0;
     }
     float kitchenMeat = 0, kitchenBread = 0, shelf = 0, herd = 0;
     for (int l = 0; l < townLotHighWater; l++) {
@@ -1899,6 +1910,9 @@ static void TownDayLogSample(void) {
     r->samples++;
     r->burgersEaten = mealsEaten[ITEM_BURGER] - townDayStartBurgers;
     r->culled = townCulled - townDayStartCulled;
+    r->dinerMeals = townDayDinerMeals;
+    r->dinerSeated = townDayDinerSeated;
+    r->burgersAway = townDayBurgersAway;
 }
 
 void TownTick(float dt) {

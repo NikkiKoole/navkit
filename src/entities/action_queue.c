@@ -5,6 +5,7 @@
 #include "talk.h"
 #include "chase.h"
 #include "social.h"
+#include "town.h"
 #include "items.h"
 #include "item_defs.h"
 #include "inventory.h"
@@ -30,12 +31,15 @@
 
 MoverQueue moverQueues[MAX_MOVERS];
 bool sitToEat = true;
+bool dinerStay = true;
 bool queueYieldsToNeeds = true;
 
 #define QUEUE_WALK_SLACK      3.0f   // a walk may take 3x the straight line (detours, stairs)
 #define QUEUE_WALK_MIN_GH     0.5f   // ... and at least this long before it gives up
 #define QUEUE_NO_WAY_REPATHS  3      // repaths that found no path: there is no way there
 #define SIT_TO_EAT_RADIUS     10     // cells: a seat further away isn't worth carrying food to
+#define DINER_STAY_GH         1.0f   // after a meal at a meeting place: stays up to this in company
+#define DINER_STAY_ALONE_MIN  15     // and this many game minutes alone
 
 void QueueReset(int moverIdx) {
     MoverQueue* q = &moverQueues[moverIdx];
@@ -95,6 +99,19 @@ static void QReleaseQueueItems(int moverIdx) {
             !ItemIsMoverGear(moverIdx, a->target))
             ReleaseItemReservation(a->target);
     }
+}
+
+// Before a new queue: let go of what an old one (put aside for a need) still holds, its seat and
+// items, without touching the free-time state. QueueReset alone kept the seat reserved for good:
+// staying on at the diner, a thirsty eater's queue was put aside, its next meal reset it, and in
+// a few days every diner chair was held by nobody (0 meals seated a day, 12-15 before).
+void QueueDrop(int moverIdx) {
+    MoverQueue* q = &moverQueues[moverIdx];
+    if (q->count > 0) {
+        if (q->seat >= 0) ReleaseFurniture(q->seat, moverIdx);
+        QReleaseQueueItems(moverIdx);
+    }
+    QueueReset(moverIdx);
 }
 
 void QueueEnd(int moverIdx) {
@@ -447,7 +464,8 @@ static StepResult QStepSocialise(int moverIdx, MoverAction* a) {
     a->progress += gameDeltaTime;
     bool company = false;
     for (int j = 0; j < moverCount && !company; j++) company = SocialSeatedNear(moverIdx, j);
-    if (!company && a->progress >= GameHoursToGameSeconds(SOCIALISE_ALONE_GH)) return STEP_DONE;
+    float alone = a->pad > 0 ? a->pad / 60.0f : SOCIALISE_ALONE_GH;
+    if (!company && a->progress >= GameHoursToGameSeconds(alone)) return STEP_DONE;
     return a->progress >= a->duration ? STEP_DONE : STEP_RUNNING;
 }
 
@@ -468,9 +486,15 @@ static bool QueueWillEat(int moverIdx) {
 // to (a drink, the toilet, a meal), not only a critical one, and is taken up again after. Ended
 // there, an outing lasted till the first drink (people drink four times a day) and those asked
 // along got up before the one who asked arrived.
+// Soft: a stay for company ahead and no meal before it. A meal at the diner then a stay counted
+// as soft from its first step: the hunger it went to eat for put it aside at once, and the eater
+// looped (find a burger, sit down, put aside) and never ate there
 static bool QueueSoft(int moverIdx) {
     const MoverQueue* q = &moverQueues[moverIdx];
-    for (int s = q->current; s < q->count; s++) if (q->steps[s].type == ACT_SOCIALISE) return true;
+    for (int s = q->current; s < q->count; s++) {
+        if (q->steps[s].type == ACT_EAT) return false;
+        if (q->steps[s].type == ACT_SOCIALISE) return true;
+    }
     return false;
 }
 bool QueueWantsInterrupt(int moverIdx) {
@@ -933,12 +957,18 @@ bool QueueSitThenEat(int moverIdx, int foodItem) {
     if (MoverFreeHands(moverIdx) < 1 || ItemIsTwoHanded(items[foodItem].type)) return false;
     int seat = QFindSeatNear(m);
     if (seat < 0) return false;
-    QueueReset(moverIdx);
+    QueueDrop(moverIdx);
     QueuePush(moverIdx, ActPickUp(foodItem, false));
     QueuePush(moverIdx, ActWalkToFurniture(seat, true));   // can't get there: eat where it stands
     QueuePush(moverIdx, ActSit(seat, true));
     QueuePush(moverIdx, ActEatHeld());
-    QueuePush(moverIdx, ActLinger(GameHoursToGameSeconds(LINGER_MAX_GH)));   // company at the table
+    // At a meeting place (a town's diner) it stays on a while after the meal: a quarter hour alone,
+    // up to an hour in company. Lingering only while someone at its table still ate, the diner's
+    // eaters sat alone: burgers go quickly and 10-18 a day seldom overlap (0.16 h of company a day)
+    if (dinerStay && TownMeetingPlace(moverIdx, furniture[seat].x, furniture[seat].y, furniture[seat].z) > 0.0f)
+        QueuePush(moverIdx, ActSocialiseAlone(GameHoursToGameSeconds(DINER_STAY_GH), DINER_STAY_ALONE_MIN));
+    else
+        QueuePush(moverIdx, ActLinger(GameHoursToGameSeconds(LINGER_MAX_GH)));   // company at the table
     ReserveFurniture(seat, moverIdx);
     moverQueues[moverIdx].seat = seat;
     QueueStart(moverIdx, QUEUE_FROM_FREETIME);

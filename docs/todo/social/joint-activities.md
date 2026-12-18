@@ -302,6 +302,23 @@ people: 32 burgers eaten with eating out at 1, 3 or 6 (the shelf empty at the en
 the test pasture gives one cow a month, 40 meat). With five times the meat (`cowMeat 200`): 44-52
 burgers and ~150 raw meat rotted, so the meat-to-burger chain (butcher's stoves, one cook) is
 the limit too. People eat ~1.4 meals a day: a busy diner needs ~10 burgers a day, now ~1-2.
+(2026-12-18: the burger chain fixed, `gameplay/autarky-chains.md`: 10-18 a day.)
+
+**Staying on after a diner meal (2026-12-18, setting `dinerStay`)**. With burgers plenty, eaters
+sat at the diner's tables but lingered only while someone at their table still ate: burgers go
+quickly, meals seldom overlapped, 0.16 h of company a day each. Now after a meal at a meeting
+place they stay (`ActSocialiseAlone`): a quarter hour alone, up to an hour in company. Two bugs
+on the way, both in the action queue: a queue with a stay ahead counted as soft (any need puts it
+aside), so the hunger it went to eat for put it aside at its first step and the eater looped;
+now a meal ahead makes it hard (`QueueSoft`). And a queue put aside and then replaced (a new
+sit-to-eat, an outing, a home activity) kept its seat reserved for good (`QueueDrop` lets go).
+The day log (`town days`) counts meals eaten in the diner, seated, and burgers eaten elsewhere.
+28 days, two pastures, 18 people:
+
+| 28 days | real company h/day | drop-ins that met someone | mood | burgers | harvests |
+|---|---|---|---|---|---|
+| dinerStay off | 0.17 | 7 of 27 | 47.6% | 236 | 301 |
+| dinerStay on | 0.25 | 14 of 38 | 56.7% | 214 | 286 |
 
 ## Seen in the game (2026-11-26)
 

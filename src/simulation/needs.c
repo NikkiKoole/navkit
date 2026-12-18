@@ -1115,6 +1115,7 @@ int mealsEaten[ITEM_TYPE_COUNT];   // units eaten per food type since the start 
 // Eat one unit of item ti where it is: hunger, mood (food, table, hot meal), leftovers, trash
 void MoverEatItem(Mover* m, int moverIdx, int ti) {
     if (items[ti].type >= 0 && items[ti].type < ITEM_TYPE_COUNT) mealsEaten[items[ti].type]++;
+    TownNoteMeal(moverIdx, items[ti].type);   // the town's day log: meals at the diner, burgers elsewhere
     // Consume food: restore hunger, delete item
     float nutrition = ItemNutrition(items[ti].type);
     float need = 1.0f - m->hunger;   // what fit: a big portion leaves the rest

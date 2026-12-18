@@ -6,6 +6,7 @@
 > their section below). Last tidied 2026-11-25 (stale docs checked against the code).
 
 ## Recently active
+- **2026-12-18 Staying on at the diner** (`social/joint-activities.md` "Staying on"): after a diner meal people stay (a quarter hour alone, an hour in company, `dinerStay`); fixed on the way: a meal-then-stay queue looped (put aside for the hunger it went to eat for), replaced queues kept their seat. 28 days: company 0.17 -> 0.25 h a day, mood 47.6 -> 56.7%
 - **2026-12-18 The butcher unburdened** (`gameplay/autarky-chains.md`): smokehouse semi-passive (+ town batch of 12), cooking an hour for 4, a second butcher with two pastures, no sleeping on workplace chairs: 28 days burgers 163 -> 249, raw meat rotted 112 -> 4
 - **2026-12-18 Burger chain per day** (`gameplay/autarky-chains.md` "The burger chain per day"): console `town days`; the cook took a game hour a burger (counter recipes now a quarter hour), spare bulls culled always: two pastures, 28 days, burgers 104 -> 163, mood 47.8 -> 51.1%. Now the butcher (one worker) is the limit: 112 raw meat rotted
 - **2026-12-16 Hay grows the herd** (`gameplay/autarky-chains.md` "Hay grows the herd"): a town pasture's hay counts toward calving (the grass alone kept the herd at 4): 28 days culled 1 -> 3, burgers 32 -> 86, cheese 100 -> 154

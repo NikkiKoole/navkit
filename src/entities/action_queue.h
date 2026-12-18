@@ -83,6 +83,7 @@ extern MoverQueue moverQueues[MAX_MOVERS];
 
 void QueueResetAll(void);                         // new world / old save: every queue empty
 void QueueReset(int moverIdx);                    // empty, nothing held or reserved (no releases)
+void QueueDrop(int moverIdx);                     // before a new queue: an old one's seat and items let go, then empty
 bool QueuePush(int moverIdx, MoverAction a);      // false: full
 // Insert n steps at position pos (current + 1 = right after the step being done: a follow-up,
 // like throwing the wrapper away after eating). False: they don't all fit (nothing inserted).
@@ -159,6 +160,11 @@ static inline MoverAction ActUseFurniture(int f, int needUse) {
 static inline MoverAction ActSocialise(float maxGameSeconds) {
     return (MoverAction){ .type = ACT_SOCIALISE, .duration = maxGameSeconds, .target = -1 };
 }
+// The same, waiting alone only aloneMinutes (game minutes) before it leaves: staying on after a
+// meal at a meeting place (a town's diner)
+static inline MoverAction ActSocialiseAlone(float maxGameSeconds, int aloneMinutes) {
+    return (MoverAction){ .type = ACT_SOCIALISE, .duration = maxGameSeconds, .target = -1, .pad = (int16_t)aloneMinutes };
+}
 static inline MoverAction ActWait(float gameSeconds) {
     return (MoverAction){ .type = ACT_WAIT, .duration = gameSeconds, .target = -1 };
 }
@@ -200,5 +206,6 @@ const char* QueueActionLabel(const MoverAction* a);   // "Walk to Chair", "Sit" 
 // one unit to the seat and eats there. True = the queue was started.
 bool QueueSitThenEat(int moverIdx, int foodItem);
 extern bool sitToEat;   // setting (default on)
+extern bool dinerStay;  // setting: after a meal at a meeting place, stay on for company
 
 #endif

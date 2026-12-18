@@ -189,7 +189,7 @@ static int AdvPick(Advert* ads, int n) {
 static bool AdvStart(int i, const Advert* ad) {
     const AdvertKindDef* def = &advertKinds[ad->kind];
     float secs = GameHoursToGameSeconds(AdvRand(def->minGH, def->maxGH));
-    QueueReset(i);
+    QueueDrop(i);
     switch (ad->kind) {
     case ADV_RELAX:
         QueuePush(i, ActWalkToFurniture(ad->target, false));
