@@ -525,6 +525,14 @@ At the end the grass was down to 17 of 192 cells, hay 86 left. Still ~3 burgers 
 diner (eating out, `social/joint-activities.md`) wants ~10. Next levers: a bigger pasture or a
 second one (the player's), the keep from grass and hay, more meat per cow.
 
+A second pasture (2026-12-18, same size, on the street extended east): 28 days, 18 people:
+culled 3 -> 4, burgers 86 -> 104, cheese 154 -> 183 (harvests 372 -> 317: one more herder, and
+noise). Not the doubling: at the end the town held 24 cooked meat (= `townMeatTarget`, so no more
+culls) and the diner's shelf 4 burgers of 12, with 14 loaves in its kitchen. Meat waits between
+the butcher's fridges and the diner's counter now. And the second pasture had 2 cows and 5 bulls
+on bare grass: spare bulls are culled only while the town wants meat, so they stand and eat what
+cows would calve on.
+
 ## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
 
 Goal: a town that raises its own burger by itself, like farm -> mill -> bakery -> market
