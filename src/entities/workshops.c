@@ -182,7 +182,7 @@ Recipe stoveRecipes[] = {
     // A batch: a town bakery's stoves (town.c) feed ~20 people per baker. Appended: bills store the index.
     { "Bake Loaves", ITEM_FLOUR, 4, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_BREAD, 4, ITEM_NONE, 0, 2.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, CAP_PREP_SURFACE, 0 },
     // A batch: a town butcher's stove (a cow is 40 meat: one at a time it rotted in the queue)
-    { "Cook Meat Batch", ITEM_RAW_MEAT, 4, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_COOKED_MEAT, 4, ITEM_NONE, 0, 2.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
+    { "Cook Meat Batch", ITEM_RAW_MEAT, 4, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_COOKED_MEAT, 4, ITEM_NONE, 0, 1.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
 };
 int stoveRecipeCount = sizeof(stoveRecipes) / sizeof(stoveRecipes[0]);
 
@@ -201,7 +201,11 @@ int counterRecipeCount = sizeof(counterRecipes) / sizeof(counterRecipes[0]);
 // Smokehouse recipes: 1x1, the town butcher's (town.c). Straw for the smoke (the harvests leave
 // plenty); under a shift's length: a town craft is dropped at the end of the shift.
 Recipe smokehouseRecipes[] = {
-    { "Smoke Meat", ITEM_RAW_MEAT, 4, ITEM_STRAW, 2, ITEM_NONE, 0, ITEM_SMOKED_MEAT, 4, ITEM_NONE, 0, 2.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
+    // Passive (2026-12-18): light the straw (a quarter hour), then the smoke does the work. Two
+    // hours at the smokehouse per 4 kept a town's one butcher from cooking: raw meat rotted
+    { "Smoke Meat", ITEM_RAW_MEAT, 4, ITEM_STRAW, 2, ITEM_NONE, 0, ITEM_SMOKED_MEAT, 4, ITEM_NONE, 0, 0.25f, 4.0f, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
+    // Appended (bills store the index): a town butcher's batch, a cow's surplus at a time
+    { "Smoke Meat Batch", ITEM_RAW_MEAT, 12, ITEM_STRAW, 2, ITEM_NONE, 0, ITEM_SMOKED_MEAT, 12, ITEM_NONE, 0, 0.25f, 6.0f, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
 };
 
 // Workshop definitions table (consolidates templates, recipes, and metadata)
@@ -422,7 +426,7 @@ const WorkshopDef workshopDefs[WORKSHOP_TYPE_COUNT] = {
         .template = "X",
         .recipes = smokehouseRecipes,
         .recipeCount = sizeof(smokehouseRecipes) / sizeof(smokehouseRecipes[0]),
-        .passive = false
+        .passive = true   // semi-passive: lit, then it smokes by itself
     },
     [WORKSHOP_COUNTER] = {
         .type = WORKSHOP_COUNTER,

@@ -898,7 +898,7 @@ static void TownFurnishButcher(TownLot* L) {
     int rCow = TownRecipeIndex(WORKSHOP_BUTCHER, "Butcher Cow");
     int rCarcass = TownRecipeIndex(WORKSHOP_BUTCHER, "Butcher Carcass");
     int rCook = TownRecipeIndex(WORKSHOP_STOVE, "Cook Meat Batch");
-    int rSmoke = TownRecipeIndex(WORKSHOP_SMOKEHOUSE, "Smoke Meat");
+    int rSmoke = TownRecipeIndex(WORKSHOP_SMOKEHOUSE, "Smoke Meat Batch");
     // Along the back wall: a block, a stove, a smokehouse, a stove (one worker: one block is enough)
     for (int u = 0; u < w && blocks + stoves < 4; u++) {
         if (u == doorU) continue;
@@ -927,7 +927,7 @@ static void TownFurnishButcher(TownLot* L) {
             stoves++;
         }
     }
-    // One butcher: on shift a worker stays on the lot, and a butcher has work only now and then; two
+    // One butcher (a second with two pastures: TownTick): on shift a worker stays on the lot, and a butcher has work only now and then; two
     // sat idle and the town lost the hands (a third fewer harvests in a year). Tried again for
     // company, 2026-12-16, with homes for them: harvests 357 -> 267 in 28 days, and slower
     // loneliness (socialDrainGH 72) already kept the lone shopkeepers content
@@ -1352,6 +1352,14 @@ int TownRemoveLotsIn(int x1, int y1, int x2, int y2, int z) {
 
 int TownHomeOf(int moverIdx) {
     return (moverIdx >= 0 && moverIdx < MAX_MOVERS) ? townHome[moverIdx] : -1;
+}
+
+// A bed or seat to rest on: not in a workplace (the diner's cook slept on its chairs, 1-5 hours at
+// a time, the seats eaters and company wanted). Homes and furniture outside lots yes.
+bool TownMayRestOn(int furnIdx) {
+    if (townLotHighWater == 0 || furnIdx < 0 || furnIdx >= MAX_FURNITURE) return true;
+    int lot = TownLotAt(furniture[furnIdx].x, furniture[furnIdx].y, furniture[furnIdx].z);
+    return lot < 0 || TownIsResidence(townLots[lot].kind);
 }
 
 bool TownMayUseFurniture(int furnIdx, int moverIdx) {
@@ -1959,6 +1967,9 @@ void TownTick(float dt) {
                 Workshop* w = &workshops[L->ws[i]];
                 if (w->active && w->billCount > 0 && w->bills[0].mode == BILL_DO_UNTIL_X) w->bills[0].targetCount = townCheeseTarget;
             }
+        // A butcher per pasture, up to two (2026-12-18): two pastures' culls were ~22 hours of a
+        // butcher's work a cow and the raw meat rotted; with one pasture a second sat idle
+        if (L->kind == LOT_BUTCHER && L->wsCount > 0) L->beds = TownLotCount(LOT_PASTURE) >= 2 ? 2 : 1;
         if (L->kind == LOT_BUTCHER)
             for (int i = 0; i < L->wsCount; i++) {
                 Workshop* w = &workshops[L->ws[i]];

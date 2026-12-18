@@ -213,5 +213,6 @@ bool TownJobAllowed(int moverIdx, int x, int y, int z);
 
 // May this mover rest on / use this furniture? (needs.c bed search). Cheap when no town.
 bool TownMayUseFurniture(int furnIdx, int moverIdx);
+bool TownMayRestOn(int furnIdx);                 // needs.c rest search: not a workplace's chairs (homes, outside lots yes)
 
 #endif

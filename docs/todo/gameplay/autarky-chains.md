@@ -550,6 +550,21 @@ Up to 15 burgers on a good day. The limit moved to the butcher: raw meat stood a
 week and rotted. One worker butchers (2.5 h a cow), cooks (2 h for 4) and smokes (2 h for 4): a
 cow's 40 meat is ~22 h of work. Seen too: the cook sleeps on the diner's chairs (1-5 h at a time).
 
+**The butcher unburdened (2026-12-18)**: the smokehouse is semi-passive (light it a quarter hour,
+it smokes 4 hours; a town butcher's bill "Smoke Meat Batch": 12 raw and 2 straw, 6 hours: haulers
+bring them), Cook Meat Batch an hour for 4 (was 2), a butcher's lot has two jobs once the town
+has two pastures (TownTick), and town people don't rest on a workplace's chairs
+(`TownMayRestOn`). Two pastures, 28 days:
+
+| 28 days | burgers | raw meat rotted | culled | mood |
+|---|---|---|---|---|
+| before | 163 | 112 | 7 | 51.1% |
+| after | 249 | 4 | 7 | 50.9% |
+
+10-18 burgers eaten a day once the culls start (day 10), the shelf 10-20 most days. Real company
+is still ~0.16 h a day: whether eaters at the diner sit at its tables together is the next thing
+to look at.
+
 ## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
 
 Goal: a town that raises its own burger by itself, like farm -> mill -> bakery -> market

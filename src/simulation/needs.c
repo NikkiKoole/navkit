@@ -777,6 +777,7 @@ static void StartRestSearchBody(Mover* m, int moverIdx) {
         if (!FurnitureHasRoom(i)) continue;  // Already occupied (a double bed takes two)
         if (furniture[i].z != mz) continue;  // Same z-level only
         if (!TownMayUseFurniture(i, moverIdx)) continue;  // someone else's bed (town homes)
+        if (!TownMayRestOn(i)) continue;                  // a town workplace's chairs: sleep at home
         if (!NeedMayUseFurniture(moverIdx, i)) continue;  // in someone else's home (places.h)
 
         const FurnitureDef* def = GetFurnitureDef(furniture[i].type);
