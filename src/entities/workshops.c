@@ -195,6 +195,8 @@ Recipe counterRecipes[] = {
     { "Make Smoked Burger", ITEM_BREAD, 1, ITEM_SMOKED_MEAT, 1, ITEM_NONE, 0, ITEM_BURGER, 1, ITEM_NONE, 0, 0.25f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
     // Appended: a town dairy's. A pot's milk (the craft takes it out of the pot, FindItemInContainers)
     { "Make Cheese", ITEM_MILK, 1, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_CHEESE, 1, ITEM_NONE, 0, 0.5f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
+    // Appended: a town diner's third bill (the dairy's cheese, which kept two months on its shelf)
+    { "Make Cheese Sandwich", ITEM_BREAD, 1, ITEM_CHEESE, 1, ITEM_NONE, 0, ITEM_SANDWICH, 1, ITEM_NONE, 0, 0.25f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
 };
 int counterRecipeCount = sizeof(counterRecipes) / sizeof(counterRecipes[0]);
 

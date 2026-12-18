@@ -80,7 +80,7 @@ typedef enum {
     ITEM_LYE,            // Lye (from ash at hearth)
     ITEM_MORTAR,         // Mortar (from lye + sand at stonecutter)
     ITEM_BOILED_WATER,   // Boiled water (safe drinking, from stove)
-    ITEM_SANDWICH,       // Sandwich (bread + cooked meat, from counter)
+    ITEM_SANDWICH,       // Sandwich (bread + cooked meat or cheese, from counter)
     ITEM_SODA,           // Can of soda (city drink; leaves an empty can)
     ITEM_SNACK,          // Packaged snack (city food; leaves a wrapper)
     ITEM_EMPTY_CAN,      // Trash: what a soda leaves behind

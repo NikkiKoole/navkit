@@ -34,9 +34,10 @@ typedef enum { LOT_HOME, LOT_WORK, LOT_MILL, LOT_FARM, LOT_GRANARY, LOT_BARRACKS
 // a tap; starts with a herd (a bull, the rest cows); its workers are herders (fill the trough, milk).
 // LOT_BUTCHER: a butcher's shop: butcher blocks and a stove along the back wall, a carcass store and
 // a meat store in front. While a town has one it culls its pastures (TownCull): see townMeatTarget.
-// LOT_DINER: counters along the back wall make burgers (bread + cooked meat) until townBurgerTarget,
-// a chilled burger shelf right of the door (people pick one up, like bread at the supermarket),
-// the bread and meat store left of it, tables and chairs between.
+// LOT_DINER: counters along the back wall make burgers (bread + cooked meat) until townBurgerTarget
+// and cheese sandwiches (bread + the dairy's cheese) until townSandwichTarget, a chilled shelf right
+// of the door (people pick one up, like bread at the supermarket), the bread and meat store left of
+// it, the cheese on the back wall beside the counters, tables and chairs between.
 // LOT_DAIRY: clay pots on a chilled shelf left of the door; its worker takes one to a pasture's cow
 // that gives milk (after a calf) and brings it back full; counters along the back wall make cheese
 // from the milk until townCheeseTarget, a chilled cheese shelf right of the door (people pick it up).
@@ -73,6 +74,7 @@ TownHerd TownHerdOf(int lot);
 int  TownPastureKeep(int lot);                      // the herd a pasture is culled down to: its keep, or one head per ~35 grass cells
 void TownPastureAdjustKeep(int lot, int delta);     // inspector Keep + / -: from the grass number to a set one
 extern int townBurgerTarget;                        // setting: diners make burgers until this many are on the shelves
+extern int townSandwichTarget;                      // setting: diners make cheese sandwiches until this many
 extern int townMeatTarget;                          // setting: the butcher culls while the town holds less meat than this
 extern int townCulled;                              // animals the town marked for slaughter (not saved)
 void TownSaveKeeps(FILE* f);                        // v137: each lot's keep, after the town section
@@ -177,7 +179,7 @@ typedef struct {
     float cookedMeat, rawMeat;      // in town (all stores and the floor)
     float kitchenMeat, kitchenBread, shelf;   // the diners: cooked + smoked meat, loaves, burgers
     float herd;                     // tame animals
-    int culled, burgersEaten;       // that day
+    int culled, burgersEaten, sandwichesEaten;   // that day
     int dinerMeals, dinerSeated, burgersAway;   // meals eaten in a diner (seated at a table), burgers eaten elsewhere
 } TownDayRow;
 void TownNoteMeal(int moverIdx, int itemType);   // needs.c: a meal eaten (the day log)

@@ -408,7 +408,7 @@ static int TownBreadTarget(void) {
 int townBreadDays = 2;
 static float townBreadPerDay = -1.0f;
 static int townBreadDayMark = -1, townBreadUsedMark = 0;
-static int TownBreadUsed(void) { return mealsEaten[ITEM_BREAD] + mealsEaten[ITEM_BURGER]; }
+static int TownBreadUsed(void) { return mealsEaten[ITEM_BREAD] + mealsEaten[ITEM_BURGER] + mealsEaten[ITEM_SANDWICH]; }
 static void TownTrackBreadUse(void) {
     if (townBreadDayMark < 0 || TownBreadUsed() < townBreadUsedMark) {   // first tick, or a reset
         townBreadDayMark = dayNumber; townBreadUsedMark = TownBreadUsed(); townBreadPerDay = -1.0f;
@@ -1042,20 +1042,27 @@ static void TownFurnishDairy(TownLot* L) {
 // townBurgerTarget), the bread and meat store left of the door (priority 8: both come here first
 // from the bakery's shelf and the butcher's store), the burger shelf right of it on fridges (people
 // pick a burger up there like bread at the supermarket), tables with a chair on the side walls.
+// Cheese sandwiches too (2026-12-18): a loaf and the dairy's cheese, from a chilled cheese store
+// on the back wall beside the counters; a diner without meat still serves a meal.
 int townBurgerTarget = 12;
+int townSandwichTarget = 4;
 static void TownFurnishDiner(TownLot* L) {
     int w, d;
     TownInsideSize(L, &w, &d);
     int doorU = w / 2, counters = 0;
     int r = TownRecipeIndex(WORKSHOP_COUNTER, "Make Burger");
     int rSmoked = TownRecipeIndex(WORKSHOP_COUNTER, "Make Smoked Burger");   // when there is no fresh meat
-    for (int u = 0; u < w && counters < 2; u++) {
+    int rCheese = TownRecipeIndex(WORKSHOP_COUNTER, "Make Cheese Sandwich");
+    int cheeseU = 0;   // past the counters: the cheese's cell
+    for (; cheeseU < w && counters < 2; cheeseU++) {
+        int u = cheeseU;
         if (u == doorU) continue;
         int before = L->wsCount;
         TownLotWorkshop(L, u, d - 1, WORKSHOP_COUNTER);
         if (L->wsCount == before) continue;
         if (r >= 0) AddBill(L->ws[L->wsCount - 1], r, BILL_DO_UNTIL_X, townBurgerTarget);
         if (rSmoked >= 0) AddBill(L->ws[L->wsCount - 1], rSmoked, BILL_DO_UNTIL_X, townBurgerTarget);
+        if (rCheese >= 0) AddBill(L->ws[L->wsCount - 1], rCheese, BILL_DO_UNTIL_X, townSandwichTarget);
         counters++;
     }
     L->beds = counters > 0 ? 1 : 0;   // a cook
@@ -1087,9 +1094,23 @@ static void TownFurnishDiner(TownLot* L) {
         int before = L->storeCount;
         TownLotStore(L, doorU + 1, 0, w - 1, 0, ITEM_BURGER);
         if (L->storeCount > before) {
+            SetStockpileFilter(L->stores[L->storeCount - 1], ITEM_SANDWICH, true);
             SetStockpilePriority(L->stores[L->storeCount - 1], 7);
             for (int u = doorU + 1; u < w; u++) TownLotFurn(L, u, 0, FURNITURE_FRIDGE, MAT_IRON);   // chilled
         }
+    }
+    // The cheese: the next back-wall cell past the counters (the tables stop a row short of it),
+    // on a fridge, after the bread store (TownTick finds that as the lot's first), ranked with the
+    // kitchen's other stores so it comes here from the dairy's shelf
+    for (; cheeseU < w && counters > 0; cheeseU++) {
+        if (cheeseU == doorU) continue;
+        int before = L->storeCount;
+        TownLotStore(L, cheeseU, d - 1, cheeseU, d - 1, ITEM_CHEESE);
+        if (L->storeCount == before) continue;
+        SetStockpilePriority(L->stores[L->storeCount - 1], 8);
+        SetStockpileMaxStackSize(L->stores[L->storeCount - 1], 5);
+        TownLotFurn(L, cheeseU, d - 1, FURNITURE_FRIDGE, MAT_IRON);
+        break;
     }
     L->fridge = -1;   // not a pantry
     TownStaffAmenities(L);
@@ -1678,7 +1699,7 @@ bool TownMayEat(int itemIdx, int type) {
     int lot = TownLotAt((int)(it->x / CELL_SIZE), (int)(it->y / CELL_SIZE), (int)it->z);
     if (lot < 0) return true;
     if (townLots[lot].kind == LOT_BUTCHER) return false;
-    if (townLots[lot].kind == LOT_DINER) return type == ITEM_BURGER;
+    if (townLots[lot].kind == LOT_DINER) return type == ITEM_BURGER || type == ITEM_SANDWICH;
     if (townLots[lot].kind == LOT_DAIRY) return type == ITEM_CHEESE;   // the pots' milk is the cheese's
     return true;
 }
@@ -1691,7 +1712,7 @@ float townEatOut = 3.0f;
 float TownFoodAppeal(int itemIdx) {
     if (townLotHighWater == 0 || townEatOut <= 1.0f || itemIdx < 0 || itemIdx >= MAX_ITEMS) return 1.0f;
     const Item* it = &items[itemIdx];
-    if (!it->active || it->type != ITEM_BURGER) return 1.0f;
+    if (!it->active || (it->type != ITEM_BURGER && it->type != ITEM_SANDWICH)) return 1.0f;
     int lot = TownLotAt((int)(it->x / CELL_SIZE), (int)(it->y / CELL_SIZE), (int)it->z);
     return (lot >= 0 && townLots[lot].kind == LOT_DINER) ? townEatOut : 1.0f;
 }
@@ -1871,7 +1892,7 @@ static void TownHandOutJobs(void) {
 TownDayRow townDayLog[TOWN_DAY_LOG];
 int townDayLogCount = 0;
 static int townDayStartBurgers, townDayStartCulled;
-static int townDayDinerMeals, townDayDinerSeated, townDayBurgersAway;
+static int townDayDinerMeals, townDayDinerSeated, townDayBurgersAway, townDayStartSandwiches;
 
 void TownNoteMeal(int moverIdx, int type) {
     if (townLotHighWater == 0 || moverIdx < 0 || moverIdx >= moverCount) return;
@@ -1889,6 +1910,7 @@ static void TownDayLogSample(void) {
         memset(r, 0, sizeof(*r));
         r->day = dayNumber;
         townDayStartBurgers = mealsEaten[ITEM_BURGER];
+        townDayStartSandwiches = mealsEaten[ITEM_SANDWICH];
         townDayStartCulled = townCulled;
         townDayDinerMeals = townDayDinerSeated = townDayBurgersAway = 0;
     }
@@ -1897,7 +1919,7 @@ static void TownDayLogSample(void) {
         if (!townLots[l].active || townLots[l].kind != LOT_DINER) continue;
         kitchenMeat += TownLotStock(l, ITEM_COOKED_MEAT) + TownLotStock(l, ITEM_SMOKED_MEAT);
         kitchenBread += TownLotStock(l, ITEM_BREAD);
-        shelf += TownLotStock(l, ITEM_BURGER);
+        shelf += TownLotStock(l, ITEM_BURGER) + TownLotStock(l, ITEM_SANDWICH);
     }
     for (int i = 0; i < animalCount; i++) herd += animals[i].active && AnimalTame(i);
     float n = (float)r->samples, k = 1.0f / (n + 1.0f);
@@ -1909,6 +1931,7 @@ static void TownDayLogSample(void) {
     r->herd += (herd - r->herd) * k;
     r->samples++;
     r->burgersEaten = mealsEaten[ITEM_BURGER] - townDayStartBurgers;
+    r->sandwichesEaten = mealsEaten[ITEM_SANDWICH] - townDayStartSandwiches;
     r->culled = townCulled - townDayStartCulled;
     r->dinerMeals = townDayDinerMeals;
     r->dinerSeated = townDayDinerSeated;
@@ -1994,13 +2017,19 @@ void TownTick(float dt) {
         if (L->kind == LOT_DINER) {
             for (int i = 0; i < L->wsCount; i++) {
                 Workshop* w = &workshops[L->ws[i]];
-                for (int b = 0; w->active && b < w->billCount; b++)
-                    if (w->bills[b].mode == BILL_DO_UNTIL_X) w->bills[b].targetCount = townBurgerTarget;
+                int nRec = 0;
+                const Recipe* rec = w->active ? GetRecipesForWorkshop(w->type, &nRec) : NULL;
+                for (int b = 0; w->active && b < w->billCount; b++) {
+                    if (w->bills[b].mode != BILL_DO_UNTIL_X) continue;
+                    int ri = w->bills[b].recipeIdx;
+                    bool sandwich = rec && ri >= 0 && ri < nRec && rec[ri].outputType == ITEM_SANDWICH;
+                    w->bills[b].targetCount = sandwich ? townSandwichTarget : townBurgerTarget;
+                }
             }
             // The kitchen takes bread only while there is cooked meat to put in it: with none, its
             // loaves rotted waiting (138 wasted in a year) while the bakery sent more. Without
-            // meat the bread goes back out to the shop.
-            bool meatAround = cookedMeat + smokedMeat > 0;
+            // meat the bread goes back out to the shop. Cheese counts too (a cheese sandwich).
+            bool meatAround = cookedMeat + smokedMeat > 0 || (townSandwichTarget > 0 && TownStockAll(ITEM_CHEESE) > 0);
             int sp = L->storeCount > 0 ? L->stores[0] : -1;   // the kitchen's bread store
             if (sp >= 0 && stockpiles[sp].active && !stockpiles[sp].allowedTypes[ITEM_BURGER] &&
                 stockpiles[sp].allowedTypes[ITEM_BREAD] != meatAround)

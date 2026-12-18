@@ -1688,6 +1688,9 @@ void DescribeLot(int lot, DescLines* out) {
         case LOT_DINER: {
             int burgers = TownLotStock(lot, ITEM_BURGER);
             DescAdd(out, burgers == 0 ? DESC_WARN : DESC_NORMAL, "Burgers on the shelf: %d (makes until %d)", burgers, townBurgerTarget);
+            if (townSandwichTarget > 0)
+                DescAdd(out, DESC_NORMAL, "Cheese sandwiches: %d (makes until %d), %d cheese in the kitchen",
+                        TownLotStock(lot, ITEM_SANDWICH), townSandwichTarget, TownLotStock(lot, ITEM_CHEESE));
             int bread = TownLotStock(lot, ITEM_BREAD), meat = TownLotStock(lot, ITEM_COOKED_MEAT), smoked = TownLotStock(lot, ITEM_SMOKED_MEAT);
             DescAdd(out, bread == 0 || meat + smoked == 0 ? DESC_SOFT_WARN : DESC_NORMAL, "In the kitchen: %d bread, %d cooked meat, %d smoked", bread, meat, smoked);
             if (meat + smoked == 0 && TownTotalStock(ITEM_COOKED_MEAT) + TownTotalStock(ITEM_SMOKED_MEAT) == 0)

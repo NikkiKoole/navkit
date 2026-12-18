@@ -565,6 +565,24 @@ has two pastures (TownTick), and town people don't rest on a workplace's chairs
 is still ~0.16 h a day: whether eaters at the diner sit at its tables together is the next thing
 to look at.
 
+**Cheese sandwiches (2026-12-18, no save change)**: the diner's counters have a third bill, "Make
+Cheese Sandwich" (a loaf and the dairy's cheese, a quarter hour, `ITEM_SANDWICH`) until
+`townSandwichTarget` (4); the cheese waits on a chilled cell on the back wall past the counters
+(priority 8, like the kitchen's bread and meat), the sandwiches on the burger shelf. A diner's
+sandwich is a meal there like its burger (`TownMayEat`, `TownFoodAppeal`); the kitchen takes bread
+while there is meat or cheese in town. `town days` has a column for them. Two pastures, 28 days
+(one run each):
+
+| 28 days | burgers | sandwiches | cheese eaten plain | diner meals (seated) | mood |
+|---|---|---|---|---|---|
+| target 0 | 194 | 0 | 132 | 290 (181) | 51.4% |
+| target 4 | 181 | 59 | 77 | 292 (219) | 50.3% |
+
+The cheese moved into sandwiches; the diner serves no more meals than before: its shelf was
+never empty, so how many people come is the limit, not what it has. Nothing rewards a varied
+diet yet (a sandwich, a burger and cheese are all "good food"): the sandwich is variety and a
+diner meal when the meat runs out. A variety moodlet (tired of the same meal) would give it weight.
+
 ## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
 
 Goal: a town that raises its own burger by itself, like farm -> mill -> bakery -> market

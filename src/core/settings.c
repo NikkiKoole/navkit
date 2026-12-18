@@ -841,6 +841,8 @@ static const Setting settings[] = {
       "A diner's burger counts this many times nearer than it is in a hungry person's food search: people walk to the diner for a meal and eat at its tables, in company. 1 = the nearest food, as anywhere.", NULL),
     SET_INT("townBurgerTarget", "Burgers on the shelf", "Town", townBurgerTarget, 0.5f, 0, 200,
       "Town: diners make burgers (a loaf and a cooked meat each) until this many are in stores. Burgers keep two days on the diner's chilled shelf.", NULL),
+    SET_INT("townSandwichTarget", "Cheese sandwiches on the shelf", "Town", townSandwichTarget, 0.5f, 0, 200,
+      "Town: diners make cheese sandwiches (a loaf and a dairy's cheese each) until this many are in stores, beside the burgers. 0 = none.", NULL),
     SET_INT("cowMeat", "Meat per cow", "Town", cowMeatYield, 1.0f, 1, 200,
       "Raw meat the butcher gets from a cow carcass (a grown cow or bull), and a hide. A burger takes one cooked meat; a town of 12 eats ~16 meals a day.", NULL),
     SET_INT("townMeatTarget", "Meat in store", "Town", townMeatTarget, 0.5f, 0, 200,

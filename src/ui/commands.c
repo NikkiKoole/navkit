@@ -256,11 +256,11 @@ static void RunTown(const CmdValue* v) {
     }
     if (n >= 1 && strcasecmp(what, "days") == 0) {   // the day log: the meat chain averaged per day
         int first = townDayLogCount > TOWN_DAY_LOG ? townDayLogCount - TOWN_DAY_LOG : 0;
-        Say(WHITE, "day  herd culled  raw  cooked | kitchen meat bread | shelf  eaten | at diner seated  burgers away   (averages over the day)");
+        Say(WHITE, "day  herd culled  raw  cooked | kitchen meat bread | shelf  eaten sandw | at diner seated  burgers away   (averages over the day)");
         for (int k = first; k < townDayLogCount; k++) {
             const TownDayRow* r = &townDayLog[k % TOWN_DAY_LOG];
-            Say(WHITE, "%3d %5.1f %6d %5.1f %6.1f | %12.1f %5.1f | %5.1f %6d | %8d %6d %13d", r->day, r->herd, r->culled, r->rawMeat,
-                r->cookedMeat, r->kitchenMeat, r->kitchenBread, r->shelf, r->burgersEaten, r->dinerMeals, r->dinerSeated, r->burgersAway);
+            Say(WHITE, "%3d %5.1f %6d %5.1f %6.1f | %12.1f %5.1f | %5.1f %6d %5d | %8d %6d %13d", r->day, r->herd, r->culled, r->rawMeat,
+                r->cookedMeat, r->kitchenMeat, r->kitchenBread, r->shelf, r->burgersEaten, r->sandwichesEaten, r->dinerMeals, r->dinerSeated, r->burgersAway);
         }
         return;
     }
