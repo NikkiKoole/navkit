@@ -583,6 +583,22 @@ never empty, so how many people come is the limit, not what it has. Nothing rewa
 diet yet (a sandwich, a burger and cheese are all "good food"): the sandwich is variety and a
 diner meal when the meat runs out. A variety moodlet (tired of the same meal) would give it weight.
 
+**Tired of the same food (2026-12-19, no save change)**: each mover remembers its last three meals
+(needs.c, not saved: after a load it has eaten nothing yet). The third meal of the same food
+running is a moodlet, "Same food again" (-1 for a day: townspeople eat ~1.5 meals a day, so it
+lasts to the next; a picky eater twice). Food a mover ate the last two meals counts
+`sameMealFarther` (1.6) times farther in its food search: it takes something else when there is
+something else. Two pastures, 28 days, sandwiches on, one run each:
+
+| 28 days | bread | burgers | sandwiches | cheese | diner meals (seated) | mood | harvests |
+|---|---|---|---|---|---|---|---|
+| before | 323 | 181 | 59 | 77 | 292 (219) | 50.3% | 307 |
+| moodlet only (`sameMealFarther` 1) | 357 | 168 | 38 | 90 | 278 (172) | 52.4% | 292 |
+| moodlet and choosing | 277 | 217 | 64 | 70 | 325 (219) | 52.2% | 284 |
+
+Choosing is what changes the town: 46 fewer loaves, 36 more burgers, diner meals +11%. Mood moves
+within run noise: most people already vary their meals (2 to 7 of 18 have the moodlet at the end).
+
 ## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
 
 Goal: a town that raises its own burger by itself, like farm -> mill -> bakery -> market

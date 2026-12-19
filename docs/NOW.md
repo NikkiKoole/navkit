@@ -68,7 +68,7 @@ people go out to the diner (shared tables) and ask someone along (`social/joint-
 "Going out"); the herd is company for its herder; loneliness comes over days, not a day
 (2026-12-16: nobody lonely in a month). The diner is still quiet: eating out is built (`townEatOut`) but
 with two pastures, quick burgers and an unburdened butcher the town eats 10-18 a day (was 1;
-`town days` shows the chain per day). Eaters stay on at the diner for company (mood 47.6 -> 56.7%); the diner makes cheese sandwiches from the dairy's cheese too. Where we are: `todo/gameplay/autarky-chains.md`.
+`town days` shows the chain per day). Eaters stay on at the diner for company (mood 47.6 -> 56.7%); the diner makes cheese sandwiches from the dairy's cheese too, and people tire of the same food (they pick something else: diner meals +11%). Where we are: `todo/gameplay/autarky-chains.md`.
 
 ### One UI for many ways of playing
 

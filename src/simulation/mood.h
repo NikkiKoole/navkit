@@ -62,6 +62,9 @@ typedef enum {
     MOODLET_VERY_LONELY,     // -2  social need very low (while it lasts)
     MOODLET_GOOD_COMPANY,    // +1  in company with plenty of it
 
+    // Eating (append only)
+    MOODLET_SAME_MEAL,       // -1  the same food a third meal running (needs.c MealMemory)
+
     MOODLET_TYPE_COUNT
 } MoodletType;
 

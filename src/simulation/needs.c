@@ -117,6 +117,7 @@ static int FindNearestEdibleInStockpile(int moverIdx, float x, float y, int z) {
         float dy = items[i].y - y;
         float dz = ((int)items[i].z - z) * CELL_SIZE;
         float appeal = TownFoodAppeal(i);   // eating out: a town diner's burger counts nearer
+        if (sameMealFarther > 1.0f && MealSameRun(moverIdx, items[i].type) >= 2) appeal /= sameMealFarther;   // fancies something else
         float distSq = (dx * dx + dy * dy + dz * dz) / (appeal * appeal);
         if (distSq < bestDistSq) {
             bestDistSq = distSq;
@@ -1112,6 +1113,34 @@ static void FinishScrounging(Mover* m, int moverIdx, int bin) {
 
 int mealsEaten[ITEM_TYPE_COUNT];   // units eaten per food type since the start (not saved; town list, scenarios)
 
+// What each mover ate last (2026-12-19), newest first, ITEM_NONE where there was nothing: the same
+// food a third meal running is a moodlet ("Same food again"), and food a mover ate the last two
+// meals counts sameMealFarther times farther in its food search, so it takes something else when
+// there is something else. Not saved: after a load a mover has eaten nothing yet.
+#define MEAL_MEMORY 3
+static int16_t moverLastMeals[MAX_MOVERS][MEAL_MEMORY];
+float sameMealFarther = 1.6f;
+
+void MealMemoryReset(int i) {
+    if (i < 0 || i >= MAX_MOVERS) return;
+    for (int k = 0; k < MEAL_MEMORY; k++) moverLastMeals[i][k] = ITEM_NONE;
+}
+void MealMemoryResetAll(void) { for (int i = 0; i < MAX_MOVERS; i++) MealMemoryReset(i); }
+
+// How many of the mover's last meals in a row were this food (0 .. MEAL_MEMORY)
+int MealSameRun(int i, int type) {
+    if (i < 0 || i >= MAX_MOVERS) return 0;
+    int n = 0;
+    while (n < MEAL_MEMORY && moverLastMeals[i][n] == type) n++;
+    return n;
+}
+
+static void MealMemoryNote(int i, int type) {
+    if (i < 0 || i >= MAX_MOVERS) return;
+    for (int k = MEAL_MEMORY - 1; k > 0; k--) moverLastMeals[i][k] = moverLastMeals[i][k - 1];
+    moverLastMeals[i][0] = (int16_t)type;
+}
+
 // Eat one unit of item ti where it is: hunger, mood (food, table, hot meal), leftovers, trash
 void MoverEatItem(Mover* m, int moverIdx, int ti) {
     if (items[ti].type >= 0 && items[ti].type < ITEM_TYPE_COUNT) mealsEaten[items[ti].type]++;
@@ -1127,6 +1156,8 @@ void MoverEatItem(Mover* m, int moverIdx, int ti) {
     if (IsGoodFood(foodType)) AddMoodlet(m, MOODLET_ATE_GOOD_FOOD);
     else if (IsRawFood(foodType)) AddMoodlet(m, MOODLET_ATE_RAW_FOOD);
     if (items[ti].condition >= CONDITION_STALE) AddMoodlet(m, MOODLET_ATE_STALE_FOOD);
+    if (MealSameRun(moverIdx, foodType) >= 2) AddMoodlet(m, MOODLET_SAME_MEAL);   // the third running
+    MealMemoryNote(moverIdx, foodType);
 
     // Mood: ate at table vs without table. A table counts with a chair next
     // to it (a dining set) in the room where the mover eats. Movers eat where

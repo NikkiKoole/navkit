@@ -841,6 +841,8 @@ static const Setting settings[] = {
       "A diner's burger counts this many times nearer than it is in a hungry person's food search: people walk to the diner for a meal and eat at its tables, in company. 1 = the nearest food, as anywhere.", NULL),
     SET_INT("townBurgerTarget", "Burgers on the shelf", "Town", townBurgerTarget, 0.5f, 0, 200,
       "Town: diners make burgers (a loaf and a cooked meat each) until this many are in stores. Burgers keep two days on the diner's chilled shelf.", NULL),
+    SET_FLOAT("sameMealFarther", "Fancy something else", "Entities/Movers/Needs", sameMealFarther, 0.1f, 1.0f, 5.0f,
+      "Food a person ate the last two meals counts this many times farther in their food search: they take something else when there is something else. 1 = off. (The third meal of the same food running is a mood: 'Same food again'.)", NULL),
     SET_INT("townSandwichTarget", "Cheese sandwiches on the shelf", "Town", townSandwichTarget, 0.5f, 0, 200,
       "Town: diners make cheese sandwiches (a loaf and a dairy's cheese each) until this many are in stores, beside the burgers. 0 = none.", NULL),
     SET_INT("cowMeat", "Meat per cow", "Town", cowMeatYield, 1.0f, 1, 200,

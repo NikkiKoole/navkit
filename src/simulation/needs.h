@@ -50,6 +50,10 @@ int WalkCostToWater(int x, int y, int z, int maxCost, int* outWaterZ);
 // nearest trash bin with room within trashBinWalkCells (Tidy: twice as far, Slob: only a bin
 // right there), else onto the ground as litter. It becomes a real item only then.
 extern int mealsEaten[];         // units eaten per food type since the start (not saved)
+extern float sameMealFarther;    // setting: food eaten the last two meals counts this many times farther
+void MealMemoryReset(int moverIdx);   // what a mover ate last (not saved): forgotten
+void MealMemoryResetAll(void);
+int MealSameRun(int moverIdx, int type);   // how many of its last meals in a row were this food
 extern int trashBinWalkCells;
 extern int forageFarCells;      // a second, wider bush search when none is near (setting forageFar)
 extern int latrineDirtPerUse;   // floor dirt a pit latrine gets per use (setting latrineDirt)

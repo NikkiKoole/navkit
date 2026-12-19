@@ -1609,6 +1609,7 @@ bool LoadWorld(const char* filename) {
     if (version >= V119_MONEY) fread(moverCoins, sizeof(int), moverCount, f);
     // The social need (v120+), after the purses; older saves: plenty of company
     SocialResetAll();
+    MealMemoryResetAll();   // what they ate last isn't saved
     if (version >= V120_SOCIAL) fread(moverSocial, sizeof(float), moverCount, f);
     // Groups, places and memberships (v122+), after the social need; older saves: none
     if (version >= V122_PLACES) PlacesLoad(f, moverCount);

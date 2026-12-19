@@ -1074,6 +1074,7 @@ void InitMover(Mover* m, float x, float y, float z, Point goal, float speed) {
     QueueReset((int)(m - movers));            // ... and has nothing queued (action_queue.h)
     moverCoins[m - movers] = 0;               // ... and an empty purse (money.h)
     SocialResetMover((int)(m - movers));      // ... and isn't lonely (social.h)
+    MealMemoryReset((int)(m - movers));       // ... and has eaten nothing yet (needs.c)
     m->x = x;
     m->y = y;
     m->z = z;
@@ -1271,6 +1272,7 @@ void ClearMovers(void) {
     QueueResetAll();
     MoneyResetAll();
     SocialResetAll();
+    MealMemoryResetAll();
     ClearNotices();
     ClearTalks();
     ClearRelations();

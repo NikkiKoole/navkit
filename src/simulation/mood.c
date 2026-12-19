@@ -56,6 +56,8 @@ const MoodletDef moodletDefs[MOODLET_TYPE_COUNT] = {
     [MOODLET_LONELY]            = { "Lonely",             -1.0f,  0.5f },  // refreshed while low
     [MOODLET_VERY_LONELY]       = { "Very lonely",        -2.0f,  0.5f },
     [MOODLET_GOOD_COMPANY]      = { "Good company",        1.0f,  2.0f },  // refreshed while in company
+    // A day: townspeople eat about one and a half meals a day, so it lasts to the next meal
+    [MOODLET_SAME_MEAL]         = { "Same food again",    -1.0f, 24.0f },
 };
 
 // --- Trait definitions ---
@@ -85,6 +87,7 @@ const TraitDef traitDefs[TRAIT_COUNT] = {
             [MOODLET_ATE_AT_TABLE]      = 1.5f,
             [MOODLET_ATE_WITHOUT_TABLE] = 1.5f,
             [MOODLET_ATE_STALE_FOOD]    = 1.5f,
+            [MOODLET_SAME_MEAL]         = 2.0f,  // tires of a dish twice as much
         }
     },
 
