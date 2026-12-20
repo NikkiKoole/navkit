@@ -13,6 +13,7 @@ void RebuildPostLoadState(void);
 #include "../entities/relations.h"
 #include "../entities/town.h"
 #include "../entities/social.h"
+#include "../entities/shoes.h"
 #include "../entities/places.h"
 #include "../world/mechanisms.h"
 #include "../entities/elevators.h"
@@ -549,6 +550,7 @@ bool SaveWorld(const char* filename) {
     fwrite(moverQueues, sizeof(MoverQueue), moverCount, f);   // v112: action queues
     fwrite(moverCoins, sizeof(int), moverCount, f);           // v119: purses (money.h)
     fwrite(moverSocial, sizeof(float), moverCount, f);        // v120: the social need (social.h)
+    fwrite(moverShoes, sizeof(float), moverCount, f);         // v142: shoe wear (shoes.h)
     PlacesSave(f, moverCount);                                // v122: groups, places, memberships (places.h)
 
     // Animals (v42+)
@@ -883,7 +885,8 @@ void StockpilesLoad(FILE* f, int version, Stockpile* dst, bool* forSale, int* ti
                 sp->freeSlotCount = old.freeSlotCount; \
                 sp->rejectsRotten = old.rejectsRotten; \
             } while (0)
-            if (version >= V141_MANURE) fread(sp, sizeof(Stockpile), 1, f);
+            if (version >= V142_SHOES) fread(sp, sizeof(Stockpile), 1, f);
+            else if (version >= V141_MANURE) STOCKPILE_FROM_OLD_HEADER(StockpileV141);   // v141
             else if (version >= V140_DAIRY) STOCKPILE_FROM_OLD_HEADER(StockpileV140);   // v140
             else if (version >= V139_SMOKEHOUSE) STOCKPILE_FROM_OLD_HEADER(StockpileV139);   // v139
             else if (version >= V137_BUTCHER) STOCKPILE_FROM_OLD_HEADER(StockpileV138);   // v137-v138
@@ -1611,6 +1614,9 @@ bool LoadWorld(const char* filename) {
     SocialResetAll();
     MealMemoryResetAll();   // what they ate last isn't saved
     if (version >= V120_SOCIAL) fread(moverSocial, sizeof(float), moverCount, f);
+    // Shoe wear (v142+), after the social need; older saves: new shoes
+    ShoesResetAll();
+    if (version >= V142_SHOES) fread(moverShoes, sizeof(float), moverCount, f);
     // Groups, places and memberships (v122+), after the social need; older saves: none
     if (version >= V122_PLACES) PlacesLoad(f, moverCount);
 

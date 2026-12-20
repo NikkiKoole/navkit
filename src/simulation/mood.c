@@ -58,6 +58,9 @@ const MoodletDef moodletDefs[MOODLET_TYPE_COUNT] = {
     [MOODLET_GOOD_COMPANY]      = { "Good company",        1.0f,  2.0f },  // refreshed while in company
     // A day: townspeople eat about one and a half meals a day, so it lasts to the next meal
     [MOODLET_SAME_MEAL]         = { "Same food again",    -1.0f, 24.0f },
+    [MOODLET_WORN_SHOES]        = { "Worn shoes",         -0.5f,  0.5f },  // refreshed while worn
+    [MOODLET_BAREFOOT]          = { "Barefoot",           -1.5f,  0.5f },  // refreshed while barefoot
+    [MOODLET_NEW_SHOES]         = { "New shoes",           1.0f, 48.0f },
 };
 
 // --- Trait definitions ---

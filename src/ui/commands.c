@@ -3,6 +3,7 @@
 // hand-written buttons (ui_panels.c), which now run these rows.
 #include "commands.h"
 #include "../entities/social.h"
+#include "../entities/shoes.h"
 #include "find.h"
 #include "console.h"
 #include "../game_state.h"
@@ -228,6 +229,19 @@ static void RunTown(const CmdValue* v) {
             Say(WHITE, "social: average %.0f%%, %d of %d lonely; %ld outings for company (%ld asked along, %ld drop-ins), %ld found some; in company %.2f h a day each (%.2f out), light company (work, home) %.2f h",
                 n ? 100.0f * sum / n : 0.0f, lonely, n, socialOutings, socialInvites, socialDropIns, socialOutingsMet, perDay, outPerDay, lightPerDay);
         }
+        {   // shoes (shoes.h): how worn the town's are, pairs put on, how far people walk
+            int n = 0, worn = 0, bare = 0;
+            float sum = 0.0f;
+            for (int i = 0; i < moverCount; i++) {
+                if (!movers[i].active) continue;
+                n++; sum += moverShoes[i];
+                worn += moverShoes[i] > 0.0f && moverShoes[i] < SHOES_WORN;
+                bare += moverShoes[i] <= 0.0f;
+            }
+            Say(WHITE, "shoes: average %.0f%%, %d worn, %d barefoot of %d; %ld pairs put on, %d on shelves, %d hides, %d leather; walked %.0f cells a day each",
+                n ? 100.0f * sum / n : 0.0f, worn, bare, n, shoesBought, TownTotalStock(ITEM_SHOES), TownTotalStock(ITEM_HIDE),
+                TownTotalStock(ITEM_LEATHER), (n > 0 && dayNumber > 0) ? shoesCellsWalked / n / dayNumber : 0.0);
+        }
         for (int i = 0; i < townLotHighWater; i++) {
             const TownLot* L = &townLots[i];
             if (!L->active) continue;
@@ -281,7 +295,7 @@ static void RunTown(const CmdValue* v) {
         Say(GREEN, "Pasture %d keeps %d head%s", x1, TownPastureKeep(x1), townLots[x1].keep == 0 ? " (from the grass)" : "");
         return;
     }
-    if (n < 5) { Say(RED, "usage: town road|home|bakery|mill|farm|granary|barracks|toilets|market|pasture|butcher|diner|dairy|remove x1 y1 x2 y2, town keep LOT N, town rotlog, town days, or town list"); return; }
+    if (n < 5) { Say(RED, "usage: town road|home|bakery|mill|farm|granary|barracks|toilets|market|pasture|butcher|diner|dairy|tannery|remove x1 y1 x2 y2, town keep LOT N, town rotlog, town days, or town list"); return; }
     const char* why = NULL;
     if (strcasecmp(what, "road") == 0) {
         if (TownAddRoad(x1, y1, x2, y2, z, &why) < 0) Say(RED, "No road: %s", why);
@@ -290,13 +304,13 @@ static void RunTown(const CmdValue* v) {
                || strcasecmp(what, "mill") == 0 || strcasecmp(what, "farm") == 0 || strcasecmp(what, "granary") == 0
                || strcasecmp(what, "barracks") == 0 || strcasecmp(what, "toilets") == 0 || strcasecmp(what, "market") == 0
                || strcasecmp(what, "pasture") == 0 || strcasecmp(what, "butcher") == 0 || strcasecmp(what, "diner") == 0
-               || strcasecmp(what, "dairy") == 0) {
+               || strcasecmp(what, "dairy") == 0 || strcasecmp(what, "tannery") == 0) {
         LotKind k = strcasecmp(what, "home") == 0 ? LOT_HOME : strcasecmp(what, "mill") == 0 ? LOT_MILL
                   : strcasecmp(what, "farm") == 0 ? LOT_FARM : strcasecmp(what, "granary") == 0 ? LOT_GRANARY
                   : strcasecmp(what, "barracks") == 0 ? LOT_BARRACKS : strcasecmp(what, "toilets") == 0 ? LOT_TOILETS
                   : strcasecmp(what, "market") == 0 ? LOT_MARKET : strcasecmp(what, "pasture") == 0 ? LOT_PASTURE
                   : strcasecmp(what, "butcher") == 0 ? LOT_BUTCHER : strcasecmp(what, "diner") == 0 ? LOT_DINER
-                  : strcasecmp(what, "dairy") == 0 ? LOT_DAIRY : LOT_WORK;
+                  : strcasecmp(what, "dairy") == 0 ? LOT_DAIRY : strcasecmp(what, "tannery") == 0 ? LOT_TANNERY : LOT_WORK;
         int lot = TownAddLot(k, x1, y1, x2, y2, z, &why);
         if (lot < 0) Say(RED, "No %s lot: %s", what, why);
         else Say(GREEN, "%s lot %d: %d %s", TownLotKindName(k), lot, townLots[lot].beds, TownIsResidence(k) ? "beds" : "jobs");

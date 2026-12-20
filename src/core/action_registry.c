@@ -1579,6 +1579,19 @@ const ActionDef ACTION_REGISTRY[] = {
         .canErase = true
     },
     {
+        .action = ACTION_DRAW_LOT_TANNERY,
+        .hints = { "L-drag a tannery along a road: tans the butcher's hides, makes shoes, people fetch a new pair", "R-drag remove lots" },
+        .name = "TANNERY",
+        .barDisplayText = "Tannery",
+        .barKey = 'n',
+        .barUnderlinePos = 2,
+        .requiredMode = MODE_DRAW,
+        .requiredSubMode = SUBMODE_NONE,
+        .parentAction = ACTION_DRAW_TOWN,
+        .canDrag = true,
+        .canErase = true
+    },
+    {
         .action = ACTION_DRAW_LOT_BUTCHER,
         .hints = { "L-drag a butcher along a road: the town culls its pastures past their keep, for meat", "R-drag remove lots" },
         .name = "BUTCHER",

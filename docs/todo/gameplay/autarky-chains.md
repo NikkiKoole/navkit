@@ -599,6 +599,40 @@ something else. Two pastures, 28 days, sandwiches on, one run each:
 Choosing is what changes the town: 46 fewer loaves, 36 more burgers, diner meals +11%. Mood moves
 within run noise: most people already vary their meals (2 to 7 of 18 have the moodlet at the end).
 
+## Leather: a tannery and shoes (2026-12-20, v142)
+
+The butcher kept a hide per cow and nothing used them. What leather could be for in a town
+(asked 2026-12-19): shoes (everyone walks, they wear out: steady demand), work gear (aprons,
+gloves), upholstered chairs (nicer rooms), bags (haulers carry more), harness (needs draft
+animals), winter coats (needs body temperature on in the Town). Shoes first (user: yes).
+
+- **Shoes are a number on the mover** (`moverShoes`, shoes.c, saved after the social need):
+  1 new, 0 worn through. Walking wears them, `shoeLife` 30000 cells a pair (a town person walks
+  ~600 cells a day: ~50 days). Only in a town. People start part worn (0.35-1, spread by slot, no
+  random numbers). Under 15% "Worn shoes" (-0.5), at 0 "Barefoot" (-1.5), a new pair "New shoes"
+  (+1 for two days).
+- **Tannery lot** (`town tannery`, tool key n): two tanning racks ("Tan Hide Slowly": half an
+  hour's work, two days in the liquor), a cobbler's bench (`WORKSHOP_TAILOR`, "Make Shoes": a
+  leather, two pairs, 3 hours) until `townShoesTarget` (6), a hide and leather store left of the
+  door (priority 6: the butcher's hides come here), the shoe shelf right of it. One worker. The
+  racks and bench are two cells: `TownLotWorkshopWide` puts them along the wall, or one row in
+  where the wall runs north-south. A lot 5 wide has no room (its description says so).
+- **Fetching a pair**: a free person whose shoes are under `shoesFetchBelow` (25%) walks to the
+  nearest tannery shelf, takes a pair and puts it on (queue: walk, pick up, `ACT_PUT_ON_SHOES`).
+- `town list` has a shoes line (average, worn, barefoot, pairs put on, cells walked a day).
+
+Two pastures, 28 days, the tannery at the east end of town:
+
+| 28 days | pairs put on | barefoot at the end | mood | harvests |
+|---|---|---|---|---|
+| no tannery | 0 | 8 of 18 | 47.6% | 275 |
+| tannery | 11 | 0 | 55.8% | 265 |
+
+All 7 hides became leather, 14 pairs (11 worn, 3 on the shelf); 18 people need ~10 pairs a
+month, so the culls keep the town shod. The tanner was a hauler before (harvests -4%).
+A town without a tannery now goes barefoot after two to seven weeks.
+Next on the same tannery: aprons and gloves for the butcher and farmhands, leather chairs.
+
 ## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
 
 Goal: a town that raises its own burger by itself, like farm -> mill -> bakery -> market

@@ -1784,6 +1784,7 @@ int InspectSaveFile(int argc, char** argv) {
     // Social need (v120+)
     for (int i = 0; i < MAX_MOVERS; i++) insp_moverSocial[i] = 1.0f;
     if (version >= V120_SOCIAL) fread(insp_moverSocial, sizeof(float), insp_moverCount, f);
+    if (version >= V142_SHOES) fseek(f, (long)(sizeof(float) * insp_moverCount), SEEK_CUR);   // shoe wear (shoes.h)
     memset(insp_groups, 0, sizeof(insp_groups));
     memset(insp_moverGroups, 0, sizeof(insp_moverGroups));
     if (version >= V122_PLACES) {

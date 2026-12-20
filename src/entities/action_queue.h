@@ -43,6 +43,7 @@ typedef enum {            // append only: saves store the number
     ACT_SOCIALISE,        // out for company (social.c): seated at a table, stays while someone else
                           // sits at it, up to duration; alone it leaves after SOCIALISE_ALONE_GH;
                           // put aside for any need a free mover would see to, then taken up again
+    ACT_PUT_ON_SHOES,     // the pair this queue picked up goes on the mover's feet (shoes.h)
     ACT_TYPE_COUNT
 } ActionType;
 

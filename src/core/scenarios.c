@@ -66,7 +66,7 @@ typedef struct {
     float visitsPerDay, visitStayMin, visitStayMax;   // visit.h (scenario visiting)
     bool burgerWrappers;   // items.h: the town game turns it off
     bool tempSpoilage;     // items.h: the town game turns it on
-    int townMeatTarget, townBurgerTarget, townSmokedTarget, townCheeseTarget, townSandwichTarget;   // town.c: town scenarios set them
+    int townMeatTarget, townBurgerTarget, townSmokedTarget, townCheeseTarget, townSandwichTarget, townShoesTarget;   // town.c: town scenarios set them
 } ScenarioSettings;
 
 static ScenarioSettings savedSettings;
@@ -96,7 +96,7 @@ static void SnapshotOrRestoreSettings(void) {
                                            animalRespawnEnabled,
                                            baseSurfaceTemp, seasonalAmplitude, diurnalAmplitude, ambientSurfaceTemp, cloudRain, weatherEnabled,
                                            visitsPerDay, visitStayMinHours, visitStayMaxHours, burgerWrappers, tempSpoilage,
-                                           townMeatTarget, townBurgerTarget, townSmokedTarget, townCheeseTarget, townSandwichTarget};
+                                           townMeatTarget, townBurgerTarget, townSmokedTarget, townCheeseTarget, townSandwichTarget, townShoesTarget};
         haveSavedSettings = true;
         return;
     }
@@ -139,6 +139,7 @@ static void SnapshotOrRestoreSettings(void) {
     townSmokedTarget = savedSettings.townSmokedTarget;
     townCheeseTarget = savedSettings.townCheeseTarget;
     townSandwichTarget = savedSettings.townSandwichTarget;
+    townShoesTarget = savedSettings.townShoesTarget;
 }
 
 // The startup map: 32x32x16, z=0 natural dirt with tall grass, air above (walk on z=1).

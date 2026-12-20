@@ -100,6 +100,7 @@ typedef enum {
     ITEM_SMOKED_MEAT,    // Raw meat smoked over straw at a smokehouse: keeps a month (cooked meat 5 days)
     ITEM_CHEESE,         // A wedge of cheese from a pot's milk (a town dairy): keeps two months (milk 2 days)
     ITEM_MANURE,         // A cow pat: tame livestock drop one every livestockDungBites bites (animals.c); compostable
+    ITEM_SHOES,          // A pair of leather shoes (a town tannery): put on, they are a number on the mover (shoes.h)
     ITEM_TYPE_COUNT    // Must be last - number of item types
 } ItemType;
 

@@ -141,6 +141,9 @@ int loomRecipeCount = sizeof(loomRecipes) / sizeof(loomRecipes[0]);
 // Tanning rack recipes: passive hide → leather conversion
 Recipe tanningRackRecipes[] = {
     { "Tan Hide", ITEM_HIDE, 1, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_LEATHER, 1, ITEM_NONE, 0, 0.3f, 4.0f, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0 },
+    // Appended (bills store the index): a town tannery's. Scraped and laid in the liquor half an
+    // hour, then two days in it (real bark tanning takes weeks; a town's cow comes every few days)
+    { "Tan Hide Slowly", ITEM_HIDE, 1, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_LEATHER, 1, ITEM_NONE, 0, 0.5f, 48.0f, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0 },
 };
 int tanningRackRecipeCount = sizeof(tanningRackRecipes) / sizeof(tanningRackRecipes[0]);
 
@@ -150,6 +153,9 @@ Recipe tailorRecipes[] = {
     { "Sew Flax Tunic",   ITEM_LINEN, 2,   ITEM_NONE, 0,  ITEM_NONE, 0, ITEM_FLAX_TUNIC, 1,   ITEM_NONE, 0, 2.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0 },
     { "Sew Leather Vest", ITEM_LEATHER, 2,  ITEM_NONE, 0,  ITEM_NONE, 0, ITEM_LEATHER_VEST, 1, ITEM_NONE, 0, 2.5f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0 },
     { "Sew Leather Coat", ITEM_LEATHER, 2,  ITEM_CLOTH, 1, ITEM_NONE, 0, ITEM_LEATHER_COAT, 1, ITEM_NONE, 0, 3.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0 },
+    // Appended: a town tannery's cobbler. A tanned hide is a lot of leather (a cowhide makes 8-10
+    // pairs); here one leather makes two pairs, the rest of the hide for later uses
+    { "Make Shoes", ITEM_LEATHER, 1, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_SHOES, 2, ITEM_NONE, 0, 3.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0 },
     // Clothing with pockets (a small container, inventory.c): worn like a tunic. Append only: bills store the index
     { "Sew Pocket Jacket", ITEM_CLOTH, 3,  ITEM_CORDAGE, 1, ITEM_NONE, 0, ITEM_POCKET_JACKET, 1, ITEM_NONE, 0, 2.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0 },
 };

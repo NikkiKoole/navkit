@@ -42,6 +42,7 @@
 #include "../simulation/needs.h"
 #include <math.h>
 #include "../entities/social.h"
+#include "../entities/shoes.h"
 #include "../entities/places.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -577,6 +578,14 @@ static void DescribeMoverTown(int idx, DescLines* out) {
 }
 
 // Money, home and guest grant, who it knows, a talk / gathering / walk, free time, a train trip
+// Shoes (shoes.h): only in a town, where they wear
+static void DescribeMoverShoes(int idx, DescLines* out) {
+    if (townLotHighWater == 0) return;
+    float s = moverShoes[idx];
+    DescTone tone = s <= 0.0f ? DESC_BAD : s < SHOES_WORN ? DESC_WARN : s < shoesFetchBelow ? DESC_SOFT_WARN : DESC_NORMAL;
+    DescAdd(out, tone, "Shoes: %s (%.0f%%)", ShoesLabel(s), s * 100.0f);
+}
+
 static void DescribeMoverMoney(int idx, DescLines* out) {
     if (MoverCoins(idx) > 0) { char mb[24]; DescAdd(out, DESC_INFO, "Money: %s", MoneyFormat(MoverCoins(idx), mb, sizeof mb)); }
 }
@@ -674,6 +683,7 @@ void DescribeMover(int idx, DescDetail detail, DescLines* out) {
     }
     DescribeMoverGear(m, job, false, out);
     DescribeMoverMoney(idx, out);
+    DescribeMoverShoes(idx, out);
     DescribeMoverHome(idx, out);
     DescribeMoverRelations(idx, detail, out);
     DescribeMoverActivity(idx, detail, out);
@@ -744,6 +754,7 @@ void DescribeMoverCard(int idx, DescMoverCard* out) {
     DescribeMoverGear(m, job, true, t);
     DescribeMoverTrash(m, t);
     DescribeMoverMoney(idx, t);
+    DescribeMoverShoes(idx, t);
     if (t->count == 0) DescAdd(t, DESC_MUTED, "Empty-handed");
 }
 
@@ -1696,6 +1707,22 @@ void DescribeLot(int lot, DescLines* out) {
             if (meat + smoked == 0 && TownTotalStock(ITEM_COOKED_MEAT) + TownTotalStock(ITEM_SMOKED_MEAT) == 0)
                 DescAdd(out, DESC_MUTED, "No meat in town: a butcher and a pasture make it");
             DescAdd(out, DESC_MUTED, "Free: people take a burger when hungry");
+            break;
+        }
+        case LOT_TANNERY: {
+            int racks = 0, benches = 0;
+            for (int i = 0; i < townLots[lot].wsCount; i++) {
+                const Workshop* w = &workshops[townLots[lot].ws[i]];
+                racks += w->active && w->type == WORKSHOP_TANNING_RACK;
+                benches += w->active && w->type == WORKSHOP_TAILOR;
+            }
+            DescAdd(out, racks && benches ? DESC_NORMAL : DESC_WARN, "Tanning racks: %d, cobbler's benches: %d", racks, benches);
+            int shoes = TownLotStock(lot, ITEM_SHOES);
+            DescAdd(out, shoes == 0 ? DESC_WARN : DESC_NORMAL, "Shoes on the shelf: %d (makes until %d)", shoes, townShoesTarget);
+            int hides = TownLotStock(lot, ITEM_HIDE), leather = TownLotStock(lot, ITEM_LEATHER);
+            DescAdd(out, hides + leather == 0 ? DESC_SOFT_WARN : DESC_NORMAL, "Hides: %d, leather: %d", hides, leather);
+            if (hides + leather == 0 && TownLotCount(LOT_BUTCHER) == 0) DescAdd(out, DESC_MUTED, "No butcher: hides come from the culled cows");
+            DescAdd(out, DESC_MUTED, "Pairs put on so far: %ld", shoesBought);
             break;
         }
         case LOT_DAIRY: {

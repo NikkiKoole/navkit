@@ -14,6 +14,8 @@ static bool test_verbose = false;
 #include "../src/entities/furniture.h"
 #include "../src/entities/town.h"
 #include "../src/entities/social.h"
+#include "../src/entities/shoes.h"
+#include "../src/simulation/mood.h"
 #include "../src/entities/animals.h"
 #include "../src/entities/items.h"
 #include "../src/entities/jobs.h"
@@ -29,6 +31,7 @@ static bool test_verbose = false;
 #include <stdlib.h>
 #include "test_helpers.h"
 #include <string.h>
+#include <math.h>
 
 #define TW 40
 
@@ -815,6 +818,68 @@ describe(town_amenities) {
     }
 }
 
+static int CountTanneryWorkshops(const TownLot* L, WorkshopType type) {
+    int n = 0;
+    for (int i = 0; i < L->wsCount; i++) n += workshops[L->ws[i]].active && workshops[L->ws[i]].type == type;
+    return n;
+}
+
+describe(town_shoes) {
+    it("a tannery gets two tanning racks and a cobbler's bench, a hide store, a shoe shelf and a worker") {
+        SetupTown();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        int lot = TownAddLot(LOT_TANNERY, 2, 13, 9, 19, 1, NULL);
+        expect(lot >= 0);
+        const TownLot* L = &townLots[lot];
+        expect(CountTanneryWorkshops(L, WORKSHOP_TANNING_RACK) == 2);
+        expect(CountTanneryWorkshops(L, WORKSHOP_TAILOR) == 1);
+        for (int i = 0; i < L->wsCount; i++) {
+            const Workshop* w = &workshops[L->ws[i]];
+            expect(w->billCount == 1);
+            const char* name = w->type == WORKSHOP_TAILOR ? tailorRecipes[w->bills[0].recipeIdx].name
+                                                          : tanningRackRecipes[w->bills[0].recipeIdx].name;
+            expect(strcmp(name, w->type == WORKSHOP_TAILOR ? "Make Shoes" : "Tan Hide Slowly") == 0);
+        }
+        bool hides = false, shelf = false;
+        for (int i = 0; i < L->storeCount; i++) {
+            const Stockpile* sp = &stockpiles[L->stores[i]];
+            hides |= sp->allowedTypes[ITEM_HIDE] && sp->allowedTypes[ITEM_LEATHER];
+            shelf |= sp->allowedTypes[ITEM_SHOES];
+        }
+        expect(hides && shelf);
+        expect(L->beds == 1 && TownIsWorkplace(L->kind));
+    }
+    it("its racks and bench fit along a wall that runs north-south too") {
+        SetupTown();
+        TownAddRoad(10, 0, 12, 39, 1, NULL);
+        int lot = TownAddLot(LOT_TANNERY, 13, 2, 19, 9, 1, NULL);
+        expect(lot >= 0);
+        expect(CountTanneryWorkshops(&townLots[lot], WORKSHOP_TANNING_RACK) == 2);
+        expect(CountTanneryWorkshops(&townLots[lot], WORKSHOP_TAILOR) == 1);
+    }
+    it("shoes wear by walking in a town; worn through is barefoot; a pair put on is new") {
+        SetupTown();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        expect(TownAddLot(LOT_TANNERY, 2, 13, 9, 19, 1, NULL) >= 0);
+        Mover* m = &movers[0];
+        InitMover(m, 5 * CELL_SIZE + 16, 11 * CELL_SIZE + 16, 1.0f, (Point){5, 11, 1}, 200.0f);
+        moverCount = 1;
+        moverShoes[0] = 0.5f;
+        unsigned long tick0 = currentTick;
+        currentTick = 0;
+        ShoesTick(0.01f);                    // where it is
+        m->x += 10 * CELL_SIZE;              // ten cells along the road
+        ShoesTick(0.01f);
+        expect(fabsf(moverShoes[0] - (0.5f - 10.0f / shoeLifeCells)) < 1e-4f);
+        moverShoes[0] = 0.0f;
+        ShoesTick(0.01f);
+        expect(HasMoodlet(m, MOODLET_BAREFOOT));
+        ShoesPutOn(0, -1);
+        expect(moverShoes[0] == 1.0f && HasMoodlet(m, MOODLET_NEW_SHOES));
+        currentTick = tick0;
+    }
+}
+
 int main(int argc, char* argv[]) {
     test_verbose = c89spec_parse_args(argc, argv);
     if (!test_verbose) SetTraceLogLevel(LOG_NONE);
@@ -829,5 +894,6 @@ int main(int argc, char* argv[]) {
     test(town_waste);
     test(town_inspector);
     test(town_amenities);
+    test(town_shoes);
     return summary();
 }

@@ -98,6 +98,7 @@ const ItemDef itemDefs[ITEM_TYPE_COUNT] = {
     [ITEM_DRIED_ROOT]   = { "Dried Root",   SPRITE_tree_stick,   IF_STACKABLE | IF_EDIBLE, 20, MAT_NONE, 0.2f, 0.2f, 0.0f },
     [ITEM_COMPOST]      = { "Compost",      SPRITE_finish_messy, IF_STACKABLE, 10, MAT_NONE, 1.0f, 0.0f, 0.0f },
     [ITEM_MANURE]       = { "Manure",       SPRITE_dirt,         IF_STACKABLE, 10, MAT_NONE, 2.0f, 0.0f, 0.0f },
+    [ITEM_SHOES]        = { "Shoes",        SPRITE_grass_trampled, IF_STACKABLE, 10, MAT_NONE, 0.8f, 0.0f, 0.0f },
     [ITEM_WHEAT_SEEDS]  = { "Wheat Seeds",  SPRITE_division,     IF_STACKABLE, 20, MAT_NONE, 0.1f, 0.0f, 0.0f },
     [ITEM_LENTIL_SEEDS] = { "Lentil Seeds", SPRITE_division,     IF_STACKABLE, 20, MAT_NONE, 0.1f, 0.0f, 0.0f },
     [ITEM_FLAX_SEEDS]   = { "Flax Seeds",   SPRITE_division,     IF_STACKABLE, 20, MAT_NONE, 0.1f, 0.0f, 0.0f },

@@ -173,6 +173,7 @@ const StockpileFilterDef STOCKPILE_FILTERS[] = {
     {ITEM_CLOTH,         FILTER_CAT_TEXTILE,   "Cloth",         BEIGE},
     {ITEM_LINEN,         FILTER_CAT_TEXTILE,   "Linen",         BEIGE},
     {ITEM_LEATHER,       FILTER_CAT_TEXTILE,   "Leather",       BROWN},
+    {ITEM_SHOES,         FILTER_CAT_TEXTILE,   "Shoes",         DARKBROWN},
     {ITEM_GRASS_TUNIC,   FILTER_CAT_TEXTILE,   "Grass Tunic",   GREEN},
     {ITEM_FLAX_TUNIC,    FILTER_CAT_TEXTILE,   "Flax Tunic",    SKYBLUE},
     {ITEM_LEATHER_VEST,  FILTER_CAT_TEXTILE,   "Leather Vest",  BROWN},

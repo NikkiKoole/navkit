@@ -28,6 +28,7 @@
 #include <stdlib.h>
 #include <stdarg.h>
 #include "../simulation/floordirt.h"
+#include "shoes.h"
 
 MoverQueue moverQueues[MAX_MOVERS];
 bool sitToEat = true;
@@ -271,6 +272,17 @@ static StepResult QStepEat(int moverIdx, MoverAction* a) {
         else follow[n++] = ActDropTrash();
         if (!QueueInsert(moverIdx, pos, follow, n)) MoverThrowTrash(moverIdx, -1);   // queue full: drop it
     }
+    return STEP_DONE;
+}
+
+static StepResult QStepPutOnShoes(int moverIdx, MoverAction* a) {
+    (void)a;
+    MoverQueue* q = &moverQueues[moverIdx];
+    int it = q->heldItem;
+    if (!QItemValid(it) || items[it].type != ITEM_SHOES) return STEP_FAILED;
+    QLetGoOfHeld(moverIdx, it);
+    q->heldItem = -1;
+    ShoesPutOn(moverIdx, it);
     return STEP_DONE;
 }
 
@@ -581,6 +593,7 @@ void QueueTick(int moverIdx) {
             case ACT_CASH_IN:      r = QStepCashIn(moverIdx, a); break;
             case ACT_TIDY:         r = QStepTidy(moverIdx, a); break;
             case ACT_RIDE_WIDE:    r = QStepRideWide(moverIdx, a); break;
+            case ACT_PUT_ON_SHOES: r = QStepPutOnShoes(moverIdx, a); break;
             default: break;
         }
         if (r == STEP_RUNNING) return;
@@ -615,6 +628,7 @@ const char* QueueStepName(int moverIdx) {
         case ACT_STOW:         return "Putting it away";
         case ACT_CASH_IN:      return "Cashing in cans";
         case ACT_TIDY:         return "Tidying up";
+        case ACT_PUT_ON_SHOES: return "Putting on new shoes";
         case ACT_USE_FURNITURE: return TextFormat("Going to the %s", what);
         case ACT_RIDE_WIDE:
             switch (WideRideState(moverIdx)) {
@@ -650,6 +664,7 @@ static const char* StepLabel(const MoverAction* a) {
         case ACT_STOW:         return "Put away";
         case ACT_CASH_IN:      return "Cash in";
         case ACT_TIDY:         return "Tidy";
+        case ACT_PUT_ON_SHOES: return "Shoes";
         case ACT_RIDE_WIDE:    return TextFormat("Ride %d>%d", a->target, a->pad);
         case ACT_USE_FURNITURE: return a->pad == NEED_USE_SLEEP ? "Sleep" : a->pad == NEED_USE_TOILET ? "Toilet" : "Drink";
         default:          return "?";

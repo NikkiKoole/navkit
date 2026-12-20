@@ -3,6 +3,7 @@
 #include "action_queue.h"
 #include "money.h"
 #include "social.h"
+#include "shoes.h"
 #include "inventory.h"
 #include "trains.h"
 #include "elevators.h"
@@ -1075,6 +1076,7 @@ void InitMover(Mover* m, float x, float y, float z, Point goal, float speed) {
     moverCoins[m - movers] = 0;               // ... and an empty purse (money.h)
     SocialResetMover((int)(m - movers));      // ... and isn't lonely (social.h)
     MealMemoryReset((int)(m - movers));       // ... and has eaten nothing yet (needs.c)
+    ShoesResetMover((int)(m - movers));       // ... and shoes part worn (shoes.h)
     m->x = x;
     m->y = y;
     m->z = z;
@@ -1273,6 +1275,7 @@ void ClearMovers(void) {
     MoneyResetAll();
     SocialResetAll();
     MealMemoryResetAll();
+    ShoesResetAll();
     ClearNotices();
     ClearTalks();
     ClearRelations();

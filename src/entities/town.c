@@ -70,6 +70,7 @@ const char* TownLotKindName(LotKind k) {
         case LOT_BUTCHER: return "Butcher";
         case LOT_DINER: return "Diner";
         case LOT_DAIRY: return "Dairy";
+        case LOT_TANNERY: return "Tannery";
         default: return "?";
     }
 }
@@ -1038,6 +1039,68 @@ static void TownFurnishDairy(TownLot* L) {
     TownStaffAmenities(L);
 }
 
+// A two-cell workshop (a tanning rack, a cobbler's bench: "XO" along world x) at local (u, v) and
+// a neighbour cell beside it along the wall or, in a lot whose wall runs north-south, one row in.
+// Both cells inside the lot, off the door's aisle, free. False: no room.
+static bool TownLotWorkshopWide(TownLot* L, int u, int v, WorkshopType type) {
+    if (L->wsCount >= TOWN_MAX_LOT_WS) return false;
+    int w, d;
+    TownInsideSize(L, &w, &d);
+    int doorU = w / 2, x, y;
+    TownLocalToWorld(L, u, v, &x, &y);
+    if (u == doorU || GetFurnitureAt(x, y, L->z) >= 0) return false;
+    static const int nu[4] = { 1, -1, 0, 0 }, nv[4] = { 0, 0, -1, 1 };
+    for (int k = 0; k < 4; k++) {
+        int u2 = u + nu[k], v2 = v + nv[k], x2, y2;
+        if (u2 < 0 || u2 >= w || v2 < 0 || v2 >= d || u2 == doorU) continue;
+        TownLocalToWorld(L, u2, v2, &x2, &y2);
+        if (y2 != y || abs(x2 - x) != 1 || GetFurnitureAt(x2, y2, L->z) >= 0) continue;
+        int ws = CreateWorkshop(x < x2 ? x : x2, y, L->z, type);
+        if (ws < 0) continue;
+        L->ws[L->wsCount++] = ws;
+        townWsLot[ws] = (short)(L - townLots);
+        return true;
+    }
+    return false;
+}
+
+// Tannery (2026-12-20): two tanning racks and a cobbler's bench along the back wall, the hides
+// and leather left of the door, the shoe shelf right of it, a tap. One worker: lays the butcher's
+// hides in the racks (half an hour, then two days in the liquor: Tan Hide Slowly) and makes shoes
+// (a leather, two pairs) until townShoesTarget. People whose shoes wear through take a pair
+// from the shelf (shoes.c).
+int townShoesTarget = 6;
+static void TownFurnishTannery(TownLot* L) {
+    int w, d;
+    TownInsideSize(L, &w, &d);
+    int doorU = w / 2, racks = 0, benches = 0;
+    int rTan = TownRecipeIndex(WORKSHOP_TANNING_RACK, "Tan Hide Slowly");
+    int rShoes = TownRecipeIndex(WORKSHOP_TAILOR, "Make Shoes");
+    for (int u = 0; u < w && (racks < 2 || benches < 1); u++) {
+        bool bench = racks >= 1 && benches == 0;   // rack, bench, rack
+        int before = L->wsCount;
+        if (!TownLotWorkshopWide(L, u, d - 1, bench ? WORKSHOP_TAILOR : WORKSHOP_TANNING_RACK)) continue;
+        int ws = L->ws[before];
+        if (bench) { if (rShoes >= 0) AddBill(ws, rShoes, BILL_DO_UNTIL_X, townShoesTarget); benches++; }
+        else { if (rTan >= 0) AddBill(ws, rTan, BILL_DO_FOREVER, 0); racks++; }
+        if (u + 1 < w) u++;   // the rack took the next cell along the wall (or one row in)
+    }
+    L->beds = racks + benches > 0 ? 1 : 0;
+    static const ItemType hides[] = { ITEM_HIDE, ITEM_LEATHER };
+    if (doorU - 1 >= 0) {
+        int before = L->storeCount;
+        TownLotStoreTypes(L, 0, 0, doorU - 1, 0, hides, 2);
+        if (L->storeCount > before) SetStockpilePriority(L->stores[L->storeCount - 1], 6);   // above the butcher's (3)
+    }
+    if (doorU + 1 < w) {
+        int before = L->storeCount;
+        TownLotStore(L, doorU + 1, 0, w - 1, 0, ITEM_SHOES);
+        if (L->storeCount > before) SetStockpilePriority(L->stores[L->storeCount - 1], 7);
+    }
+    L->fridge = -1;   // not a pantry
+    TownStaffAmenities(L);
+}
+
 // Diner: counters along the back wall (Make Burger: a loaf and a cooked meat -> a burger, until
 // townBurgerTarget), the bread and meat store left of the door (priority 8: both come here first
 // from the bakery's shelf and the butcher's store), the burger shelf right of it on fridges (people
@@ -1299,6 +1362,7 @@ int TownAddLot(LotKind kind, int x1, int y1, int x2, int y2, int z, const char**
     else if (kind == LOT_BUTCHER) TownFurnishButcher(L);
     else if (kind == LOT_DINER) TownFurnishDiner(L);
     else if (kind == LOT_DAIRY) TownFurnishDairy(L);
+    else if (kind == LOT_TANNERY) TownFurnishTannery(L);
     else TownFurnishFarm(L);
     return slot;
 }
@@ -1998,6 +2062,12 @@ void TownTick(float dt) {
                 Workshop* w = &workshops[L->ws[i]];
                 if (!w->active || w->billCount == 0 || w->bills[0].mode != BILL_DO_UNTIL_X) continue;
                 w->bills[0].targetCount = L->kind == LOT_WORK ? breadTarget : townFlourTarget;
+            }
+        if (L->kind == LOT_TANNERY)
+            for (int i = 0; i < L->wsCount; i++) {
+                Workshop* w = &workshops[L->ws[i]];
+                if (w->active && w->type == WORKSHOP_TAILOR && w->billCount > 0 && w->bills[0].mode == BILL_DO_UNTIL_X)
+                    w->bills[0].targetCount = townShoesTarget;
             }
         if (L->kind == LOT_DAIRY)
             for (int i = 0; i < L->wsCount; i++) {

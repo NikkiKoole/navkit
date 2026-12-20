@@ -65,6 +65,11 @@ typedef enum {
     // Eating (append only)
     MOODLET_SAME_MEAL,       // -1  the same food a third meal running (needs.c MealMemory)
 
+    // Shoes (shoes.h; append only)
+    MOODLET_WORN_SHOES,      // -0.5 shoes nearly through (while it lasts)
+    MOODLET_BAREFOOT,        // -1.5 shoes worn through (while it lasts)
+    MOODLET_NEW_SHOES,       // +1  put on a new pair
+
     MOODLET_TYPE_COUNT
 } MoodletType;
 

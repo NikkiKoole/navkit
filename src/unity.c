@@ -86,6 +86,7 @@
 #include "entities/chase.c"
 #include "entities/activity.c"
 #include "entities/social.c"
+#include "entities/shoes.c"
 #include "entities/town.c"
 #include "entities/namegen.c"
 #include "entities/jobs.c"
