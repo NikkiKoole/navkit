@@ -1,6 +1,6 @@
 # Autarky chains: burgers, cola and clothing from your own land
 
-Status: **partial** (written 2026-12-04; livestock, pens, calmer breeding and milk built the same day; cola in Town: brewery, beet farm and bottles 2026-12-26; next the glass kiln).
+Status: **partial** (written 2026-12-04; livestock, pens, calmer breeding and milk built the same day; cola in Town: brewery, beet farm and bottles 2026-12-26; the glass kiln and its peat and sand pits the same day (v144); next wooden kegs and cups).
 
 The user asked: how far are we from a 20th-century bio-industry autarky that grows its own
 hamburgers, cola and simple clothing? This doc says what closes today, what's missing, and a
@@ -19,7 +19,7 @@ that a colony keeps a chain running over many days.
 |---|---|---|
 | **Bread** | wheat field (till, plant, water, harvest, seed back) -> quern -> flour -> stove -> bread. Town runs it by itself: farm -> mill -> bakery -> market (`src/entities/town.c`, batch recipes "Mill Flour", "Bake Loaves") | yes |
 | **"Hamburger"** | sandwich = bread + cooked meat (counter). Meat: hunt a wild grazer (`JOBTYPE_HUNT`) -> butcher (3 raw meat + 1 hide) -> stove. `ITEM_BURGER` exists only as City 1999 shop stock | half: meat is hunted, not farmed. Wild grazers respawn at the map edge (`animals.c` ~1037, z 1 only); no breeding, pens, livestock |
-| **Cola** | `ITEM_SODA` / `ITEM_EMPTY_CAN` exist only as City 1999 shop stock and trash. Real drinks: herbal tea, berry juice, boiled water | no: no sugar crop, no syrup or fizz, no bottles or cans made. **Since 2026-12-26 (v143): yes in Town**, see "Brewery, sugar beet and the bottle loop" |
+| **Cola** | `ITEM_SODA` / `ITEM_EMPTY_CAN` exist only as City 1999 shop stock and trash. Real drinks: herbal tea, berry juice, boiled water | no: no sugar crop, no syrup or fizz, no bottles or cans made. **Since 2026-12-26 (v143): yes in Town**, see "Brewery, sugar beet and the bottle loop"; the bottles themselves from the town's own sand and peat since v144 ("Glass kiln, peat and sand pits") |
 | **Simple clothing** | flax field -> flax fibre (+ seed) -> loom -> linen -> tailor -> flax tunic; grass -> cloth -> grass tunic; hide -> tanning rack -> leather -> vest / coat. Workers dress (`JOBTYPE_EQUIP_CLOTHING`) | yes, field to body. But clothes never wear out: no lasting demand |
 
 ## What's missing
@@ -737,13 +737,102 @@ the extra home; cheese eaten 151 -> 128 / 135). One farmhand still lifts more th
 (133 lifted, ~56 used for 168 cola), and the cola stock never ran out. Raw meat rotted at the
 butcher with one home fewer (64; 8 with it): the town's haulers are still the thin part.
 
-**Next: the Glass Kiln** (user, 2026-12-26). Bottles today come only from the starter crate; a
-lost or broken one is never replaced, and a town can't grow its drinks past 32 bottles. A kiln
-lot (or a kiln at the brewery) that blows glass bottles from sand (`ITEM_SAND`; the kiln's
-"Make Glass" recipe already makes panes from it) with fuel, "until N empties in town", closes the loop: sand and
-charcoal or peat in, bottles out. Then breakage (a bottle now and then doesn't come back) gives
-the kiln lasting work. Open after that: spent grain from the beer vat as feed or compost, beer
-and cola moodlets worth more than three haulers, the beet field's size.
+## Glass kiln, peat and sand pits (2026-12-26, v144)
+
+The user's ask (2026-12-26): close the bottle loop with a Peat Pit, a Sand Pit and a Glass Kiln,
+without a forester on small maps, reusing the engine's peat, sand, charcoal and glass and the kiln's
+recipes; a Blow Bottles recipe for every lens; gentle breakage so the kiln keeps lasting work.
+
+- **Blow Bottles** (appended to `kilnRecipes[]`, any kiln in any lens): a glass and a fuel -> 4
+  empty bottles, 2 h. Beside the existing Burn Peat (a peat, no fuel -> 3 charcoal, 2 h) and Make
+  Glass (3 sand and a fuel -> a glass, 8 h).
+- **Breakage** (`bottles.c` `BottleBreaks`, setting `bottleBreak` 0.02): one bottle in fifty
+  breaks when drunk, anywhere (no empty is left; `bottlesBroken`). Counted out (every 50th), not
+  rolled: a roll per drink would shift the run's random sequence.
+- **Peat Pit / Sand Pit lots** (`LOT_PEAT_PIT`, `LOT_SAND_PIT`, tools in the nature group, keys t
+  and a: every other letter of the two names was taken, so Toilets moved from t to o; console
+  `town peatpit|sandpit x1 y1 x2 y2`): open lots like a farm, no building. The back
+  row is stamped as a natural peat or sand seam whatever the ground (a flat town has none; on
+  sand or peat ground it is that ground), the pit's floor turned to the same soil; the front row
+  a store (priority 3: it moves on to a kiln). One digger. `TownTick` marks as many seam walls to
+  mine (the engine's mine designations: a wall of `MAT_SAND` drops `ITEM_SAND`) as the **town**
+  is short of `townPitStock` (20) of that soil, and puts a dug cell back as seam once nothing lies
+  or stands on it (the seam goes on underground). Counting only the pit's own store was tried
+  first: the pit refilled it every time the haulers took it to the kiln (72 sand dug in 28 days
+  for 21 used, 51 lying about). `town list` line `glass:` counts what was dug (`TownNoteDug`).
+- **Glass Kiln lot** (`LOT_GLASS_KILN`, build group, key l; `town kiln`): a building with the
+  engine's 3x3 kiln inside (`TownLotWorkshopBlock`: the template doesn't turn, so it goes where it
+  fits, every cell off the door's aisle and the front row, with a cell to work it from; a lot
+  without room is refused: 9x7 fits), the fuel store (peat, charcoal) left of the door, the sand
+  right of it (priority 7: they come from the pits), a glass cell and the staff's tap inside. Its
+  bills, in the order the crafter tries them:
+  1. Burn Peat until `townCharcoalTarget` (6): the fuel first. With it last the kiln never burnt
+     any (a glass was always wanted).
+  2. Blow Bottles while the town has fewer than `townBottleTarget` (48) bottles per brewery,
+     empty or full (`TownBottlesInTown`; `TownTick` sets the "until" to what is stored plus what is
+     missing). Before the melt, so a new glass becomes bottles at once.
+  3. Make Glass until `townGlassTarget` (2).
+  The kiln burns charcoal while there is any, peat after (`TownPreferredFuel`, asked by
+  `FindNearestFuelItem`): a peat burnt to charcoal is three fuels. No bottle store: the bottles go
+  straight to a brewery's rack (a kiln cell ranked under the rack held them for hours for a second
+  haul); with the racks full the bill stops for want of room. A town without a brewery wants no
+  bottles. A brewery built before the kiln still starts with its crate of 32.
+- **Slack** (`TownLot.slack`, not saved): a pit with the town's stock full, a kiln with nothing
+  it could make: their worker works anywhere (`TownJobAllowed`), so the three jobs don't hold
+  three hands. Checked: the same town with the lots and nothing for them to do harvested 311 in
+  28 days, the brewery alone 315.
+- **Crafts keep their progress** (engine, every lens): a craft whose crafter is called away by a
+  need (`UnassignJob`) leaves its progress on the workshop; the next craft of that bill goes on
+  from there (`WorkshopKeepPartialCraft` / `WorkshopTakePartialCraft`, not saved). Without it the
+  kiln's worker never finished an 8-hour melt: a drink, a meal or bed every few hours, back to 0.
+  The carpenter's 8-hour bed had the same problem.
+- Inspector lines for the pits (stock here and in town, seam, marked, dug) and the kiln (each
+  bill's count and "until", fuel, sand, glass, bottles in town against the target, broken).
+- Scenario `townkiln` (scenarios-check): a peat pit, a sand pit, a kiln with its first cart (3
+  sand, 2 peat) and a brewery with an empty rack on flat ground, three homes, six people without
+  needs (with them the 27 game hours went on drink walks and a food search with no food), a 45 s
+  day: peat and sand dug, charcoal, a glass and 4 bottles made, the bottles at the brewery.
+- Save v144: the lot kinds and the recipe appended, no layout change (a v143 build must not read
+  lot kinds and a bill it doesn't know). Checked: a v142 town save (master) and a v143 town with a
+  brewery and beet farm (the brewery build) load, take a kiln and pits, save as v144 and load
+  again, `--inspect --audit` 0 every time; the 28-day kiln run's own v144 save loads and the kiln
+  goes on (bills' counts kept: 7 -> 8 glass, 24 -> 32 bottles with breakage raised to 20%).
+
+28 days (604800 ticks, deterministic, seed 1), townStarter 6 and: pasture 33,49-50,62, butcher
+33,66-39,72, diner 41,66-49,72, dairy 51,66-57,72, homes 51,56-57,62 / 97,66-103,71 /
+105,66-111,71 / 89,57-95,62 / 122,66-127,71, the street extended (road 99,63-127,65), a second
+pasture 100,49-117,62, tannery 89,66-95,72, a side road 97,38-98,62: 23 people. Brewery
+113,66-121,72 and beet farm 118,58-123,62; glass kiln 89,47-96,55, peat pit 99,42-104,48 (6x7),
+sand pit 89,40-96,46 (8x7), both off the side road. Each lot is an `--exec "town <kind> x1 y1 x2 y2"`
+on `--headless --game town --set townStarter 6 --seed 1 ... --ticks 604800 --exec-end "town list"`.
+Same build for every row:
+
+| 28 days | harvests | wheat imported | mood (run avg) | bottles drunk / broken / returned | bottles in town at the end | dug peat / sand | made charcoal / glass / bottles | ms/tick |
+|---|---|---|---|---|---|---|---|---|
+| control (no brewery) | 360 | 200 | 49.2% | - | - | - | - | 0.65 |
+| brewery + beet farm | 315 | 600 | 48.3% | 318 / 6 / 312 | 26 (32 - 6 broken) | - | - | 0.69 |
+| + pits + glass kiln | 275 | 780 | 48.0% | 327 / 6 / 316 | 50 | 28 / 41 | 24 / 7 / 24 | 0.78 |
+| ... with nothing for them to do (targets 0) | 311 | 580 | 48.6% | 330 / 6 / 322 | 26 | 0 / 0 | 0 / 0 / 0 | 0.71 |
+| ... `townBottleTarget` 36 | 283 | 720 | 48.9% | 334 / 6 / 318 | 38 | 26 / 32 | 18 / 4 / 12 | 0.74 |
+
+The loop closes: without a kiln the town is down to 26 bottles after a month (6 broken, never
+replaced); with one it melted 7 glass from 21 sand, blew 24 bottles from 6 of them (24 charcoal
+from the peat for fuel) and holds 50,
+the 48 it was asked for. The pits dug 28 peat and 41 sand and keep 20 of each in town. The cost is
+hands: harvests 315 -> 275 (-13%), wheat imported 600 -> 780, mood 48.3 -> 48.0% (in the noise).
+The lots doing nothing cost nothing (311 harvests), so it is the work itself. Asked for 36
+bottles (the crate and a few spare: 12 blown, three melts fewer) the town harvests 283 instead
+of 275, so growing the float is the smaller part; the rest is the digging (the pits first fill
+the town's 20 peat and 20 sand, then top it up) and hauling peat, sand and bottles across town.
+After the first days the kiln only replaces what breaks (6 a month: two melts). Levers if the hands
+matter more than the bottles: `townPitStock` (less soil kept in town), `townBottleTarget`.
+
+**Next: wooden kegs and cups** (user, 2026-12-26): bottle-free draft for the diner. A woodlot and
+a carpenter make kegs and wooden cups; the brewery fills kegs, the diner pours beer and cola by the
+cup (cups washed and reused at the diner, kegs back to the brewery), so the diner's draft and the
+supermarket's bottles become two separate services and the bottles only go out through the
+supermarket. Open after that: spent grain from the beer vat as feed or compost, the beet field's
+size.
 
 ## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
 
@@ -805,7 +894,8 @@ burger), then 5.
 1. **Livestock**: largest loop for its size, the kind of interlocking system the vision is about.
 2. **Wear**: gives every chain lasting demand.
 3. **Cola** (sugar beet, syrup, bottles): built in Town 2026-12-26 (v143, brewery, beet farm,
-   returnable bottles). **Next: the glass kiln** (bottles from sand).
+   returnable bottles; v144 the glass kiln, peat and sand pits: bottles from the town's own sand).
+   **Next: wooden kegs and cups** (the diner's draft without bottles).
 4. **Machines and power** (waterwheel first: water already flows).
 
 Before any of it: a headless run of the Town and island games with `--day-budget` to see which of
