@@ -2917,6 +2917,31 @@ static void TownHandOutJobs(void) {
     }
 }
 
+// A workplace with nobody and work to do takes over the worker of a slack one (a pit with its stock,
+// an idle kiln or woodshop, a farm with nothing to grow): with more jobs than people the lots drawn
+// last got nobody, and a flax farm was never sown while the pits' diggers stood about
+static void TownLendSlackHands(void) {
+    for (int l = 0; l < townLotHighWater; l++) {
+        const TownLot* L = &townLots[l];
+        if (!L->active || !TownIsWorkplace(L->kind) || L->slack || L->beds <= 0 || TownWorkers(l) > 0) continue;
+        for (int i = 0; i < moverCount; i++) {
+            int own = townJob[i];
+            if (own < 0 || own == l || !movers[i].active || !townLots[own].slack) continue;
+            townJob[i] = (short)l;
+            EventLog("Town: mover %d moves from slack lot %d to lot %d (nobody there)", i, own, l);
+            break;
+        }
+    }
+}
+
+// A farm is slack while nothing grows or ripens on it and nothing is worth sowing this season
+// (flax and beet from autumn, wheat in winter): its farmhands work anywhere till spring
+static void TownFarmSlackTick(TownLot* L) {
+    int lot = (int)(L - townLots);
+    TownFarmStats st = TownFarmStatsOf(lot);
+    L->slack = st.growing == 0 && st.ripe == 0 && !CropWorthPlantingNow((CropType)TownFarmCrop(lot));
+}
+
 // The day log (debug: console `town days`): the meat-to-burger chain averaged over each game day,
 // to see where meat waits (a snapshot at the end of a run said too little). Not saved.
 TownDayRow townDayLog[TOWN_DAY_LOG];
@@ -3061,6 +3086,7 @@ void TownTick(float dt) {
         if (L->kind == LOT_WOODLOT) TownWoodlotTick(L);
         if (L->kind == LOT_WOODSHOP) TownWoodshopTick(L);
         if (L->kind == LOT_TAILOR) TownTailorTick(L);
+        if (TownIsFarm(L->kind)) TownFarmSlackTick(L);
         // A butcher per pasture, up to two (2026-12-18): two pastures' culls were ~22 hours of a
         // butcher's work a cow and the raw meat rotted; with one pasture a second sat idle
         if (L->kind == LOT_BUTCHER && L->wsCount > 0) L->beds = TownLotCount(LOT_PASTURE) >= 2 ? 2 : 1;
@@ -3113,6 +3139,7 @@ void TownTick(float dt) {
             for (int y = L->y1 + 1; y < L->y2; y++)
                 for (int x = L->x1 + 1; x < L->x2; x++) SoilWetAtLeast(x, y, L->z - 1, WATER_POUR_MOISTURE);
     }
+    TownLendSlackHands();
     for (int l = 0; l < townLotHighWater; l++) {
         if (!townLots[l].active) continue;
         if (townLots[l].kind == LOT_WORK) TownDeliver(&townLots[l], ITEM_FLOUR, townFlourDelivery, 4);   // a batch: Bake Loaves

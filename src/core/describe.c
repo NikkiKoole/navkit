@@ -1655,6 +1655,7 @@ void DescribeLot(int lot, DescLines* out) {
                 break;
             }
             DescAdd(out, DESC_INFO, "Irrigated: %s", townIrrigation ? "yes" : "no (rain only)");
+            if (L->slack) DescAdd(out, DESC_MUTED, "Nothing to grow now: its farmhands work elsewhere");
             break;
         }
         case LOT_GRANARY: {

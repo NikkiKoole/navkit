@@ -95,7 +95,7 @@ typedef struct {
     int supplyX, supplyY;    // bakery / mill: where flour / wheat from outside town is delivered
     int supplyItem;          // the delivered stack (-1 none; checked before use)
     int keep;                // pastures: the herd the butcher culls down to (0 = from the grass, TownPastureKeep; saved v137)
-    bool slack;              // pits, glass kilns, woodlots, woodshops, tailors: nothing to do on shift, its workers work anywhere (TownTick; not saved)
+    bool slack;              // pits, glass kilns, woodlots, woodshops, tailors, farms out of season: nothing to do on shift, its workers work anywhere and may be moved to a workplace with nobody (TownTick; not saved)
 } TownLot;
 
 extern TownRoad townRoads[TOWN_MAX_ROADS];
