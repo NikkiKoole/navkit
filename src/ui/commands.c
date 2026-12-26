@@ -258,11 +258,13 @@ static void RunTown(const CmdValue* v) {
                 }
             }
             for (int i = 0; i < moverCount; i++) if (movers[i].active) { mood += movers[i].mood; n++; }
-            Say(WHITE, "drinks: brewed %d beer, %d cola; drunk beer %ld (diner %ld, supermarket %ld, elsewhere %ld), cola %ld (%ld, %ld, %ld); in stock %d beer, %d cola; empties %ld set down, %ld returned, %d out in town, %d at breweries; %d beet harvests, %d beets; mood %.1f%% now, %.1f%% over the run",
+            Say(WHITE, "drinks: brewed %d beer, %d cola; drunk beer %ld (diner %ld, supermarket %ld, elsewhere %ld), cola %ld (%ld, %ld, %ld); in stock %d beer, %d cola",
                 beer, cola, bottlesDrunk[0][0] + bottlesDrunk[0][1] + bottlesDrunk[0][2], bottlesDrunk[0][0], bottlesDrunk[0][1], bottlesDrunk[0][2],
                 bottlesDrunk[1][0] + bottlesDrunk[1][1] + bottlesDrunk[1][2], bottlesDrunk[1][0], bottlesDrunk[1][1], bottlesDrunk[1][2],
-                TownTotalStock(ITEM_BEER), TownTotalStock(ITEM_COLA), bottlesDropped, TownBottlesReturned(), TownBottlesOut(), inBrewery,
-                townBeetHarvests, TownTotalStock(ITEM_SUGAR_BEET), n ? (mood / n + 1.0f) * 50.0f : 0.0f, (TownMoodAverage() + 1.0f) * 50.0f);
+                TownTotalStock(ITEM_BEER), TownTotalStock(ITEM_COLA));
+            Say(WHITE, "bottles: %ld empties set down, %ld returned, %d out in town, %d at breweries; %d beet harvests, %d beets; mood %.1f%% now, %.1f%% over the run",
+                bottlesDropped, TownBottlesReturned(), TownBottlesOut(), inBrewery, townBeetHarvests, TownTotalStock(ITEM_SUGAR_BEET),
+                n ? (mood / n + 1.0f) * 50.0f : 0.0f, (TownMoodAverage() + 1.0f) * 50.0f);
         }
         for (int i = 0; i < townLotHighWater; i++) {
             const TownLot* L = &townLots[i];
