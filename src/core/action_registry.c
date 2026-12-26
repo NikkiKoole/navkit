@@ -1695,6 +1695,32 @@ const ActionDef ACTION_REGISTRY[] = {
         .canDrag = true,
         .canErase = true
     },
+    {
+        .action = ACTION_DRAW_LOT_FLAX_FARM,
+        .hints = { "L-drag a flax farm along a road: flax fibre for the tailor's loom (6x5 is one farmhand)", "R-drag remove lots" },
+        .name = "FLAX_FARM",
+        .barDisplayText = "Flax Farm",
+        .barKey = 'x',
+        .barUnderlinePos = 3,
+        .requiredMode = MODE_DRAW,
+        .requiredSubMode = SUBMODE_NONE,
+        .parentAction = ACTION_DRAW_TOWN,
+        .canDrag = true,
+        .canErase = true
+    },
+    {
+        .action = ACTION_DRAW_LOT_TAILOR,
+        .hints = { "L-drag a tailor along a road: a loom weaves linen, a bench sews tunics (and vests from spare leather); people fetch new clothes there (7x6)", "R-drag remove lots" },
+        .name = "TAILOR",
+        .barDisplayText = "Tailor",
+        .barKey = 'v',
+        .barUnderlinePos = -1,
+        .requiredMode = MODE_DRAW,
+        .requiredSubMode = SUBMODE_NONE,
+        .parentAction = ACTION_DRAW_TOWN,
+        .canDrag = true,
+        .canErase = true
+    },
 
 };
 

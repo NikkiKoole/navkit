@@ -43,6 +43,7 @@
 #include <math.h>
 #include "../entities/social.h"
 #include "../entities/shoes.h"
+#include "../entities/clothes.h"
 #include "../entities/bottles.h"
 #include "../entities/places.h"
 #include <stdarg.h>
@@ -359,12 +360,16 @@ static void DescribeMoverGear(const Mover* m, const Job* job, bool compact, Desc
     if (m->equippedClothing >= 0 && m->equippedClothing < MAX_ITEMS && items[m->equippedClothing].active) {
         DescItemName(&items[m->equippedClothing], name, sizeof(name));
         float reduction = GetClothingCoolingReduction(items[m->equippedClothing].type);
+        float cond = ClothesCondition(m->equippedClothing);
         const ContainerDef* pockets = GetContainerDef(items[m->equippedClothing].type);
+        DescTone tone = cond < CLOTHES_WORN ? DESC_WARN : cond < clothesFetchBelow ? DESC_SOFT_WARN : DESC_INFO;
         if (pockets)
-            DescAdd(d, DESC_INFO, "Clothing: %s (%.0f%% insulation, pockets %.1f/%.0f L)", name, reduction * 100.0f,
-                    ContainerContentsVolume(m->equippedClothing), pockets->capacityL);
+            DescAdd(d, tone, "Clothing: %s, %s %.0f%% (%.0f%% insulation, pockets %.1f/%.0f L)", name, ClothesLabel(cond), cond * 100.0f,
+                    reduction * 100.0f, ContainerContentsVolume(m->equippedClothing), pockets->capacityL);
         else
-            DescAdd(d, DESC_INFO, "Clothing: %s (%.0f%% insulation)", name, reduction * 100.0f);
+            DescAdd(d, tone, "Clothing: %s, %s %.0f%% (%.0f%% insulation)", name, ClothesLabel(cond), cond * 100.0f, reduction * 100.0f);
+    } else if (TownHomeOf((int)(m - movers)) >= 0) {
+        DescAdd(d, DESC_BAD, "Clothing: nothing on");   // a town person: a moodlet (clothes.h)
     } else if (!compact) {
         DescAdd(d, DESC_MUTED, "Clothing: none");
     }
@@ -1614,7 +1619,8 @@ void DescribeLot(int lot, DescLines* out) {
             break;
         }
         case LOT_FARM:
-        case LOT_BEET_FARM: {
+        case LOT_BEET_FARM:
+        case LOT_FLAX_FARM: {
             CropType crop = (CropType)TownFarmCrop(lot);
             bool open = TownLotOpen(lot);
             if (townOpenHour == 0 && townCloseHour == 24) DescAdd(out, DESC_GOOD, "Open round the clock");
@@ -1637,6 +1643,8 @@ void DescribeLot(int lot, DescLines* out) {
             else if (!CropWorthPlantingNow(crop)) DescAdd(out, DESC_INFO, "Too late to sow before winter");
             if (crop == CROP_SUGAR_BEET)
                 DescAdd(out, DESC_NORMAL, "Seed: %d, barn: %d sugar beet", TownLotStock(lot, ITEM_BEET_SEEDS), TownLotStock(lot, ITEM_SUGAR_BEET));
+            else if (crop == CROP_FLAX)
+                DescAdd(out, DESC_NORMAL, "Seed: %d, barn: %d flax fibre", TownLotStock(lot, ITEM_FLAX_SEEDS), TownLotStock(lot, ITEM_FLAX_FIBER));
             else
                 DescAdd(out, DESC_NORMAL, "Seed: %d, barn: %d wheat", TownLotStock(lot, ITEM_WHEAT_SEEDS), TownLotStock(lot, ITEM_WHEAT));
             for (int i = 0; i < L->wsCount; i++) {
@@ -1829,6 +1837,31 @@ void DescribeLot(int lot, DescLines* out) {
             if (TownKegBreweries() == 0) DescAdd(out, DESC_MUTED, "No brewery with keg vats: no kegs wanted");
             if (TownTapDiners() == 0) DescAdd(out, DESC_MUTED, "No diner with a keg tap: no kegs or cups wanted");
             if (TownLotCount(LOT_WOODLOT) == 0 && TownTotalStock(ITEM_LOG) == 0) DescAdd(out, DESC_MUTED, "No woodlot: planks need logs");
+            if (L->slack) DescAdd(out, DESC_MUTED, "Nothing to make now: its worker works elsewhere");
+            break;
+        }
+        case LOT_TAILOR: {
+            for (int i = 0; i < L->wsCount; i++) {
+                const Workshop* w = &workshops[L->ws[i]];
+                if (!w->active || (w->type != WORKSHOP_LOOM && w->type != WORKSHOP_TAILOR)) continue;
+                int nr = 0;
+                const Recipe* rec = GetRecipesForWorkshop(w->type, &nr);
+                for (int b = 0; b < w->billCount; b++) {
+                    int r = w->bills[b].recipeIdx;
+                    if (r < 0 || r >= nr) continue;
+                    const char* held = !w->bills[b].suspended ? "" : w->bills[b].suspendedNoStorage ? ", no room for it"
+                                     : rec[r].outputType == ITEM_LEATHER_VEST ? ", waiting for spare leather" : ", suspended";
+                    DescAdd(out, w->bills[b].suspended ? DESC_MUTED : DESC_NORMAL, "%s: %d done (until %d)%s", rec[r].name,
+                            w->bills[b].completedCount, w->bills[b].targetCount, held);
+                }
+            }
+            int fibre = TownLotStock(lot, ITEM_FLAX_FIBER), linen = TownLotStock(lot, ITEM_LINEN);
+            DescAdd(out, fibre + linen == 0 ? DESC_SOFT_WARN : DESC_NORMAL, "Flax fibre %d, linen %d here", fibre, linen);
+            int rack = TownLotStock(lot, ITEM_FLAX_TUNIC) + TownLotStock(lot, ITEM_LEATHER_VEST) + TownLotStock(lot, ITEM_LEATHER_COAT) + TownLotStock(lot, ITEM_GRASS_TUNIC);
+            DescAdd(out, rack == 0 ? DESC_WARN : DESC_NORMAL, "Clothes on the rack: %d (tunics until %d)", rack, townClothesTarget);
+            DescAdd(out, DESC_MUTED, "Put on so far: %ld; worn through %ld, thrown out worn %ld", clothesPutOn, clothesWornThrough, clothesThrownOut);
+            if (TownLotCount(LOT_FLAX_FARM) == 0 && TownTotalStock(ITEM_FLAX_FIBER) == 0) DescAdd(out, DESC_MUTED, "No flax farm: linen needs flax fibre");
+            if (TownLotCount(LOT_TANNERY) > 0) DescAdd(out, DESC_MUTED, "Leather to spare for vests: %s", TownSpareLeather() ? "yes" : "no (the shoes first)");
             if (L->slack) DescAdd(out, DESC_MUTED, "Nothing to make now: its worker works elsewhere");
             break;
         }

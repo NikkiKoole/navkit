@@ -14,6 +14,7 @@ void RebuildPostLoadState(void);
 #include "../entities/town.h"
 #include "../entities/social.h"
 #include "../entities/shoes.h"
+#include "../entities/clothes.h"
 #include "../entities/bottles.h"
 #include "../entities/places.h"
 #include "../world/mechanisms.h"
@@ -1620,6 +1621,7 @@ bool LoadWorld(const char* filename) {
     if (version >= V120_SOCIAL) fread(moverSocial, sizeof(float), moverCount, f);
     // Shoe wear (v142+), after the social need; older saves: new shoes
     ShoesResetAll();
+    ClothesResetAll();   // fetch state and counters (not saved); the wear is on the items
     BottlesResetAll();   // treat clocks and drink counts aren't saved (bottles.h)
     if (version >= V142_SHOES) fread(moverShoes, sizeof(float), moverCount, f);
     // Groups, places and memberships (v122+), after the social need; older saves: none
@@ -2056,6 +2058,10 @@ bool LoadWorld(const char* filename) {
         }
     }
     
+    // v146: clothes wear (clothes.h). A town from before it has nobody dressed: its residents
+    // get a part-worn flax tunic each, as newcomers do now (else all of them "Nothing to wear").
+    if (version < V146_CLOTHES) ClothesDressTown();
+
     // Rebuild spatial grids
     BuildMoverSpatialGrid();
     BuildItemSpatialGrid();

@@ -29,6 +29,7 @@
 #include "../entities/ladders.h"
 #include "../entities/tool_quality.h"
 #include "../entities/bottles.h"
+#include "../entities/clothes.h"
 #include "../world/pathfinding.h"
 #include "../world/biome.h"
 #include "../simulation/trees.h"
@@ -888,6 +889,16 @@ static const Setting settings[] = {
       "Town: cells walked in a pair of shoes before they are worn through (see 'town list' for cells walked a day).", NULL),
     SET_FLOAT("shoesFetchBelow", "New shoes below", "Town", shoesFetchBelow, 0.05f, 0.0f, 1.0f,
       "Town: a free person whose shoes are below this fetches a new pair from a tannery's shelf. Under 15% they are worn (mood), at 0 barefoot.", NULL),
+    SET_FLOAT("clothesLife", "Clothes life (days)", "Entities/Movers", clothesLifeDays, 1.0f, 0.0f, 400.0f,
+      "Game days a flax tunic lasts worn every day; a grass tunic half that, a pocket jacket 1.5x, a leather vest 2x, a leather coat 2.5x. Worn through it is thrown out: nothing on (no warmth; in a town a moodlet). 0 = clothes never wear.", NULL),
+    SET_FLOAT("clothesFetchBelow", "New clothes below", "Entities/Movers", clothesFetchBelow, 0.05f, 0.0f, 1.0f,
+      "Clothes below this are replaced: in a town a free person fetches a piece from a tailor's rack, elsewhere a fresh piece lying about at least as warm. The worn one is thrown out. Under 15% they are threadbare (a town moodlet).", NULL),
+    SET_INT("townClothesTarget", "Tunics on the rack", "Town", townClothesTarget, 1.0f, 0, 100,
+      "Town: a tailor sews flax tunics (two linen each) until this many clothes are in stores.", NULL),
+    SET_INT("townLinenTarget", "Linen woven ahead", "Town", townLinenTarget, 1.0f, 0, 100,
+      "Town: a tailor's loom weaves linen (three flax fibre each) until this many are in stores.", NULL),
+    SET_INT("townVestTarget", "Leather vests on the rack", "Town", townVestTarget, 1.0f, 0, 100,
+      "Town: a tailor sews leather vests (two leather each, they last twice a tunic) until this many are in stores, only from leather the tannery's shoes don't need (its shelves at their target and a leather more). 0 = none.", NULL),
     SET_INT("townSandwichTarget", "Cheese sandwiches on the shelf", "Town", townSandwichTarget, 0.5f, 0, 200,
       "Town: diners make cheese sandwiches (a loaf and a dairy's cheese each) until this many are in stores, beside the burgers. 0 = none.", NULL),
     SET_INT("cowMeat", "Meat per cow", "Town", cowMeatYield, 1.0f, 1, 200,

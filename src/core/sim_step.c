@@ -9,6 +9,7 @@
 #include "../entities/chase.h"
 #include "../entities/social.h"
 #include "../entities/shoes.h"
+#include "../entities/clothes.h"
 #include "../entities/trains.h"
 #include "../entities/widetrack.h"
 #include "../entities/belts.h"
@@ -57,6 +58,7 @@ void SimStep(float dt) {
     SocialTick();   // company: up in talks and games, down alone (social.h)
     SocialGoOutTick(dt);   // lonely movers go out for company (social.h)
     ShoesTick(dt);         // shoes wear by walking; a new pair from a tannery (shoes.h)
+    ClothesTick(dt);       // clothes wear while worn; a fresh piece from a tailor (clothes.h)
     PROFILE_END(Notice);
 
     PROFILE_BEGIN(Animals);

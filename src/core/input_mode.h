@@ -166,6 +166,8 @@ typedef enum {
     ACTION_DRAW_LOT_GLASS_KILN, // Draw > Town: a glass kiln (charcoal, glass, bottles; appended)
     ACTION_DRAW_LOT_WOODLOT,    // Draw > Town: a woodlot (a managed grove: logs; appended)
     ACTION_DRAW_LOT_WOODSHOP,   // Draw > Town: a woodshop (planks, kegs, wooden cups; appended)
+    ACTION_DRAW_LOT_FLAX_FARM,  // Draw > Town: a flax farm (flax fibre for the tailor; appended)
+    ACTION_DRAW_LOT_TAILOR,     // Draw > Town: a tailor (loom and bench: linen, tunics, vests; appended)
 } InputAction;
 
 // Current input state

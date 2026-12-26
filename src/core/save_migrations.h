@@ -10,7 +10,7 @@
 #include "../entities/mover.h"
 
 // Current save version (bump when save format changes)
-#define CURRENT_SAVE_VERSION 145
+#define CURRENT_SAVE_VERSION 146
 
 // Minimum supported save version (older saves are rejected)
 #define MIN_SAVE_VERSION 82
@@ -227,6 +227,11 @@ _Static_assert(offsetof(Item, firstChild) == ITEM_V107_SIZE, "Item v107 layout m
 // types); LOT_WOODLOT, LOT_WOODSHOP, WORKSHOP_KEG_TAP, the carpenter's Make Keg and Carve Cups and the
 // brewing vat's Fill Beer Keg and Fill Cola Keg appended (no other layout change).
 #define V145_KEGS 145
+// v146: clothes wear (clothes.h): a clothing item's wear lives in its Item.spoilageTimer (unused
+// for clothing before: older saves' clothes load as new); LOT_FLAX_FARM, LOT_TAILOR, ACT_PUT_ON_CLOTHES
+// and three moodlets appended (no layout change: an older build must not read lot kinds, a queue
+// step or moodlets it doesn't know). A town save from before it gets its residents dressed on load.
+#define V146_CLOTHES 146
 #define V127_ITEM_TYPE_COUNT 86
 #define V132_ITEM_TYPE_COUNT 87
 #define V136_ITEM_TYPE_COUNT 88

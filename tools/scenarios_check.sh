@@ -158,6 +158,8 @@ done <<'EOF'
 0   | 0 | --scenario townkiln
 # townkegs: a woodlot, a woodshop, a brewery with keg vats (a keg to start) and a diner with a keg tap (a tapping's cups); the check: a pine felled, planks sawn, a keg or cups made from them, a cola keg filled and tapped, draft drunk, a cup set down
 0   | 0 | --scenario townkegs
+# townclothing: a flax farm with ripe flax, a tailor (a cart of fibre) and a tannery with spare leather, clothes that last a day; the check: flax pulled, linen woven, a tunic sewn, a piece put on from the rack, clothes worn out
+0   | 0 | --scenario townclothing
 # field (field_gen.c): no movers; the check: the map as generated is one walkable piece
 0   | 0 | --set fieldRelief 1 --set fieldWater 2 --scenario field
 0   | 0 | --set fieldRelief 0 --set fieldWater 1 --scenario field

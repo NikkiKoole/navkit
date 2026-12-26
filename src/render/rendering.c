@@ -1223,7 +1223,8 @@ static bool GroundMoistureColor(int x, int y, int zSoil, Color* out) {
 // Farm view: picking a farm tool colours the soil by how fertile it is (its mix's fertility):
 // poor rust, fair straw, good green, rich deep green. Tilled plots are left alone (their crops).
 static bool FarmSoilViewOn(void) {
-    return inputAction == ACTION_WORK_FARM || inputAction == ACTION_DRAW_LOT_FARM || inputAction == ACTION_DRAW_LOT_BEET_FARM;
+    return inputAction == ACTION_WORK_FARM || inputAction == ACTION_DRAW_LOT_FARM || inputAction == ACTION_DRAW_LOT_BEET_FARM
+        || inputAction == ACTION_DRAW_LOT_FLAX_FARM;
 }
 
 static Color FertilityColor(int f) {

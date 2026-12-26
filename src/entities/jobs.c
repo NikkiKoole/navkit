@@ -32,6 +32,7 @@
 #include "../world/mechanisms.h"
 #include "../world/pumps.h"
 #include "widetrack.h"
+#include "clothes.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -3615,10 +3616,8 @@ JobRunResult RunJob_EquipClothing(Job* job, void* moverPtr, float dt) {
         float dx = mover->x - clothing->x;
         float dy = mover->y - clothing->y;
         if (dx * dx + dy * dy < PICKUP_RADIUS * PICKUP_RADIUS) {
-            // Drop old clothing if any
-            if (mover->equippedClothing >= 0) {
-                DropEquippedClothing(moverIdx);
-            }
+            // Off with the old: worn it is thrown out, else dropped
+            ClothesTakeOff(moverIdx);
 
             // Clear stockpile slot if clothing was in stockpile
             if (clothing->state == ITEM_IN_STOCKPILE) {
@@ -3646,12 +3645,15 @@ JobRunResult RunJob_EquipClothing(Job* job, void* moverPtr, float dt) {
 // Returns job ID if successful, -1 if no job available
 int WorkGiver_EquipClothing(int moverIdx) {
     Mover* m = &movers[moverIdx];
+    if (TownHomeOf(moverIdx) >= 0) return -1;   // town people fetch theirs from a tailor's rack (clothes.c)
 
     // Current clothing reduction (0.0 if naked)
     float currentReduction = 0.0f;
+    bool worn = false;
     if (m->equippedClothing >= 0 && m->equippedClothing < MAX_ITEMS
         && items[m->equippedClothing].active) {
         currentReduction = GetClothingCoolingReduction(items[m->equippedClothing].type);
+        worn = ClothesCondition(m->equippedClothing) < clothesFetchBelow;
     }
 
     int moverCellX = (int)(m->x / CELL_SIZE);
@@ -3659,8 +3661,9 @@ int WorkGiver_EquipClothing(int moverIdx) {
     int moverZ = (int)m->z;
 
     // Find best available clothing item (highest cooling reduction)
-    // Must be better than current by at least 0.1 to trigger upgrade
-    float minReduction = currentReduction + 0.1f;
+    // Must be better than current by at least 0.1 to trigger upgrade; worn clothes (clothes.h) are
+    // swapped for a piece at least as warm and at least half left
+    float minReduction = worn ? currentReduction - 0.001f : currentReduction + 0.1f;
     int bestIdx = -1;
     float bestReduction = 0.0f;
     int bestDistSq = 999999;
@@ -3674,6 +3677,7 @@ int WorkGiver_EquipClothing(int moverIdx) {
 
         float reduction = GetClothingCoolingReduction(items[i].type);
         if (reduction <= minReduction) continue;
+        if (worn && ClothesCondition(i) < 0.5f) continue;
 
         int ix = (int)(items[i].x / CELL_SIZE);
         int iy = (int)(items[i].y / CELL_SIZE);

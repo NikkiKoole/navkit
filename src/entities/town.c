@@ -22,6 +22,7 @@
 #include "../simulation/needs.h"
 #include "bottles.h"
 #include "../simulation/trees.h"
+#include "clothes.h"
 
 TownRoad townRoads[TOWN_MAX_ROADS];
 int townRoadCount = 0;
@@ -84,6 +85,8 @@ const char* TownLotKindName(LotKind k) {
         case LOT_GLASS_KILN: return "Glass Kiln";
         case LOT_WOODLOT: return "Woodlot";
         case LOT_WOODSHOP: return "Woodshop";
+        case LOT_FLAX_FARM: return "Flax Farm";
+        case LOT_TAILOR: return "Tailor";
         default: return "?";
     }
 }
@@ -111,6 +114,7 @@ void ClearTown(void) {
     townBeetHarvests = 0;
     townPeatDug = townSandDug = 0;
     townTreesFelled = townLogsFelled = 0;
+    townFlaxHarvests = 0;
 }
 
 static void TownNormRect(int* x1, int* y1, int* x2, int* y2) {
@@ -737,14 +741,17 @@ int TownFarmCrop(int lot) {
     if (lot < 0 || lot >= townLotHighWater || !townLots[lot].active) return CROP_NONE;
     if (townLots[lot].kind == LOT_FARM) return CROP_WHEAT;
     if (townLots[lot].kind == LOT_BEET_FARM) return CROP_SUGAR_BEET;
+    if (townLots[lot].kind == LOT_FLAX_FARM) return CROP_FLAX;
     return CROP_NONE;
 }
 
 // What a town farm's barn keeps: its crop's harvest
-static ItemType TownFarmHarvestItem(CropType crop) { return crop == CROP_SUGAR_BEET ? ITEM_SUGAR_BEET : ITEM_WHEAT; }
+static ItemType TownFarmHarvestItem(CropType crop) {
+    return crop == CROP_SUGAR_BEET ? ITEM_SUGAR_BEET : crop == CROP_FLAX ? ITEM_FLAX_FIBER : ITEM_WHEAT;
+}
 
-// Farm: a field (the farming designations: till, plant, tend, harvest) of wheat, or sugar beet on a
-// beet farm, behind a barn row along the road, a seed store in the front corner with a seed per
+// Farm: a field (the farming designations: till, plant, tend, harvest) of wheat, sugar beet on a
+// beet farm or flax on a flax farm, behind a barn row along the road, a seed store in the front corner with a seed per
 // field cell to start with, a compost corner at the back of the field
 static void TownFurnishFarm(TownLot* L) {
     int sx, sy, fields = 0;
@@ -790,7 +797,7 @@ static void TownFurnishFarm(TownLot* L) {
             fields++;
         }
     // Farmhands: on shift they work the field (tend, sow, harvest); off shift anyone idle helps
-    int perHand = crop == CROP_SUGAR_BEET ? TOWN_BEET_CELLS_PER_HAND : TOWN_FARM_CELLS_PER_HAND;
+    int perHand = crop == CROP_SUGAR_BEET ? TOWN_BEET_CELLS_PER_HAND : crop == CROP_FLAX ? TOWN_FLAX_CELLS_PER_HAND : TOWN_FARM_CELLS_PER_HAND;
     L->beds = (fields + perHand - 1) / perHand;
     if (L->beds < 1) L->beds = 1;
     for (int left = fields; left > 0; left -= ItemMaxStack(seed)) {
@@ -1806,6 +1813,106 @@ static void TownWoodshopTick(TownLot* L) {
     L->slack = !work;
 }
 
+// ---------------------------------------------------------------------------
+// Clothes (2026-12-26): a flax farm (TownFurnishFarm with flax) and a tailor
+// ---------------------------------------------------------------------------
+
+int townClothesTarget = 4;
+int townLinenTarget = 4;
+int townVestTarget = 2;
+int townFlaxHarvests = 0;
+
+int TownTailorMade(int itemType) {
+    return TownLotsMade(LOT_TAILOR, WORKSHOP_LOOM, itemType) + TownLotsMade(LOT_TAILOR, WORKSHOP_TAILOR, itemType);
+}
+
+// Leather the tanneries' cobblers can spare: their shoe shelves are at their target and the town
+// holds a vest's two leather and one more for the next pair. Without a tannery any leather is spare.
+bool TownSpareLeather(void) {
+    int tanneries = TownLotCount(LOT_TANNERY);
+    if (tanneries > 0 && TownStockAll(ITEM_SHOES) < townShoesTarget * tanneries) return false;
+    return TownUsableStock(ITEM_LEATHER, 1) >= (tanneries > 0 ? 3 : 2);
+}
+
+// Tailor: a loom and a tailor's bench on the back wall either side of the door, the flax fibre and
+// the linen left of the door (priority 7: the flax farm's barn is 4), the clothes rack right of it.
+// One worker: weaves linen (3 fibre, 1.2 h) until townLinenTarget, sews flax tunics (2 linen, 2 h)
+// until townClothesTarget are on the rack and, from leather the tannery can spare, leather vests
+// (2 leather, 2.5 h; they last twice as long) until townVestTarget. The leather stays in the
+// tannery's store until a vest is sewn. Slack while nothing can be made.
+static void TownFurnishTailor(TownLot* L) {
+    int w, d;
+    TownInsideSize(L, &w, &d);
+    int doorU = w / 2, looms = 0, benches = 0;
+    int rLinen = TownRecipeIndex(WORKSHOP_LOOM, "Weave Linen");
+    int rTunic = TownRecipeIndex(WORKSHOP_TAILOR, "Sew Flax Tunic"), rVest = TownRecipeIndex(WORKSHOP_TAILOR, "Sew Leather Vest");
+    for (int u = 0; u < w && (looms < 1 || benches < 1); u++) {
+        bool bench = looms >= 1;   // loom, then bench
+        int before = L->wsCount;
+        if (!TownLotWorkshopWide(L, u, d - 1, bench ? WORKSHOP_TAILOR : WORKSHOP_LOOM)) continue;
+        int ws = L->ws[before];
+        if (bench) {
+            if (rTunic >= 0) AddBill(ws, rTunic, BILL_DO_UNTIL_X, townClothesTarget);
+            if (rVest >= 0) AddBill(ws, rVest, BILL_DO_UNTIL_X, townVestTarget);
+            benches++;
+        } else {
+            if (rLinen >= 0) AddBill(ws, rLinen, BILL_DO_UNTIL_X, townLinenTarget);
+            looms++;
+        }
+        if (u + 1 < w) u++;   // it took the next cell along the wall (or one row in)
+    }
+    L->beds = looms && benches ? 1 : 0;
+    // Fibre and linen a cell each at least: in one shared store the fibre filled it and the loom's
+    // linen had nowhere to go (its bill stopped for want of room)
+    if (doorU >= 2) {
+        int before = L->storeCount;
+        TownLotStore(L, 0, 0, doorU - 2, 0, ITEM_FLAX_FIBER);
+        if (L->storeCount > before) SetStockpilePriority(L->stores[L->storeCount - 1], 7);
+        before = L->storeCount;
+        TownLotStore(L, doorU - 1, 0, doorU - 1, 0, ITEM_LINEN);
+        if (L->storeCount > before) SetStockpilePriority(L->stores[L->storeCount - 1], 7);
+    } else if (doorU == 1) {
+        static const ItemType cloth[] = { ITEM_FLAX_FIBER, ITEM_LINEN };
+        int before = L->storeCount;
+        TownLotStoreTypes(L, 0, 0, 0, 0, cloth, 2);
+        if (L->storeCount > before) SetStockpilePriority(L->stores[L->storeCount - 1], 7);
+    }
+    // The rack: clothes don't stack, so two rows right of the door where the back wall leaves room
+    static const ItemType clothes[] = { ITEM_FLAX_TUNIC, ITEM_LEATHER_VEST, ITEM_LEATHER_COAT, ITEM_GRASS_TUNIC };
+    if (doorU + 1 < w) {
+        int before = L->storeCount;
+        TownLotStoreTypes(L, doorU + 1, 0, w - 1, d >= 3 ? 1 : 0, clothes, 4);
+        if (L->storeCount > before) SetStockpilePriority(L->stores[L->storeCount - 1], 7);
+    }
+    L->fridge = -1;   // not a pantry
+    if (d >= 3) TownLotFurn(L, 0, 1, FURNITURE_TAP, MAT_GRANITE);   // the staff's, left of the door one row in
+}
+
+// The tailor's "until"s, the vest bill while leather is spare, and whether anything can be made
+static void TownTailorTick(TownLot* L) {
+    bool spare = TownSpareLeather(), work = false;
+    for (int i = 0; i < L->wsCount; i++) {
+        Workshop* w = &workshops[L->ws[i]];
+        if (!w->active || (w->type != WORKSHOP_LOOM && w->type != WORKSHOP_TAILOR)) continue;
+        if (w->assignedCrafter >= 0) work = true;
+        int nr = 0;
+        const Recipe* rec = GetRecipesForWorkshop(w->type, &nr);
+        for (int b = 0; b < w->billCount; b++) {
+            Bill* bill = &w->bills[b];
+            if (bill->recipeIdx < 0 || bill->recipeIdx >= nr) continue;
+            const Recipe* r = &rec[bill->recipeIdx];
+            if (bill->mode == BILL_DO_UNTIL_X)
+                bill->targetCount = r->outputType == ITEM_LINEN ? townLinenTarget
+                                  : r->outputType == ITEM_LEATHER_VEST ? townVestTarget : townClothesTarget;
+            if (r->outputType == ITEM_LEATHER_VEST && !bill->suspendedNoStorage) bill->suspended = !spare;
+            // Units, not stacks: the loom drops linen one at a time and a tunic takes a stack of two;
+            // its own worker stacks them (the town's haulers were busy elsewhere for days)
+            if (!bill->suspended && ShouldBillRun(w, bill) && TownUsableStock(r->inputType, 1) >= r->inputCount) work = true;
+        }
+    }
+    L->slack = !work;
+}
+
 // Diner: counters along the back wall (Make Burger: a loaf and a cooked meat -> a burger, until
 // townBurgerTarget), the bread and meat store left of the door (priority 8: both come here first
 // from the bakery's shelf and the butcher's store), the burger shelf right of it on fridges (people
@@ -2158,6 +2265,7 @@ int TownAddLot(LotKind kind, int x1, int y1, int x2, int y2, int z, const char**
     else if (kind == LOT_GLASS_KILN) TownFurnishGlassKiln(L);
     else if (kind == LOT_WOODLOT) TownFurnishWoodlot(L);
     else if (kind == LOT_WOODSHOP) TownFurnishWoodshop(L);
+    else if (kind == LOT_TAILOR) TownFurnishTailor(L);
     else TownFurnishFarm(L);
     if (kind == LOT_GLASS_KILN && L->wsCount == 0) {
         TownRemoveLot(slot);
@@ -2167,6 +2275,11 @@ int TownAddLot(LotKind kind, int x1, int y1, int x2, int y2, int z, const char**
     if (kind == LOT_WOODSHOP && L->wsCount < 2) {
         TownRemoveLot(slot);
         *why = "no room inside for the 3x3 sawmill and bench either side of the aisle (try 9x7)";
+        return -1;
+    }
+    if (kind == LOT_TAILOR && L->wsCount < 2) {
+        TownRemoveLot(slot);
+        *why = "no room on the back wall for a loom and a tailor's bench either side of the door (try 7x6)";
         return -1;
     }
     return slot;
@@ -2330,6 +2443,7 @@ static int TownGiveHome(int moverIdx) {
             if (townFurnOwner[L->furn[i]] != TOWN_OWNER_NOBODY) continue;
             townFurnOwner[L->furn[i]] = (short)moverIdx;
             townHome[moverIdx] = (short)l;
+            ClothesDress(moverIdx);   // town people arrive dressed (part worn, clothes.h)
             return l;
         }
     }
@@ -2671,6 +2785,7 @@ int TownHayGrass(int x, int y, int z) {
 void TownNoteHarvest(int x, int y, int z) {
     int lot = TownLotAt(x, y, z);
     if (lot >= 0 && townLots[lot].kind == LOT_BEET_FARM) { townBeetHarvests++; return; }   // no straw from beets
+    if (lot >= 0 && townLots[lot].kind == LOT_FLAX_FARM) { townFlaxHarvests++; return; }   // nor from flax
     if (lot < 0 || townLots[lot].kind != LOT_FARM) return;
     townHarvests++;
     // The wheat's stalks: one stack per harvest, for the farm's compost pile
@@ -2945,6 +3060,7 @@ void TownTick(float dt) {
         if (L->kind == LOT_GLASS_KILN) TownGlassKilnTick(L);
         if (L->kind == LOT_WOODLOT) TownWoodlotTick(L);
         if (L->kind == LOT_WOODSHOP) TownWoodshopTick(L);
+        if (L->kind == LOT_TAILOR) TownTailorTick(L);
         // A butcher per pasture, up to two (2026-12-18): two pastures' culls were ~22 hours of a
         // butcher's work a cow and the raw meat rotted; with one pasture a second sat idle
         if (L->kind == LOT_BUTCHER && L->wsCount > 0) L->beds = TownLotCount(LOT_PASTURE) >= 2 ? 2 : 1;

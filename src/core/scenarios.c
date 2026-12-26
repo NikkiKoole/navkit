@@ -39,6 +39,7 @@
 #include "../entities/activity.h"
 #include "../entities/town.h"
 #include "../entities/bottles.h"
+#include "../entities/clothes.h"
 #include "../entities/action_queue.h"
 #include "../entities/throwing.h"
 #include "../entities/places.h"
@@ -73,6 +74,8 @@ typedef struct {
     int townBottleTarget, townGlassTarget, townCharcoalTarget, townPitStock;   // town.c: the glass kiln
     int townLogStock, townPlankTarget, townKegsPerBrewery, townCupsPerDiner, townFullKegTarget, townDraftRefill;   // town.c: kegs and cups
     float townWoodlotGrowth, cupWearRate, kegWearRate;
+    int townClothesTarget, townLinenTarget, townVestTarget;   // town.c: the tailor
+    float clothesLifeDays, clothesFetchBelow;                 // clothes.c: every lens
 } ScenarioSettings;
 
 static ScenarioSettings savedSettings;
@@ -106,7 +109,8 @@ static void SnapshotOrRestoreSettings(void) {
                                            townBeerTarget, townColaTarget, townBottleCrate, bottleWalkCells, bottleTreatGapGH, bottleBreakRate,
                                            townBottleTarget, townGlassTarget, townCharcoalTarget, townPitStock,
                                            townLogStock, townPlankTarget, townKegsPerBrewery, townCupsPerDiner, townFullKegTarget, townDraftRefill,
-                                           townWoodlotGrowth, cupWearRate, kegWearRate};
+                                           townWoodlotGrowth, cupWearRate, kegWearRate,
+                                           townClothesTarget, townLinenTarget, townVestTarget, clothesLifeDays, clothesFetchBelow};
         haveSavedSettings = true;
         return;
     }
@@ -169,6 +173,11 @@ static void SnapshotOrRestoreSettings(void) {
     townWoodlotGrowth = savedSettings.townWoodlotGrowth;
     cupWearRate = savedSettings.cupWearRate;
     kegWearRate = savedSettings.kegWearRate;
+    townClothesTarget = savedSettings.townClothesTarget;
+    townLinenTarget = savedSettings.townLinenTarget;
+    townVestTarget = savedSettings.townVestTarget;
+    clothesLifeDays = savedSettings.clothesLifeDays;
+    clothesFetchBelow = savedSettings.clothesFetchBelow;
 }
 
 // The startup map: 32x32x16, z=0 natural dirt with tall grass, air above (walk on z=1).
@@ -6031,6 +6040,86 @@ static bool TownKegsCheck(char* why, int whyLen) {
     return true;
 }
 
+// townclothing: clothes wear and the tailor (gameplay/autarky-chains.md "Clothes wear, a flax farm
+// and a tailor"): a flax farm with ripe flax, a tailor with a first cart of flax fibre, a tannery with
+// spare leather (its shoe shelf full), three homes, six people without needs, a 45 s day, clothes that
+// last a game day. People arrive dressed (part worn); the farmhand pulls the flax, haulers carry the
+// fibre to the tailor, who weaves linen and sews tunics; people whose clothes wear thin walk to the
+// rack and put a fresh piece on, the worn one thrown out.
+static int townClothFarm = -1, townClothTailor = -1, townClothTannery = -1;
+static void SetupTownClothing(void) {
+    hungerEnabled = thirstEnabled = energyEnabled = bladderEnabled = false;
+    animalRespawnEnabled = false;
+    endlessMoverMode = false;
+    weatherEnabled = false;
+    seasonalAmplitude = 0;
+    dayLength = 45.0f;                 // 3000 ticks are 27 game hours
+    dayNumber = 1;
+    timeOfDay = 6.0f;
+    clothesLifeDays = 1.0f;            // a tunic a day: worn thin within the run
+    townClothesTarget = 4;
+    TownAddRoad(0, 1, gridWidth - 1, 3, 1, NULL);
+    TownAddLot(LOT_HOME, 1, 4, 7, 9, 1, NULL);
+    TownAddLot(LOT_HOME, 8, 4, 14, 9, 1, NULL);
+    townClothFarm = TownAddLot(LOT_FLAX_FARM, 15, 4, 20, 8, 1, NULL);   // 21 cells: one farmhand
+    townClothTailor = TownAddLot(LOT_TAILOR, 22, 4, 28, 10, 1, NULL);
+    townClothTannery = TownAddLot(LOT_TANNERY, 29, 4, 35, 10, 1, NULL);
+    TownAddLot(LOT_HOME, 36, 4, 42, 9, 1, NULL);
+    if (townClothFarm < 0 || townClothTailor < 0 || townClothTannery < 0) return;
+    const TownLot* F = &townLots[townClothFarm];
+    for (int y = F->y1; y <= F->y2; y++)
+        for (int x = F->x1; x <= F->x2; x++) {
+            if (!HasFarmDesignation(x, y, 1)) continue;
+            CancelDesignation(x, y, 1);   // tilled and grown already
+            FarmCell* fc = &FARM_MUT(x, y, 1);
+            fc->tilled = 1;
+            fc->fertility = 200;
+            fc->weedLevel = 0;
+            fc->desiredCropType = CROP_FLAX;
+            fc->cropType = CROP_FLAX;
+            fc->growthStage = CROP_STAGE_RIPE;
+            farmActiveCells++;
+        }
+    TownBrewStock(townClothTailor, ITEM_FLAX_FIBER, 6);   // a first cart: two linen while the flax is pulled
+    TownBrewStock(townClothTannery, ITEM_LEATHER, 3);      // a vest's and one more for shoes
+    TownBrewStock(townClothTannery, ITEM_SHOES, townShoesTarget);
+    BuildEntrances();
+    BuildGraph();
+    InvalidateLighting(); InvalidateRooms();
+    for (int i = 0; i < 6; i++) SpawnMoverAt(3 + i * 7, 2, 1);
+    currentViewZ = 1;
+    AddMessage("Town clothing: a flax farm with ripe flax, a tailor, a tannery with spare leather; clothes wear thin in a day", GREEN);
+}
+
+static void TownClothingPrintStats(void) {
+    if (townClothTailor < 0) { printf("Town clothing: a lot was refused\n"); return; }
+    int dressed = 0, n = 0;
+    float sum = 0.0f;
+    for (int i = 0; i < moverCount; i++) {
+        if (!movers[i].active) continue;
+        n++;
+        int c = movers[i].equippedClothing;
+        if (c >= 0 && items[c].active) { dressed++; sum += ClothesCondition(c); }
+    }
+    printf("Town clothing: day %d %.1f h, %d flax harvests, woven %d linen, sewn %d tunics + %d vests; %d on the rack; "
+           "%ld put on, %ld worn through, %ld thrown out worn; %d of %d dressed (average %.0f%%)\n",
+           dayNumber, timeOfDay, townFlaxHarvests, TownTailorMade(ITEM_LINEN), TownTailorMade(ITEM_FLAX_TUNIC), TownTailorMade(ITEM_LEATHER_VEST),
+           TownLotStock(townClothTailor, ITEM_FLAX_TUNIC) + TownLotStock(townClothTailor, ITEM_LEATHER_VEST),
+           clothesPutOn, clothesWornThrough, clothesThrownOut, dressed, n, dressed ? 100.0f * sum / dressed : 0.0f);
+}
+
+static bool TownClothingCheck(char* why, int whyLen) {
+    if (townClothFarm < 0 || townClothTailor < 0 || townClothTannery < 0) { snprintf(why, (size_t)whyLen, "a lot was refused"); return false; }
+    if (townFlaxHarvests < 1) { snprintf(why, (size_t)whyLen, "no flax pulled"); return false; }
+    if (TownTailorMade(ITEM_LINEN) < 2) { snprintf(why, (size_t)whyLen, "%d linen woven", TownTailorMade(ITEM_LINEN)); return false; }
+    if (TownTailorMade(ITEM_FLAX_TUNIC) < 1) { snprintf(why, (size_t)whyLen, "no tunic sewn"); return false; }
+    if (clothesPutOn < 1) { snprintf(why, (size_t)whyLen, "nobody put on a piece from the rack"); return false; }
+    if (clothesThrownOut + clothesWornThrough < 1) { snprintf(why, (size_t)whyLen, "no clothes worn out"); return false; }
+    int v = RunStateAudit(false);
+    if (v != 0) { RunStateAudit(true); snprintf(why, (size_t)whyLen, "state audit: %d violations", v); return false; }
+    return true;
+}
+
 // ---------------------------------------------------------------------------
 // field: the field game's map (field_gen.c) as a scenario, for checks: settings fieldRelief and
 // fieldWater pick the kind. Prints the soils, plants, trees, water and walkable areas; the check
@@ -8752,6 +8841,8 @@ static const Scenario scenarios[] = {
                    NULL,        SetupTownKiln, NULL, TownKilnPrintStats, TownKilnCheck, 56, 24},
     {"townkegs", "Town: a woodlot, a woodshop, a brewery with keg vats and a diner with a keg tap: a pine felled, planks sawn, a keg or cups made, a keg filled with cola and tapped, draft drunk, the cups set down (gameplay/autarky-chains.md)",
                    NULL,        SetupTownKegs, NULL, TownKegsPrintStats, TownKegsCheck, 60, 24},
+    {"townclothing", "Town: a flax farm with ripe flax, a tailor and a tannery with spare leather, clothes that wear thin in a day: flax pulled, linen woven, tunics sewn, worn clothes swapped at the rack (gameplay/autarky-chains.md)",
+                   NULL,        SetupTownClothing, NULL, TownClothingPrintStats, TownClothingCheck, 48, 24},
     {"townbutcher", "Town: a pasture 3 head past its keep, a butcher and two homes: the town culls spare bulls then the oldest cow, while it wants meat (gameplay/autarky-chains.md)",
                    NULL,        SetupTownButcher, TownButcherTickStats, TownButcherPrintStats, TownButcherCheck, 44, 24},
     {"townhay", "Town: mid-autumn, a grazed-down pasture and a farm with ripe wheat: harvest straw goes to the pasture's hay store, the trough is filled from it (gameplay/autarky-chains.md)",

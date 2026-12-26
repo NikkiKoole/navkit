@@ -46,6 +46,7 @@ typedef enum {            // append only: saves store the number
     ACT_PUT_ON_SHOES,     // the pair this queue picked up goes on the mover's feet (shoes.h)
     ACT_DRINK,            // the drink in hand (a bottle this queue picked up), drinkingDurationGH,
                           // where the mover is; its empty bottle is set down (bottles.h)
+    ACT_PUT_ON_CLOTHES,   // the clothing this queue picked up goes on the body, the old off (clothes.h)
     ACT_TYPE_COUNT
 } ActionType;
 

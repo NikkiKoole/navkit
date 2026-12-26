@@ -24,7 +24,7 @@
 typedef struct { int x1, y1, x2, y2, z; } TownRoad;   // z = the walking level on it
 
 // Saved as a number: append only. LOT_WORK is the bakery.
-typedef enum { LOT_HOME, LOT_WORK, LOT_MILL, LOT_FARM, LOT_GRANARY, LOT_BARRACKS, LOT_TOILETS, LOT_MARKET, LOT_PASTURE, LOT_BUTCHER, LOT_DINER, LOT_DAIRY, LOT_TANNERY, LOT_BREWERY, LOT_BEET_FARM, LOT_PEAT_PIT, LOT_SAND_PIT, LOT_GLASS_KILN, LOT_WOODLOT, LOT_WOODSHOP, LOT_KIND_COUNT } LotKind;
+typedef enum { LOT_HOME, LOT_WORK, LOT_MILL, LOT_FARM, LOT_GRANARY, LOT_BARRACKS, LOT_TOILETS, LOT_MARKET, LOT_PASTURE, LOT_BUTCHER, LOT_DINER, LOT_DAIRY, LOT_TANNERY, LOT_BREWERY, LOT_BEET_FARM, LOT_PEAT_PIT, LOT_SAND_PIT, LOT_GLASS_KILN, LOT_WOODLOT, LOT_WOODSHOP, LOT_FLAX_FARM, LOT_TAILOR, LOT_KIND_COUNT } LotKind;
 // LOT_TOILETS: a public toilet building (workplaces have none: their staff walk there).
 // LOT_MARKET: a supermarket: bread shelves; while a town has one, every loaf goes there (home
 // fridges stop storing bread) and people pick theirs up there (free for now)
@@ -62,16 +62,22 @@ typedef enum { LOT_HOME, LOT_WORK, LOT_MILL, LOT_FARM, LOT_GRANARY, LOT_BARRACKS
 // the kegs and cups need, makes kegs until the town has townKegsPerBrewery a brewery (that fills
 // kegs) and carves cups until it has townCupsPerDiner a diner (with a keg tap); a log store and a
 // plank store by the door. Kegs go to a brewery's keg rack, cups to a diner's cup rack.
+// LOT_FLAX_FARM: a farm as LOT_FARM, flax instead of wheat: flax fibre in its barn (and seed).
+// LOT_TAILOR: a loom and a tailor's bench on the back wall: weaves flax fibre into linen until
+// townLinenTarget, sews flax tunics until townClothesTarget and, from leather the tannery's shoes
+// don't need, leather vests until townVestTarget; the fibre and linen left of the door, the clothes
+// rack right of it: people whose clothes wear thin come and take a piece (clothes.h).
 // LOT_DAIRY: clay pots on a chilled shelf left of the door; its worker takes one to a pasture's cow
 // that gives milk (after a calf) and brings it back full; counters along the back wall make cheese
 // from the milk until townCheeseTarget, a chilled cheese shelf right of the door (people pick it up).
-#define TownIsFarm(k) ((k) == LOT_FARM || (k) == LOT_BEET_FARM)   // a field: farm designations, a barn, seed, compost
+#define TownIsFarm(k) ((k) == LOT_FARM || (k) == LOT_BEET_FARM || (k) == LOT_FLAX_FARM)   // a field: farm designations, a barn, seed, compost
 #define TownIsPit(k) ((k) == LOT_PEAT_PIT || (k) == LOT_SAND_PIT)   // an open pit: a seam to dig, a store
-#define TownIsWorkplace(k) ((k) == LOT_WORK || (k) == LOT_MILL || TownIsFarm(k) || (k) == LOT_PASTURE || (k) == LOT_BUTCHER || (k) == LOT_DINER || (k) == LOT_DAIRY || (k) == LOT_TANNERY || (k) == LOT_BREWERY || TownIsPit(k) || (k) == LOT_GLASS_KILN || (k) == LOT_WOODLOT || (k) == LOT_WOODSHOP)   // jobs, opening hours
+#define TownIsWorkplace(k) ((k) == LOT_WORK || (k) == LOT_MILL || TownIsFarm(k) || (k) == LOT_PASTURE || (k) == LOT_BUTCHER || (k) == LOT_DINER || (k) == LOT_DAIRY || (k) == LOT_TANNERY || (k) == LOT_BREWERY || TownIsPit(k) || (k) == LOT_GLASS_KILN || (k) == LOT_WOODLOT || (k) == LOT_WOODSHOP || (k) == LOT_TAILOR)   // jobs, opening hours
 #define TOWN_FARM_CELLS_PER_HAND 16   // a farmhand per 16 cells: at 24 (4 hands for a 93-cell field) the compost waited, spreading is the last farm job
 // A beet farm: a farmhand per 24 cells. At 16 the smallest lot (5x5, 17 cells) took two, and a
 // 32-cell field grew twice the beets the cola used (2026-12-26): a 6x5 lot (22 cells) is one hand
 #define TOWN_BEET_CELLS_PER_HAND 24
+#define TOWN_FLAX_CELLS_PER_HAND 24   // a flax farm as the beet farm: a 6x5 lot is one hand
 typedef enum { SIDE_N, SIDE_E, SIDE_S, SIDE_W } TownSide;
 
 typedef struct {
@@ -89,7 +95,7 @@ typedef struct {
     int supplyX, supplyY;    // bakery / mill: where flour / wheat from outside town is delivered
     int supplyItem;          // the delivered stack (-1 none; checked before use)
     int keep;                // pastures: the herd the butcher culls down to (0 = from the grass, TownPastureKeep; saved v137)
-    bool slack;              // pits, glass kilns, woodlots, woodshops: nothing to do on shift, its workers work anywhere (TownTick; not saved)
+    bool slack;              // pits, glass kilns, woodlots, woodshops, tailors: nothing to do on shift, its workers work anywhere (TownTick; not saved)
 } TownLot;
 
 extern TownRoad townRoads[TOWN_MAX_ROADS];
@@ -218,6 +224,13 @@ int  TownKegBreweries(void);                      // breweries with keg vats
 int  TownTapDiners(void);                         // diners with a keg tap
 int  TownWoodMade(int itemType);                  // planks, kegs or cups the woodshops made so far (their bills)
 int  TownKegsFilled(int itemType);                // beer or cola kegs the breweries filled so far
+// Clothes (2026-12-26): the flax farm and the tailor
+extern int townClothesTarget;                     // setting: flax tunics a tailor sews up to (on the racks)
+extern int townLinenTarget;                       // setting: linen a tailor's loom weaves ahead
+extern int townVestTarget;                        // setting: leather vests a tailor sews from spare leather up to
+extern int townFlaxHarvests;                      // flax harvests on town flax farms (not saved)
+int  TownTailorMade(int itemType);                // linen, tunics or vests the tailors made so far (their bills)
+bool TownSpareLeather(void);                      // leather the tanneries' shoes don't need (a vest's worth and one more)
 extern int townCheeseTarget;                      // setting: cheese a dairy makes up to
 extern int townSmokedTarget;                      // setting: smoked meat the smokehouse makes up to
 extern int townBreadDays;                         // setting: days of bread the bakeries keep in stock

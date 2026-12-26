@@ -29,6 +29,7 @@
 #include <stdarg.h>
 #include "../simulation/floordirt.h"
 #include "shoes.h"
+#include "clothes.h"
 #include "bottles.h"
 
 MoverQueue moverQueues[MAX_MOVERS];
@@ -329,6 +330,17 @@ static StepResult QStepPutOnShoes(int moverIdx, MoverAction* a) {
     QLetGoOfHeld(moverIdx, it);
     q->heldItem = -1;
     ShoesPutOn(moverIdx, it);
+    return STEP_DONE;
+}
+
+static StepResult QStepPutOnClothes(int moverIdx, MoverAction* a) {
+    (void)a;
+    MoverQueue* q = &moverQueues[moverIdx];
+    int it = q->heldItem;
+    if (!QItemValid(it) || !ItemIsClothing(items[it].type)) return STEP_FAILED;
+    QLetGoOfHeld(moverIdx, it);
+    q->heldItem = -1;
+    ClothesPutOn(moverIdx, it);
     return STEP_DONE;
 }
 
@@ -641,6 +653,7 @@ void QueueTick(int moverIdx) {
             case ACT_RIDE_WIDE:    r = QStepRideWide(moverIdx, a); break;
             case ACT_PUT_ON_SHOES: r = QStepPutOnShoes(moverIdx, a); break;
             case ACT_DRINK:        r = QStepDrink(moverIdx, a); break;
+            case ACT_PUT_ON_CLOTHES: r = QStepPutOnClothes(moverIdx, a); break;
             default: break;
         }
         if (r == STEP_RUNNING) return;
@@ -677,6 +690,7 @@ const char* QueueStepName(int moverIdx) {
         case ACT_TIDY:         return "Tidying up";
         case ACT_PUT_ON_SHOES: return "Putting on new shoes";
         case ACT_DRINK:        return "Drinking";
+        case ACT_PUT_ON_CLOTHES: return "Putting on new clothes";
         case ACT_USE_FURNITURE: return TextFormat("Going to the %s", what);
         case ACT_RIDE_WIDE:
             switch (WideRideState(moverIdx)) {
@@ -714,6 +728,7 @@ static const char* StepLabel(const MoverAction* a) {
         case ACT_TIDY:         return "Tidy";
         case ACT_PUT_ON_SHOES: return "Shoes";
         case ACT_DRINK:        return "Drink";
+        case ACT_PUT_ON_CLOTHES: return "Clothes";
         case ACT_RIDE_WIDE:    return TextFormat("Ride %d>%d", a->target, a->pad);
         case ACT_USE_FURNITURE: return a->pad == NEED_USE_SLEEP ? "Sleep" : a->pad == NEED_USE_TOILET ? "Toilet" : "Drink";
         default:          return "?";

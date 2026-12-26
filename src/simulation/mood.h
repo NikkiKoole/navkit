@@ -75,6 +75,11 @@ typedef enum {
     MOODLET_BEER,            // +2  a beer after dark
     MOODLET_BEER_IN_COMPANY, // +3  a beer after dark with someone
 
+    // Clothes (clothes.h; append only)
+    MOODLET_WORN_CLOTHES,    // -0.5 clothes nearly worn through (while it lasts)
+    MOODLET_NO_CLOTHES,      // -1.5 nothing on (while it lasts)
+    MOODLET_NEW_CLOTHES,     // +1  put on a fresh piece
+
     MOODLET_TYPE_COUNT
 } MoodletType;
 
