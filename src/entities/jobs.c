@@ -4884,7 +4884,6 @@ static bool TryAssignItemToMover(int itemIdx, int spIdx, int slotX, int slotY, b
 // Core haulability check — single source of truth for all haul paths.
 // Call sites add their own context-specific checks (z-level, type/material matching) after.
 static bool IsItemHaulable(Item* item, int itemIdx) {
-    (void)itemIdx;
     if (!item->active) return false;
     if (item->reservedBy != -1) return false;
     if (item->state != ITEM_ON_GROUND) return false;
@@ -4898,7 +4897,7 @@ static bool IsItemHaulable(Item* item, int itemIdx) {
     int cellZ = (int)(item->z);
     if (!IsCellWalkableAt(cellZ, cellY, cellX)) return false;
     if (!IsExplored(cellX, cellY, cellZ)) return false;
-    if (IsPassiveWorkshopWorkTile(cellX, cellY, cellZ)) return false;
+    if (PassiveWorkshopHoldsItem(itemIdx)) return false;
     return true;
 }
 
@@ -4918,7 +4917,7 @@ void ExplainHaul(int itemIdx, char* buf, int len) {
     else if (!IsItemInGatherZone(item->x, item->y, cz)) no = "outside the gather zone";
     else if (!IsCellWalkableAt(cz, cy, cx)) no = "its cell is not walkable";
     else if (!IsExplored(cx, cy, cz)) no = "its cell is unexplored";
-    else if (IsPassiveWorkshopWorkTile(cx, cy, cz)) no = "on a passive workshop's work tile";
+    else if (PassiveWorkshopHoldsItem(itemIdx)) no = "an input of the passive workshop it lies on";
     if (no) { snprintf(buf + at, len - at, "not haulable: %s", no); return; }
     int slotX, slotY;
     int sp = FindStockpileForItem(item->type, item->material, &slotX, &slotY);
@@ -6803,7 +6802,7 @@ static bool PassiveInputsObtainable(const Workshop* ws, const Recipe* recipe) {
             if (item->state != ITEM_ON_GROUND && item->state != ITEM_IN_STOCKPILE && item->state != ITEM_CARRIED) continue;
             if (item->state != ITEM_CARRIED && !WorkshopTakesInputFrom(ws, j)) continue;
             if (item->state == ITEM_ON_GROUND && (int)item->z == ws->z && (int)(item->x / CELL_SIZE) != ws->workTileX
-                && IsPassiveWorkshopWorkTile((int)(item->x / CELL_SIZE), (int)(item->y / CELL_SIZE), (int)item->z)) continue;   // another vat's
+                && PassiveWorkshopHoldsItem(j)) continue;   // another vat's
             have += item->stackCount;
         }
         if (have < want) return false;
@@ -6898,8 +6897,8 @@ int WorkGiver_DeliverToPassiveWorkshop(int moverIdx) {
                 if (!IsCellWalkableAt((int)item->z, cellY, cellX)) continue;
                 if (!IsExplored(cellX, cellY, (int)item->z)) continue;
 
-                // Skip items on passive workshop work tiles (they're in use or waiting for ignition)
-                if (IsPassiveWorkshopWorkTile(cellX, cellY, (int)item->z)) continue;
+                // Skip what a passive workshop uses where it lies (in use or waiting for ignition)
+                if (PassiveWorkshopHoldsItem(j)) continue;
 
                 // Skip items already on the work tile — they're already delivered
                 if (cellX == ws->workTileX && cellY == ws->workTileY && (int)item->z == ws->z) continue;
