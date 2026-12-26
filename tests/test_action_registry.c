@@ -169,7 +169,7 @@ describe(tool_places) {
                     char k = ToolKey(tools[i]);
                     bool clash = !k && n <= 18;   // 26 letters less 8 kept for tabs and e f i
                     for (int t = TOOLTAB_BUILD; t < TOOLTAB_COUNT; t++) if (k == ToolTabKey((ToolTab)t)) clash = true;
-                    for (int j = 0; j < i; j++) if (ToolKey(tools[j]) == k) clash = true;
+                    for (int j = 0; j < i; j++) if (k && ToolKey(tools[j]) == k) clash = true;   // keyless ones (past 18) don't share a key
                     if (clash) {
                         printf("  %s / %s: %s has key '%c'\n", ToolTabName((ToolTab)tab), groups[g] ? groups[g] : "Other",
                                GetActionDef(tools[i])->name, k ? k : '-');

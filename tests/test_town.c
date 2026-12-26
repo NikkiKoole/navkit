@@ -961,7 +961,7 @@ describe(town_brewery) {
         int mb = StoreAllowing(&townLots[market], ITEM_BEER);
         expect(db >= 0 && dc >= 0 && db != dc && mb >= 0 && stockpiles[mb].allowedTypes[ITEM_COLA]);
         expect(!stockpiles[mb].allowedTypes[ITEM_BREAD]);
-        expect(stockpiles[db].priority > stockpiles[mb].priority);   // the diner is stocked first
+        expect(stockpiles[db].priority > stockpiles[mb].priority);   // the diner is stocked first (with a keg tap too, until the town has kegs)
         const Stockpile* sp = &stockpiles[dc];
         expect(CAPABILITY(sp->x, sp->y, 1) & CAP_COLD_STORAGE);
     }
@@ -1357,6 +1357,354 @@ describe(town_glass_kiln) {
     }
 }
 
+static int WorkshopOfType(const TownLot* L, WorkshopType type, int nth) {
+    for (int i = 0; i < L->wsCount; i++)
+        if (workshops[L->ws[i]].active && workshops[L->ws[i]].type == type && nth-- == 0) return L->ws[i];
+    return -1;
+}
+
+static int CountCellsIn(const TownLot* L, CellType c) {
+    int n = 0;
+    for (int y = L->y1; y <= L->y2; y++)
+        for (int x = L->x1; x <= L->x2; x++) n += GRID(x, y, L->z) == c;
+    return n;
+}
+
+static int ItemAt(int x, int y, ItemType type) {
+    for (int i = 0; i < itemHighWaterMark; i++)
+        if (items[i].active && items[i].type == type && (int)(items[i].x / CELL_SIZE) == x && (int)(items[i].y / CELL_SIZE) == y) return i;
+    return -1;
+}
+
+static void DeleteAll(ItemType type) {
+    for (int i = 0; i < itemHighWaterMark; i++) if (items[i].active && items[i].type == type) DeleteItem(i);
+}
+
+// The keg town of most tests below: a road along y 10-12, a woodlot, a woodshop, a brewery with keg
+// vats, a diner with a keg tap
+static int kegWoodlot, kegShop, kegBrew, kegDiner;
+static void SetupKegTown(void) {
+    SetupTown();
+    gameMode = GAME_MODE_SANDBOX;
+    InitDesignations();
+    TownAddRoad(0, 10, 39, 12, 1, NULL);
+    TownAddRoad(0, 22, 39, 22, 1, NULL);   // a second street for lots y 23 on
+    kegWoodlot = TownAddLot(LOT_WOODLOT, 1, 13, 7, 19, 1, NULL);   // 7x7
+    kegShop = TownAddLot(LOT_WOODSHOP, 8, 13, 16, 19, 1, NULL);    // 9x7
+    kegBrew = TownAddLot(LOT_BREWERY, 17, 13, 25, 19, 1, NULL);    // 9x7
+    kegDiner = TownAddLot(LOT_DINER, 26, 13, 34, 20, 1, NULL);     // 9x8
+}
+
+describe(town_kegs) {
+    it("a woodlot is an open lot: pines on every other cell of every other row off its edges, half grown, a log store in front, a forester") {
+        SetupKegTown();
+        expect(kegWoodlot >= 0 && TownIsWorkplace(LOT_WOODLOT));
+        const TownLot* L = &townLots[kegWoodlot];
+        expect(L->beds == 1 && L->storeCount == 1);
+        int grown = CountCellsIn(L, CELL_TREE_TRUNK), young = CountCellsIn(L, CELL_SAPLING);
+        expect(grown == 3 && young == 3);   // 7x7: u 1,3,5 x v 5,3
+        for (int x = L->x1; x <= L->x2; x++) {
+            expect(GRID(x, L->y1, 1) != CELL_TREE_TRUNK && GRID(x, L->y2, 1) != CELL_TREE_TRUNK);   // not on the edge rows
+            expect(GRID(x, L->y1 + 1, 1) == CELL_AIR);                                              // the path row
+        }
+        for (int y = L->y1; y <= L->y2; y++) { expect(GRID(L->x1, y, 1) != CELL_TREE_TRUNK && GRID(L->x2, y, 1) != CELL_TREE_TRUNK); }
+        int store = StoreAllowing(L, ITEM_LOG);
+        expect(store >= 0 && stockpiles[store].y == L->y1 && stockpiles[store].width == 7 && stockpiles[store].priority == 3);
+        expect(GRID(2, 14, 1) == CELL_AIR && !HAS_FLOOR(2, 14, 1));   // no building
+        TownRemoveLot(kegWoodlot);
+        expect(CountCellsIn(L, CELL_TREE_TRUNK) == 0 && CountCellsIn(L, CELL_SAPLING) == 0);
+        int trunks = 0;
+        for (int z = 1; z < gridDepth; z++) for (int y = 13; y <= 19; y++) for (int x = 1; x <= 7; x++) trunks += GRID(x, y, z) == CELL_TREE_TRUNK;
+        expect(trunks == 0);   // the whole grove gone, not floating crowns
+    }
+    it("a woodlot fells its tallest grown pine while the town is short of logs: logs at the stump, no felled trunk, then a sapling on the stump") {
+        SetupKegTown();
+        TownLot* L = &townLots[kegWoodlot];
+        int keep = townLogStock;
+        townLogStock = 8;
+        TownHousekeep();
+        int cx = -1, cy = -1;
+        for (int y = L->y1; y <= L->y2; y++) for (int x = L->x1; x <= L->x2; x++) if (HasChopDesignation(x, y, 1)) { cx = x; cy = y; }
+        expect(cx >= 0 && !L->slack);
+        TownHousekeep();
+        int marked = 0;
+        for (int y = L->y1; y <= L->y2; y++) for (int x = L->x1; x <= L->x2; x++) marked += HasChopDesignation(x, y, 1);
+        expect(marked == 1);   // one at a time
+        int logs = 0;
+        while (GRID(cx, cy, 1 + logs) == CELL_TREE_TRUNK) logs++;
+        CompleteChopDesignation(cx, cy, 1, -1);
+        int it = ItemAt(cx, cy, ITEM_LOG);
+        expect(it >= 0 && items[it].stackCount == logs && items[it].material == MAT_PINE);
+        expect(townTreesFelled == 1 && townLogsFelled == logs);
+        expect(CountCellsIn(L, CELL_TREE_FELLED) == 0 && CountItems(ITEM_SAPLING) == 0 && CountItems(ITEM_LEAVES) == 0);
+        TownHousekeep();
+        expect(GRID(cx, cy, 1) == CELL_AIR);   // the logs still lie there
+        DeleteItem(it);
+        TownHousekeep();
+        expect(GRID(cx, cy, 1) == CELL_SAPLING && GetWallMaterial(cx, cy, 1) == MAT_PINE);
+        int holes = 0;
+        for (int y = L->y1; y <= L->y2; y++) for (int x = L->x1; x <= L->x2; x++) holes += !CellIsSolid(GRID(x, y, 0));
+        expect(holes == 0);   // pulled roots filled in
+        DropOn(4, 13, ITEM_LOG, townLogStock);   // enough logs in town: nothing more marked, the forester is free
+        for (int y = L->y1; y <= L->y2; y++) for (int x = L->x1; x <= L->x2; x++) if (HasChopDesignation(x, y, 1)) CancelDesignation(x, y, 1);
+        TownHousekeep();
+        marked = 0;
+        for (int y = L->y1; y <= L->y2; y++) for (int x = L->x1; x <= L->x2; x++) marked += HasChopDesignation(x, y, 1);
+        expect(marked == 0 && L->slack);
+        townLogStock = keep;
+    }
+    it("a woodlot's trees grow townWoodlotGrowth times the wild pace; elsewhere the wild pace") {
+        SetupKegTown();
+        const TownLot* L = &townLots[kegWoodlot];
+        expect(TownTreeGrowth(L->x1 + 1, L->y1 + 3, 1) == townWoodlotGrowth && TownTreeGrowth(L->x1 + 1, L->y1 + 3, 6) == townWoodlotGrowth);
+        expect(TownTreeGrowth(38, 30, 1) == 1.0f && TownTreeGrowth(L->x1 + 1, L->y1 + 3, 0) == 1.0f);
+        expect(!TownWoodlotFell(38, 30, 1, 4, MAT_OAK) && CountItems(ITEM_LOG) == 0);   // a wild tree: the engine's felled trunk
+    }
+    it("a woodshop gets a sawmill and a carpenter's bench either side of the aisle, its bills in order, log and plank stores, a worker; too small is refused") {
+        SetupKegTown();
+        expect(kegShop >= 0 && TownIsWorkplace(LOT_WOODSHOP));
+        const TownLot* L = &townLots[kegShop];
+        int saw = WorkshopOfType(L, WORKSHOP_SAWMILL, 0), bench = WorkshopOfType(L, WORKSHOP_CARPENTER, 0);
+        expect(saw >= 0 && bench >= 0 && L->beds == 1);
+        expect(workshops[saw].x + 2 < L->doorX || workshops[saw].x > L->doorX);
+        expect(workshops[bench].x + 2 < L->doorX || workshops[bench].x > L->doorX);
+        expect(workshops[saw].billCount == 1 && strcmp(workshopDefs[WORKSHOP_SAWMILL].recipes[workshops[saw].bills[0].recipeIdx].name, "Saw Planks") == 0);
+        expect(workshops[bench].billCount == 2);
+        expect(strcmp(workshopDefs[WORKSHOP_CARPENTER].recipes[workshops[bench].bills[0].recipeIdx].name, "Carve Cups") == 0);
+        expect(strcmp(workshopDefs[WORKSHOP_CARPENTER].recipes[workshops[bench].bills[1].recipeIdx].name, "Make Keg") == 0);
+        int logs = StoreAllowing(L, ITEM_LOG), planks = StoreAllowing(L, ITEM_PLANKS);
+        expect(logs >= 0 && planks >= 0 && logs != planks && stockpiles[logs].priority == 7 && stockpiles[planks].priority == 7);
+        expect(StoreAllowing(L, ITEM_EMPTY_KEG) < 0 && StoreAllowing(L, ITEM_WOODEN_CUP) < 0);   // kegs and cups go on
+        BuildEntrances(); BuildGraph();
+        Point path[MAX_PATH];
+        expect(FindPath(moverPathAlgorithm, (Point){L->doorX, L->doorY - 1, 1}, (Point){workshops[saw].workTileX, workshops[saw].workTileY, 1}, path, MAX_PATH) > 0);
+        expect(FindPath(moverPathAlgorithm, (Point){L->doorX, L->doorY - 1, 1}, (Point){workshops[bench].workTileX, workshops[bench].workTileY, 1}, path, MAX_PATH) > 0);
+        const char* why = NULL;
+        expect(TownAddLot(LOT_WOODSHOP, 2, 23, 8, 28, 1, &why) < 0 && why != NULL && strstr(why, "sawmill") != NULL);   // 7x6: no room for both
+    }
+    it("the carpenter's Make Keg and Carve Cups are appended (bills keep their index); the brewing vat fills kegs of 8 servings") {
+        expect(strcmp(workshopDefs[WORKSHOP_CARPENTER].recipes[0].name, "Craft Plank Bed") == 0);
+        const Recipe* keg = &workshopDefs[WORKSHOP_CARPENTER].recipes[workshopDefs[WORKSHOP_CARPENTER].recipeCount - 2];
+        const Recipe* cups = &workshopDefs[WORKSHOP_CARPENTER].recipes[workshopDefs[WORKSHOP_CARPENTER].recipeCount - 1];
+        expect(strcmp(keg->name, "Make Keg") == 0 && keg->inputType == ITEM_PLANKS && keg->inputCount == 4 && keg->outputType == ITEM_EMPTY_KEG && keg->outputCount == 1);
+        expect(fabsf(keg->workRequired - 4.0f) < 1e-6f);
+        expect(strcmp(cups->name, "Carve Cups") == 0 && cups->inputType == ITEM_PLANKS && cups->inputCount == 1 && cups->outputType == ITEM_WOODEN_CUP && cups->outputCount == 4);
+        expect(fabsf(cups->workRequired - 1.5f) < 1e-6f);
+        expect(strcmp(brewingVatRecipes[0].name, "Brew Beer") == 0 && strcmp(brewingVatRecipes[1].name, "Brew Cola") == 0);
+        const Recipe* bk = &brewingVatRecipes[2];
+        const Recipe* ck = &brewingVatRecipes[3];
+        expect(bk->inputType == ITEM_EMPTY_KEG && bk->inputType2 == ITEM_WHEAT && bk->outputType == ITEM_BEER_KEG && bk->outputCount == 1);
+        expect(ck->inputType == ITEM_EMPTY_KEG && ck->inputType2 == ITEM_SUGAR_BEET && ck->outputType == ITEM_COLA_KEG);
+        expect(KEG_SERVINGS == 8 && kegTapRecipes[0].outputCount == KEG_SERVINGS && kegTapRecipes[0].outputType2 == ITEM_EMPTY_KEG);
+        expect(kegTapRecipes[0].inputType2 == ITEM_WOODEN_CUP && kegTapRecipes[0].inputCount2 == KEG_SERVINGS);
+        expect(ItemIsDrinkable(ITEM_DRAFT_BEER) && ItemIsDrinkable(ITEM_DRAFT_COLA) && !ItemIsDrinkable(ITEM_BEER_KEG));
+        expect(ItemLeavesBehind(ITEM_DRAFT_COLA) == ITEM_WOODEN_CUP && ItemLeavesBehind(ITEM_DRAFT_BEER) == ITEM_WOODEN_CUP);
+        expect(GetItemHydration(ITEM_DRAFT_BEER) > 0.0f && GetItemHydration(ITEM_DRAFT_COLA) > 0.0f);
+    }
+    it("a 9x7 brewery gets keg vats beside its bottle vats and keg racks; a smaller one stays bottles only") {
+        SetupKegTown();
+        const TownLot* L = &townLots[kegBrew];
+        int vats = 0, kegVats = 0;
+        for (int i = 0; i < L->wsCount; i++) {
+            const Workshop* w = &workshops[L->ws[i]];
+            if (!w->active || w->type != WORKSHOP_BREWING_VAT) continue;
+            vats++;
+            kegVats += brewingVatRecipes[w->bills[0].recipeIdx].inputType == ITEM_EMPTY_KEG;
+            if (brewingVatRecipes[w->bills[0].recipeIdx].inputType == ITEM_EMPTY_KEG) {
+                expect(w->bills[0].targetCount == townFullKegTarget);
+            }
+        }
+        expect(vats == 4 && kegVats == 2 && TownKegBreweries() == 1);
+        int empties = StoreAllowing(L, ITEM_EMPTY_KEG), full = StoreAllowing(L, ITEM_BEER_KEG);
+        expect(empties >= 0 && full >= 0 && empties != full && stockpiles[full].allowedTypes[ITEM_COLA_KEG]);
+        expect(stockpiles[empties].priority == 7);
+        expect(TownLotStock(kegBrew, ITEM_EMPTY_BOTTLE) == townBottleCrate);   // the bottles as before
+        int small = TownAddLot(LOT_BREWERY, 2, 23, 8, 29, 1, NULL);   // 7x7
+        expect(small >= 0 && StoreAllowing(&townLots[small], ITEM_EMPTY_KEG) < 0 && TownKegBreweries() == 1);
+    }
+    it("a diner gets a keg tap, a cup rack and draft cells; its bottle cells rank under the supermarket's") {
+        SetupKegTown();
+        const TownLot* L = &townLots[kegDiner];
+        int tap = WorkshopOfType(L, WORKSHOP_KEG_TAP, 0);
+        expect(tap >= 0 && workshops[tap].billCount == 2 && TownTapDiners() == 1);
+        expect(workshops[tap].bills[0].targetCount == townDraftRefill);
+        int cups = StoreAllowing(L, ITEM_WOODEN_CUP), beer = StoreAllowing(L, ITEM_DRAFT_BEER), cola = StoreAllowing(L, ITEM_DRAFT_COLA);
+        expect(cups >= 0 && beer >= 0 && cola >= 0 && beer != cola && cups != beer);
+        expect(stockpiles[cups].priority == 8 && stockpiles[beer].priority == 8);
+        int bottles = StoreAllowing(L, ITEM_BEER);
+        expect(bottles >= 0 && stockpiles[bottles].priority == 8 && !stockpiles[bottles].allowedTypes[ITEM_DRAFT_BEER]);
+        TownHousekeep();
+        expect(stockpiles[bottles].priority == 8);   // no keg in town: the diner's bottles first, as before
+        DropOn(30, 11, ITEM_EMPTY_KEG, 1);
+        TownHousekeep();
+        expect(stockpiles[bottles].priority == 6);   // kegs going round: the bottles go out through the supermarket
+        int burgers = StoreAllowing(L, ITEM_BURGER);
+        expect(burgers >= 0 && stockpiles[burgers].priority == 7);   // the rest as before
+        uint8_t mat = MAT_PINE;
+        int sx, sy;
+        expect(FindStockpileForItem(ITEM_WOODEN_CUP, mat, &sx, &sy) == cups);
+        expect(FindStockpileForItem(ITEM_EMPTY_KEG, MAT_NONE, &sx, &sy) == StoreAllowing(&townLots[kegBrew], ITEM_EMPTY_KEG));
+    }
+    it("a woodshop makes kegs and cups only for a brewery with keg vats and a diner with a tap; planks as they need, capped") {
+        SetupTown();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        int shop = TownAddLot(LOT_WOODSHOP, 8, 13, 16, 19, 1, NULL);
+        const TownLot* L = &townLots[shop];
+        const Workshop* saw = &workshops[WorkshopOfType(L, WORKSHOP_SAWMILL, 0)];
+        const Workshop* bench = &workshops[WorkshopOfType(L, WORKSHOP_CARPENTER, 0)];
+        TownHousekeep();
+        expect(saw->bills[0].targetCount == 0 && bench->bills[0].targetCount == 0 && bench->bills[1].targetCount == 0 && L->slack);
+        TownAddLot(LOT_BREWERY, 17, 13, 25, 19, 1, NULL);
+        TownAddLot(LOT_DINER, 26, 13, 34, 20, 1, NULL);
+        TownHousekeep();
+        expect(bench->bills[1].targetCount == townKegsPerBrewery && bench->bills[0].targetCount == townCupsPerDiner);
+        int planks = 4 * townKegsPerBrewery + townCupsPerDiner / 4;
+        expect(saw->bills[0].targetCount == (planks < townPlankTarget ? planks : townPlankTarget));
+        expect(L->slack);   // no logs or planks yet: nothing it could make
+        DropOn(10, 13, ITEM_LOG, 2);
+        TownHousekeep();
+        expect(!L->slack);
+        DropOn(30, 11, ITEM_BEER_KEG, townKegsPerBrewery);   // full kegs count
+        DropOn(31, 11, ITEM_DRAFT_COLA, townCupsPerDiner);   // and cups of draft
+        TownHousekeep();
+        expect(bench->bills[1].targetCount == 0 && bench->bills[0].targetCount == 0 && saw->bills[0].targetCount == 0);
+    }
+    it("a keg tap pours a keg into eight cups: draft on the shelf, the empty keg back; one keg in twenty wears out") {
+        SetupKegTown();
+        const TownLot* L = &townLots[kegDiner];
+        Workshop* tap = &workshops[WorkshopOfType(L, WORKSHOP_KEG_TAP, 0)];
+        BottlesResetAll();
+        float keep = kegWearRate;
+        kegWearRate = 0.05f;
+        TownHousekeep();
+        expect(tap->bills[0].suspended && tap->bills[1].suspended);   // no keg in town
+        int kegsBack = 0;
+        for (int k = 0; k < 20; k++) {
+            DropOn(tap->workTileX, tap->workTileY, ITEM_COLA_KEG, 1);
+            DropOn(tap->workTileX, tap->workTileY, ITEM_WOODEN_CUP, KEG_SERVINGS);
+            TownHousekeep();
+            expect(!tap->bills[1].suspended && tap->bills[0].suspended);
+            PassiveWorkshopsTick(GameHoursToGameSeconds(0.2f));
+            expect(CountItems(ITEM_DRAFT_COLA) == KEG_SERVINGS && CountItems(ITEM_COLA_KEG) == 0 && CountItems(ITEM_WOODEN_CUP) == 0);
+            kegsBack += CountItems(ITEM_EMPTY_KEG);
+            DeleteAll(ITEM_DRAFT_COLA);
+            DeleteAll(ITEM_EMPTY_KEG);
+        }
+        expect(kegsBack == 19 && kegsWorn == 1);
+        kegWearRate = keep;
+    }
+    it("a passive workshop holds the inputs of a bill it runs where they lie, not what it made: a tap's empty keg can be carried off") {
+        SetupKegTown();
+        Workshop* tap = &workshops[WorkshopOfType(&townLots[kegDiner], WORKSHOP_KEG_TAP, 0)];
+        DropOn(tap->workTileX, tap->workTileY, ITEM_EMPTY_KEG, 1);
+        DropOn(tap->workTileX, tap->workTileY, ITEM_WOODEN_CUP, 3);
+        DropOn(30, 11, ITEM_COLA_KEG, 1);   // a keg in town: the cola bill runs
+        TownHousekeep();
+        int keg = ItemAt(tap->workTileX, tap->workTileY, ITEM_EMPTY_KEG), cups = ItemAt(tap->workTileX, tap->workTileY, ITEM_WOODEN_CUP);
+        expect(!tap->bills[1].suspended && ShouldBillRun(tap, &tap->bills[1]));
+        expect(!PassiveWorkshopHoldsItem(keg) && PassiveWorkshopHoldsItem(cups));
+        DeleteAll(ITEM_COLA_KEG);
+        TownHousekeep();   // no keg of either drink: both bills suspended, the cups go back to the rack too
+        expect(tap->bills[0].suspended && tap->bills[1].suspended && !PassiveWorkshopHoldsItem(cups));
+    }
+    it("at the table a diner's draft comes first, a bottle when nothing is on tap; draft follows the treat rules") {
+        SetupKegTown();
+        BottlesResetAll();
+        Mover* m = &movers[0];
+        InitMover(m, 30.5f * CELL_SIZE, 17.5f * CELL_SIZE, 1.0f, (Point){30, 17, 1}, 200.0f);
+        moverCount = 1;
+        const TownLot* L = &townLots[kegDiner];
+        int beerCell = StoreAllowing(L, ITEM_BEER), colaDraft = StoreAllowing(L, ITEM_DRAFT_COLA);
+        timeOfDay = 12.0f;   // a cola by day
+        DropOn(stockpiles[beerCell].x, stockpiles[beerCell].y, ITEM_COLA, 1);
+        PlaceItemInStockpile(beerCell, stockpiles[beerCell].x, stockpiles[beerCell].y, ItemAt(stockpiles[beerCell].x, stockpiles[beerCell].y, ITEM_COLA));
+        int b = BottleForTable(0, kegDiner);
+        expect(b >= 0 && items[b].type == ITEM_COLA);   // nothing on tap: the bottle
+        DropOn(stockpiles[colaDraft].x, stockpiles[colaDraft].y, ITEM_DRAFT_COLA, 1);
+        PlaceItemInStockpile(colaDraft, stockpiles[colaDraft].x, stockpiles[colaDraft].y, ItemAt(stockpiles[colaDraft].x, stockpiles[colaDraft].y, ITEM_DRAFT_COLA));
+        b = BottleForTable(0, kegDiner);
+        expect(b >= 0 && items[b].type == ITEM_DRAFT_COLA);   // draft first
+        expect(TownMayEat(b, ITEM_DRAFT_COLA));
+        timeOfDay = 23.0f;   // dark: no cola, draft or bottled
+        expect(!BottleDrinkOk(0, b, false));
+        timeOfDay = 12.0f;
+    }
+    it("drinking a cup of draft leaves the cup (never binned); one cup in a hundred wears out; draft and bottles counted apart") {
+        SetupTown();
+        BottlesResetAll();
+        InitBalance();
+        float keep = cupWearRate;
+        cupWearRate = 0.01f;
+        Mover* m = &movers[0];
+        InitMover(m, 15.5f * CELL_SIZE, 15.5f * CELL_SIZE, 1.0f, (Point){15, 15, 1}, 200.0f);
+        moverCount = 1;
+        for (int k = 0; k < 100; k++) {
+            DropOn(15, 15, ITEM_DRAFT_BEER, 1);
+            int d = ItemAt(15, 15, ITEM_DRAFT_BEER);
+            m->thirst = 0.2f;
+            MoverDrinkItem(m, 0, d);
+        }
+        expect(cupsWorn == 1 && cupsDropped == 99 && CountItems(ITEM_WOODEN_CUP) == 99);
+        expect(DraftsDrunkTotal() == 100 && BottlesDrunkTotal() == 0 && bottlesDropped == 0);
+        expect(FindTrashBinFor(0, ITEM_WOODEN_CUP) < 0);
+        cupWearRate = keep;
+    }
+    it("a woodshop's planks are its own: a kiln doesn't burn them, logs it may") {
+        SetupKegTown();
+        int kiln = TownAddLot(LOT_GLASS_KILN, 2, 23, 10, 29, 1, NULL);
+        expect(kiln >= 0);
+        Workshop* w = &workshops[KilnOf(&townLots[kiln])];
+        DropOn(10, 13, ITEM_PLANKS, 4);   // the woodshop's log store side: a plank lying in the woodshop
+        int f = FindNearestFuelItem(w, 0);
+        expect(f < 0 || items[f].type != ITEM_PLANKS);
+        DropOn(12, 30, ITEM_LOG, 1);
+        f = FindNearestFuelItem(w, 0);
+        expect(f >= 0 && items[f].type == ITEM_LOG);
+        int bench = WorkshopOfType(&townLots[kegShop], WORKSHOP_CARPENTER, 0);
+        int pl = ItemAt(10, 13, ITEM_PLANKS);
+        expect(WorkshopTakesInputFrom(&workshops[bench], pl));
+    }
+    it("a workplace short of hands is helped by someone without a job or whose workplace is slack") {
+        SetupKegTown();
+        TownAddLot(LOT_HOME, 2, 23, 8, 28, 1, NULL);
+        InitMover(&movers[0], 22.5f * CELL_SIZE, 11.5f * CELL_SIZE, 1.0f, (Point){22, 11, 1}, 200.0f);
+        moverCount = 1;
+        float arrive = townArrivalGH;
+        townArrivalGH = 1000.0f;   // nobody else moves in: the woodshop stays without hands
+        TownHousekeep();
+        townArrivalGH = arrive;
+        int job = TownJobOf(0);
+        expect(job == kegWoodlot);   // the first workplace drawn
+        int bench = WorkshopOfType(&townLots[kegShop], WORKSHOP_CARPENTER, 0);
+        townOpenHour = 0; townCloseHour = 24;
+        townLots[kegWoodlot].slack = false;
+        expect(!TownMayCraftAt(bench, 0));
+        townLots[kegWoodlot].slack = true;
+        expect(TownMayCraftAt(bench, 0));   // the woodshop has nobody of its own
+    }
+    it("a keg town survives a save and load (v145)") {
+        SetupKegTown();
+        TownHousekeep();
+        DropOn(30, 11, ITEM_WOODEN_CUP, 3);
+        DropOn(31, 11, ITEM_BEER_KEG, 1);
+        int dinerStores = townLots[kegDiner].storeCount, brewStores = townLots[kegBrew].storeCount;
+        int grown = CountCellsIn(&townLots[kegWoodlot], CELL_TREE_TRUNK);
+        expect(SaveWorld("/tmp/test_town_kegs.bin"));
+        ClearItems(); ClearStockpiles(); ClearWorkshops(); ClearTown();
+        expect(LoadWorld("/tmp/test_town_kegs.bin"));
+        expect(townLots[kegWoodlot].kind == LOT_WOODLOT && townLots[kegShop].kind == LOT_WOODSHOP);
+        expect(townLots[kegDiner].storeCount == dinerStores && townLots[kegBrew].storeCount == brewStores);
+        expect(CountCellsIn(&townLots[kegWoodlot], CELL_TREE_TRUNK) == grown);
+        expect(WorkshopOfType(&townLots[kegDiner], WORKSHOP_KEG_TAP, 0) >= 0 && WorkshopOfType(&townLots[kegShop], WORKSHOP_CARPENTER, 0) >= 0);
+        expect(CountItems(ITEM_WOODEN_CUP) == 3 && CountItems(ITEM_BEER_KEG) == 1);
+        expect(StoreAllowing(&townLots[kegDiner], ITEM_WOODEN_CUP) >= 0 && StoreAllowing(&townLots[kegBrew], ITEM_EMPTY_KEG) >= 0);
+        expect(TownKegBreweries() == 1 && TownTapDiners() == 1);
+        TownHousekeep();
+        const Workshop* bench = &workshops[WorkshopOfType(&townLots[kegShop], WORKSHOP_CARPENTER, 0)];
+        expect(bench->bills[1].targetCount == CountItemsInStockpiles(ITEM_EMPTY_KEG) + townKegsPerBrewery - 1);
+    }
+}
+
 int main(int argc, char* argv[]) {
     test_verbose = c89spec_parse_args(argc, argv);
     if (!test_verbose) SetTraceLogLevel(LOG_NONE);
@@ -1374,5 +1722,6 @@ int main(int argc, char* argv[]) {
     test(town_shoes);
     test(town_brewery);
     test(town_glass_kiln);
+    test(town_kegs);
     return summary();
 }
