@@ -31,6 +31,7 @@ static bool test_verbose = false;
 #include "../src/core/describe.h"
 #include "../src/core/selection.h"
 #include "../src/simulation/farming.h"
+#include "../src/simulation/weather.h"
 #include "../src/world/designations.h"
 #include <stdlib.h>
 #include "test_helpers.h"
@@ -1924,6 +1925,57 @@ describe(town_clothes) {
         ClothesTick(0.01f);
         currentTick = tick0;
         expect(movers[0].equippedClothing == old && !QueueBusy(0));
+        TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);
+    }
+    it("a farm with nothing growing and nothing worth sowing is slack: its hands work anywhere till spring") {
+        SetupClothesTown();
+        int day = dayNumber, perSeason = daysPerSeason;
+        daysPerSeason = 7;
+        dayNumber = 1;   // spring: flax is sown
+        TownHousekeep();
+        expect(!townLots[clothFarm].slack);
+        dayNumber = 15;  // autumn: too late for flax, nothing on the field
+        TownHousekeep();
+        expect(townLots[clothFarm].slack);
+        FarmCell* fc = &FARM_MUT(16, 15, 1);   // something still growing: its hand stays
+        fc->tilled = 1; fc->cropType = CROP_FLAX; fc->growthStage = CROP_STAGE_SPROUTED;
+        TownHousekeep();
+        expect(!townLots[clothFarm].slack);
+        dayNumber = day; daysPerSeason = perSeason;
+        TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);
+    }
+    it("a workplace with nobody and work to do takes over the worker of a slack one") {
+        SetupTown();
+        gameMode = GAME_MODE_SANDBOX;
+        InitDesignations();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        TownAddLot(LOT_HOME, 1, 13, 7, 18, 1, NULL);
+        int farm = TownAddLot(LOT_FLAX_FARM, 15, 13, 20, 17, 1, NULL);
+        int tailor = TownAddLot(LOT_TAILOR, 22, 13, 28, 19, 1, NULL);
+        int day = dayNumber, perSeason = daysPerSeason;
+        daysPerSeason = 7;
+        dayNumber = 1;
+        InitMover(&movers[0], 4.5f * CELL_SIZE, 11.5f * CELL_SIZE, 1.0f, (Point){4, 11, 1}, 200.0f);
+        moverCount = 1;
+        float arrive = townArrivalGH;
+        townArrivalGH = 1000.0f;
+        TownHousekeep();
+        expect(TownJobOf(0) == farm);   // the first workplace drawn
+        int cloth = StoreAllowing(&townLots[tailor], ITEM_FLAX_FIBER);
+        const Stockpile* sp = &stockpiles[cloth];
+        int f = SpawnItem(sp->x * CELL_SIZE + CELL_SIZE * 0.5f, sp->y * CELL_SIZE + CELL_SIZE * 0.5f, 1.0f, ITEM_FLAX_FIBER);
+        items[f].stackCount = 6;
+        PlaceItemInStockpile(cloth, sp->x, sp->y, f);
+        TownHousekeep();
+        expect(TownJobOf(0) == farm);   // spring: the farm has work, the tailor waits
+        dayNumber = 15;
+        TownHousekeep();
+        expect(townLots[farm].slack && TownJobOf(0) == tailor);   // autumn: off to the tailor
+        dayNumber = 1;
+        TownHousekeep();
+        expect(TownJobOf(0) == tailor);   // the tailor isn't slack: nobody moves back
+        townArrivalGH = arrive;
+        dayNumber = day; daysPerSeason = perSeason;
         TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);
     }
     it("a clothes town survives a save and load (v146): the lots, their bills and stores, the wear on a worn tunic") {
