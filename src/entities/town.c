@@ -56,6 +56,10 @@ static short townWsLot[MAX_WORKSHOPS];       // lot a workshop belongs to, -1 no
 static float townHousekeepTimer = 0.0f;
 static float townArrivalTimer = 0.0f;
 static int townHarvests = 0;   // harvests on town farms (not saved: after a load the wheat import runs until the next)
+// A snapshot of mood at the end of a run hangs on the hour it ends (evening moodlets gone by
+// morning): the day log's samples, averaged over the run, compare runs (not saved)
+static double townMoodSum = 0.0;
+static long townMoodSamples = 0;
 
 const char* TownLotKindName(LotKind k) {
     switch (k) {
@@ -88,6 +92,8 @@ void ClearTown(void) {
     townHousekeepTimer = 0.0f;
     townArrivalTimer = 0.0f;
     townDayLogCount = 0;
+    townMoodSum = 0.0;
+    townMoodSamples = 0;
     townHarvests = 0;
     townCulled = 0;
     memset(townImported, 0, sizeof(townImported));
@@ -2077,6 +2083,8 @@ void TownNoteMeal(int moverIdx, int type) {
     else if (type == ITEM_BURGER) townDayBurgersAway++;
 }
 
+float TownMoodAverage(void) { return townMoodSamples > 0 ? (float)(townMoodSum / townMoodSamples) : 0.0f; }
+
 static void TownDayLogSample(void) {
     TownDayRow* r = townDayLogCount > 0 ? &townDayLog[(townDayLogCount - 1) % TOWN_DAY_LOG] : NULL;
     if (!r || r->day != dayNumber) {
@@ -2096,7 +2104,12 @@ static void TownDayLogSample(void) {
         shelf += TownLotStock(l, ITEM_BURGER) + TownLotStock(l, ITEM_SANDWICH);
     }
     for (int i = 0; i < animalCount; i++) herd += animals[i].active && AnimalTame(i);
+    float mood = 0.0f;
+    int people = 0;
+    for (int i = 0; i < moverCount; i++) if (movers[i].active) { mood += movers[i].mood; people++; }
+    if (people > 0) { mood /= people; townMoodSum += mood; townMoodSamples++; }
     float n = (float)r->samples, k = 1.0f / (n + 1.0f);
+    r->mood += (mood - r->mood) * k;
     r->cookedMeat += (TownStockAll(ITEM_COOKED_MEAT) - r->cookedMeat) * k;
     r->rawMeat += (TownStockAll(ITEM_RAW_MEAT) - r->rawMeat) * k;
     r->kitchenMeat += (kitchenMeat - r->kitchenMeat) * k;

@@ -195,7 +195,9 @@ typedef struct {
     float herd;                     // tame animals
     int culled, burgersEaten, sandwichesEaten;   // that day
     int dinerMeals, dinerSeated, burgersAway;   // meals eaten in a diner (seated at a table), burgers eaten elsewhere
+    float mood;                     // the town's average mood (-1..1)
 } TownDayRow;
+float TownMoodAverage(void);                     // mean of the day log's mood samples since the start (-1..1; not saved)
 void TownNoteMeal(int moverIdx, int itemType);   // needs.c: a meal eaten (the day log)
 #define TOWN_DAY_LOG 64
 extern TownDayRow townDayLog[TOWN_DAY_LOG];
