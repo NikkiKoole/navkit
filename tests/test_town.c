@@ -15,6 +15,7 @@ static bool test_verbose = false;
 #include "../src/entities/town.h"
 #include "../src/entities/social.h"
 #include "../src/entities/shoes.h"
+#include "../src/entities/bottles.h"
 #include "../src/simulation/mood.h"
 #include "../src/entities/animals.h"
 #include "../src/entities/items.h"
@@ -34,6 +35,8 @@ static bool test_verbose = false;
 #include <math.h>
 
 #define TW 40
+bool SaveWorld(const char* filename);
+bool LoadWorld(const char* filename);
 
 static void SetupTown(void) {
     InitTestGrid(TW, TW);
@@ -802,7 +805,7 @@ describe(town_amenities) {
         int pantry = townLots[home].stockpile;
         expect(stockpiles[pantry].allowedTypes[ITEM_BREAD]);
         int market = TownAddLot(LOT_MARKET, 20, 13, 26, 19, 1, NULL);
-        expect(market >= 0 && townLots[market].storeCount == 2);
+        expect(market >= 0 && townLots[market].storeCount == 3);   // bread either side, the drink shelf at the back
         const Stockpile* sp = &stockpiles[townLots[market].stores[0]];
         expect(sp->allowedTypes[ITEM_BREAD] && !sp->allowedTypes[ITEM_FLOUR] && sp->priority == 7);
         expect(CAPABILITY(sp->x, sp->y, sp->z) & CAP_COLD_STORAGE);   // chilled shelves
@@ -880,6 +883,215 @@ describe(town_shoes) {
     }
 }
 
+static int TownLotWorkshopOf(const TownLot* L, WorkshopType type, ItemType output) {
+    for (int i = 0; i < L->wsCount; i++) {
+        const Workshop* w = &workshops[L->ws[i]];
+        if (!w->active || w->type != type || w->billCount == 0) continue;
+        int n;
+        const Recipe* rs = GetRecipesForWorkshop(w->type, &n);
+        if (rs[w->bills[0].recipeIdx].outputType == output) return L->ws[i];
+    }
+    return -1;
+}
+
+static int StoreAllowing(const TownLot* L, ItemType type) {
+    for (int i = 0; i < L->storeCount; i++)
+        if (stockpiles[L->stores[i]].active && stockpiles[L->stores[i]].allowedTypes[type]) return L->stores[i];
+    return -1;
+}
+
+static int CountItems(ItemType type) {
+    int n = 0;
+    for (int i = 0; i < itemHighWaterMark; i++) if (items[i].active && items[i].type == type) n += items[i].stackCount;
+    return n;
+}
+
+static void DropOn(int x, int y, ItemType type, int count) {
+    int it = SpawnItem(x * CELL_SIZE + CELL_SIZE * 0.5f, y * CELL_SIZE + CELL_SIZE * 0.5f, 1.0f, type);
+    items[it].stackCount = count;
+}
+
+describe(town_brewery) {
+    it("a brewery gets a beer vat and a cola vat by a tap, an empties rack with the starter crate, a drinks store and a worker") {
+        SetupTown();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        int lot = TownAddLot(LOT_BREWERY, 2, 13, 10, 19, 1, NULL);
+        expect(lot >= 0);
+        const TownLot* L = &townLots[lot];
+        int beer = TownLotWorkshopOf(L, WORKSHOP_BREWING_VAT, ITEM_BEER), cola = TownLotWorkshopOf(L, WORKSHOP_BREWING_VAT, ITEM_COLA);
+        expect(beer >= 0 && cola >= 0);
+        expect(workshops[beer].bills[0].mode == BILL_DO_UNTIL_X && workshops[beer].bills[0].targetCount == townBeerTarget);
+        expect(workshops[cola].bills[0].targetCount == townColaTarget);
+        expect(HasNearbyCapability(workshops[beer].x, workshops[beer].y, 1, CAP_WATER_SOURCE, 3));
+        expect(HasNearbyCapability(workshops[cola].x, workshops[cola].y, 1, CAP_WATER_SOURCE, 3));
+        int rack = StoreAllowing(L, ITEM_EMPTY_BOTTLE), drinks = StoreAllowing(L, ITEM_BEER);
+        expect(rack >= 0 && drinks >= 0 && rack != drinks && stockpiles[drinks].allowedTypes[ITEM_COLA]);
+        expect(stockpiles[rack].priority > stockpiles[drinks].priority);
+        expect(TownLotStock(lot, ITEM_EMPTY_BOTTLE) == townBottleCrate);
+        expect(L->beds == 1 && TownIsWorkplace(L->kind));
+    }
+    it("a beet farm sows sugar beet: a beet seed store with a seed a cell, a beet barn, the field wants sugar beet") {
+        SetupTown();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        int lot = TownAddLot(LOT_BEET_FARM, 22, 13, 28, 17, 1, NULL);   // 7x5, as the wheat farm's test
+        expect(lot >= 0 && TownFarmCrop(lot) == CROP_SUGAR_BEET && TownIsFarm(townLots[lot].kind));
+        const TownLot* L = &townLots[lot];
+        expect(StoreAllowing(L, ITEM_BEET_SEEDS) >= 0 && StoreAllowing(L, ITEM_SUGAR_BEET) >= 0 && StoreAllowing(L, ITEM_WHEAT) < 0);
+        int wants = 0;
+        for (int y = L->y1; y <= L->y2; y++)
+            for (int x = L->x1; x <= L->x2; x++) wants += FARM(x, y, 1).desiredCropType == CROP_SUGAR_BEET;
+        expect(wants == 25 && TownLotStock(lot, ITEM_BEET_SEEDS) == 25);
+        TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);   // the field's designations outlive SetupTown
+    }
+    it("sugar beet: its seed, grows spring to autumn, not in winter") {
+        expect(SeedTypeForCrop(CROP_SUGAR_BEET) == ITEM_BEET_SEEDS && CropTypeForSeed(ITEM_BEET_SEEDS) == CROP_SUGAR_BEET);
+        expect(CropSeasonModifier(CROP_SUGAR_BEET, 1) > CropSeasonModifier(CROP_SUGAR_BEET, 0));
+        expect(CropSeasonModifier(CROP_SUGAR_BEET, 2) > 0.0f && CropSeasonModifier(CROP_SUGAR_BEET, 3) == 0.0f);
+    }
+    it("diners and supermarkets get chilled drink shelves") {
+        SetupTown();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        int diner = TownAddLot(LOT_DINER, 2, 13, 10, 20, 1, NULL), market = TownAddLot(LOT_MARKET, 12, 13, 18, 19, 1, NULL);
+        expect(diner >= 0 && market >= 0);
+        int db = StoreAllowing(&townLots[diner], ITEM_BEER), dc = StoreAllowing(&townLots[diner], ITEM_COLA);
+        int mb = StoreAllowing(&townLots[market], ITEM_BEER);
+        expect(db >= 0 && dc >= 0 && db != dc && mb >= 0 && stockpiles[mb].allowedTypes[ITEM_COLA]);
+        expect(!stockpiles[mb].allowedTypes[ITEM_BREAD]);
+        expect(stockpiles[db].priority > stockpiles[mb].priority);   // the diner is stocked first
+        const Stockpile* sp = &stockpiles[dc];
+        expect(CAPABILITY(sp->x, sp->y, 1) & CAP_COLD_STORAGE);
+    }
+    it("a vat brews only with every input on it: six bottles and wheat make six beer, the bottles used up") {
+        SetupTown();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        townBottleCrate = 0;
+        int lot = TownAddLot(LOT_BREWERY, 2, 13, 10, 19, 1, NULL);
+        townBottleCrate = 32;
+        int v = TownLotWorkshopOf(&townLots[lot], WORKSHOP_BREWING_VAT, ITEM_BEER);
+        Workshop* w = &workshops[v];
+        const Recipe* r = &brewingVatRecipes[w->bills[0].recipeIdx];
+        DropOn(w->workTileX, w->workTileY, ITEM_EMPTY_BOTTLE, 6);
+        expect(!WorkshopHasPassiveInputs(w, r));   // no wheat yet
+        w->passiveReady = true;
+        PassiveWorkshopsTick(GameHoursToGameSeconds(13.0f));
+        expect(w->bills[0].completedCount == 0 && CountItems(ITEM_BEER) == 0);
+        DropOn(w->workTileX, w->workTileY, ITEM_WHEAT, 3);
+        expect(WorkshopHasPassiveInputs(w, r));
+        w->passiveReady = true;
+        PassiveWorkshopsTick(GameHoursToGameSeconds(13.0f));
+        expect(w->bills[0].completedCount == 1);
+        expect(CountItems(ITEM_BEER) == 6 && CountItems(ITEM_EMPTY_BOTTLE) == 0 && CountItems(ITEM_WHEAT) == 0);
+    }
+    it("a bottle is a treat: cola while it's light, beer after dark, one a person a while, near by for the thirsty") {
+        SetupTown();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        TownAddLot(LOT_MARKET, 12, 13, 18, 19, 1, NULL);
+        BottlesResetAll();
+        Mover* m = &movers[0];
+        InitMover(m, 15.5f * CELL_SIZE, 11.5f * CELL_SIZE, 1.0f, (Point){15, 11, 1}, 200.0f);
+        moverCount = 1;
+        DropOn(15, 15, ITEM_COLA, 2);
+        DropOn(15, 16, ITEM_BEER, 2);
+        DropOn(38, 11, ITEM_COLA, 1);
+        int cola = -1, beer = -1, far = -1;
+        for (int i = 0; i < itemHighWaterMark; i++) {
+            if (!items[i].active) continue;
+            if (items[i].type == ITEM_BEER) beer = i;
+            else if (items[i].type == ITEM_COLA) { if ((int)(items[i].x / CELL_SIZE) == 38) far = i; else cola = i; }
+        }
+        float tod = timeOfDay;
+        timeOfDay = 12.0f;
+        expect(BottleDrinkOk(0, cola, true) && !BottleDrinkOk(0, beer, true));
+        expect(!BottleDrinkOk(0, far, true) && BottleDrinkOk(0, far, false));   // 23 cells: not for a drink
+        timeOfDay = 23.0f;
+        expect(!BottleDrinkOk(0, cola, true) && BottleDrinkOk(0, beer, true));
+        BottleDrunk(0, ITEM_BEER);
+        expect(!BottleDrinkOk(0, beer, true));   // had one just now
+        timeOfDay = tod;
+    }
+    it("a cola drunk at the supermarket: thirst, a lift, counted there, the empty bottle set down (no bin)") {
+        SetupTown();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        int market = TownAddLot(LOT_MARKET, 12, 13, 18, 19, 1, NULL);
+        BottlesResetAll();
+        InitBalance();
+        Mover* m = &movers[0];
+        InitMover(m, 15.5f * CELL_SIZE, 15.5f * CELL_SIZE, 1.0f, (Point){15, 15, 1}, 200.0f);
+        moverCount = 1;
+        m->thirst = 0.3f;
+        m->energy = 0.5f;
+        DropOn(15, 15, ITEM_COLA, 1);
+        int cola = -1;
+        for (int i = 0; i < itemHighWaterMark; i++) if (items[i].active && items[i].type == ITEM_COLA) cola = i;
+        MoverDrinkItem(m, 0, cola);
+        expect(m->thirst > 0.6f && HasMoodlet(m, MOODLET_COLA));
+        expect(!energyEnabled || m->energy > 0.5f);
+        expect(bottlesDrunk[1][BOTTLE_AT_MARKET] == 1 && bottlesDropped == 1);
+        expect(CountItems(ITEM_COLA) == 0 && CountItems(ITEM_EMPTY_BOTTLE) == 1);
+        expect(TownBottlesOut() == 1 && TownBottlesReturned() == 0);
+        (void)market;
+    }
+    it("a thirsty person by a supermarket's drink shelf takes a bottle there instead of the tap") {
+        SetupTown();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        int market = TownAddLot(LOT_MARKET, 12, 13, 18, 19, 1, NULL);
+        BottlesResetAll();
+        InitBalance();
+        thirstEnabled = true; hungerEnabled = energyEnabled = bladderEnabled = bodyTempEnabled = false;
+        int shelf = StoreAllowing(&townLots[market], ITEM_COLA);
+        const Stockpile* sp = &stockpiles[shelf];
+        int it = SpawnItem(sp->x * CELL_SIZE + CELL_SIZE * 0.5f, sp->y * CELL_SIZE + CELL_SIZE * 0.5f, 1.0f, ITEM_COLA);
+        items[it].stackCount = 3;
+        PlaceItemInStockpile(shelf, sp->x, sp->y, it);
+        Mover* m = &movers[0];
+        InitMover(m, sp->x * CELL_SIZE + CELL_SIZE * 0.5f, sp->y * CELL_SIZE + CELL_SIZE * 0.5f, 1.0f, (Point){sp->x, sp->y, 1}, 200.0f);
+        moverCount = 1;
+        m->thirst = 0.2f;
+        float tod = timeOfDay;
+        timeOfDay = 12.0f;
+        gameDeltaTime = TICK_DT;
+        for (int t = 0; t < 20000 && bottlesDrunk[1][BOTTLE_AT_MARKET] == 0; t++) { NeedsTick(); ProcessFreetimeNeeds(); }
+        expect(bottlesDrunk[1][BOTTLE_AT_MARKET] == 1);
+        expect(TownLotStock(market, ITEM_COLA) == 2);
+        timeOfDay = tod;
+        thirstEnabled = false;
+    }
+    it("drinks leave an empty bottle, never a can; a brewery's bottles are not for the taking") {
+        expect(ItemLeavesBehind(ITEM_BEER) == ITEM_EMPTY_BOTTLE && ItemLeavesBehind(ITEM_COLA) == ITEM_EMPTY_BOTTLE);
+        expect(ItemLeavesBehind(ITEM_SODA) == ITEM_EMPTY_CAN);
+        SetupTown();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        int lot = TownAddLot(LOT_BREWERY, 2, 13, 10, 19, 1, NULL);
+        int drinks = StoreAllowing(&townLots[lot], ITEM_BEER);
+        const Stockpile* sp = &stockpiles[drinks];
+        DropOn(sp->x, sp->y, ITEM_BEER, 1);
+        int beer = -1;
+        for (int i = 0; i < itemHighWaterMark; i++) if (items[i].active && items[i].type == ITEM_BEER) beer = i;
+        expect(!TownMayEat(beer, ITEM_BEER));
+    }
+    it("a brewery and a beet farm survive a save and load (v143)") {
+        SetupTown();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        int brew = TownAddLot(LOT_BREWERY, 2, 13, 10, 19, 1, NULL);
+        int farm = TownAddLot(LOT_BEET_FARM, 12, 13, 18, 17, 1, NULL);
+        expect(brew >= 0 && farm >= 0);
+        int storesBefore = townLots[brew].storeCount;
+        expect(SaveWorld("/tmp/test_town_brewery.bin"));
+        ClearItems(); ClearStockpiles(); ClearWorkshops(); ClearTown();
+        expect(LoadWorld("/tmp/test_town_brewery.bin"));
+        expect(townLots[brew].active && townLots[brew].kind == LOT_BREWERY && townLots[farm].kind == LOT_BEET_FARM);
+        expect(townLots[brew].storeCount == storesBefore);
+        expect(TownLotWorkshopOf(&townLots[brew], WORKSHOP_BREWING_VAT, ITEM_BEER) >= 0);
+        expect(TownLotWorkshopOf(&townLots[brew], WORKSHOP_BREWING_VAT, ITEM_COLA) >= 0);
+        int rack = StoreAllowing(&townLots[brew], ITEM_EMPTY_BOTTLE);
+        expect(rack >= 0 && !stockpiles[rack].allowedTypes[ITEM_COLA]);
+        expect(TownLotStock(brew, ITEM_EMPTY_BOTTLE) == townBottleCrate);
+        expect(StoreAllowing(&townLots[farm], ITEM_SUGAR_BEET) >= 0 && TownFarmCrop(farm) == CROP_SUGAR_BEET);
+        expect(TownLotStock(farm, ITEM_BEET_SEEDS) > 0);
+        TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);
+    }
+}
+
 int main(int argc, char* argv[]) {
     test_verbose = c89spec_parse_args(argc, argv);
     if (!test_verbose) SetTraceLogLevel(LOG_NONE);
@@ -895,5 +1107,6 @@ int main(int argc, char* argv[]) {
     test(town_inspector);
     test(town_amenities);
     test(town_shoes);
+    test(town_brewery);
     return summary();
 }
