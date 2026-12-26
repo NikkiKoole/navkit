@@ -1732,7 +1732,49 @@ void DescribeLot(int lot, DescLines* out) {
             DescAdd(out, DESC_NORMAL, "Beer: %d, cola: %d here; in town %d beer, %d cola", TownLotStock(lot, ITEM_BEER),
                     TownLotStock(lot, ITEM_COLA), TownTotalStock(ITEM_BEER), TownTotalStock(ITEM_COLA));
             if (TownTotalStock(ITEM_SUGAR_BEET) == 0 && TownLotCount(LOT_BEET_FARM) == 0) DescAdd(out, DESC_MUTED, "No beet farm: cola needs sugar beet");
-            DescAdd(out, DESC_MUTED, "Bottles returned so far: %ld", TownBottlesReturned());
+            DescAdd(out, DESC_MUTED, "Bottles returned so far: %ld, broken %ld", TownBottlesReturned(), bottlesBroken);
+            if (TownLotCount(LOT_GLASS_KILN) == 0) DescAdd(out, DESC_MUTED, "No glass kiln: broken bottles aren't replaced");
+            break;
+        }
+        case LOT_PEAT_PIT:
+        case LOT_SAND_PIT: {
+            bool peat = L->kind == LOT_PEAT_PIT;
+            int hands = TownWorkers(lot);
+            DescAdd(out, hands < L->beds ? DESC_WARN : DESC_NORMAL, "Diggers: %d of %d", hands, L->beds);
+            int stock = TownLotStock(lot, peat ? ITEM_PEAT : ITEM_SAND), seam = 0, marked = 0;
+            for (int y = L->y1; y <= L->y2; y++)
+                for (int x = L->x1; x <= L->x2; x++) {
+                    if (GRID(x, y, L->z) == CELL_WALL && GetWallMaterial(x, y, L->z) == (peat ? MAT_PEAT : MAT_SAND)) seam++;
+                    marked += HasMineDesignation(x, y, L->z);
+                }
+            DescAdd(out, DESC_NORMAL, "%s here: %d, in town %d (digs while under %d)", peat ? "Peat" : "Sand", stock,
+                    TownTotalStock(peat ? ITEM_PEAT : ITEM_SAND), townPitStock);
+            DescAdd(out, DESC_NORMAL, "Seam: %d cells, %d marked to dig", seam, marked);
+            if (L->slack) DescAdd(out, DESC_MUTED, "Enough dug: the digger works elsewhere");
+            DescAdd(out, DESC_MUTED, "Dug so far: %d", peat ? townPeatDug : townSandDug);
+            if (TownLotCount(LOT_GLASS_KILN) == 0) DescAdd(out, DESC_MUTED, "No glass kiln: nothing uses it yet");
+            break;
+        }
+        case LOT_GLASS_KILN: {
+            for (int i = 0; i < L->wsCount; i++) {
+                const Workshop* w = &workshops[L->ws[i]];
+                if (!w->active || w->type != WORKSHOP_KILN) continue;
+                for (int b = 0; b < w->billCount; b++) {
+                    int r = w->bills[b].recipeIdx;
+                    if (r < 0 || r >= kilnRecipeCount) continue;
+                    DescAdd(out, DESC_NORMAL, "%s: %d done (until %d)", kilnRecipes[r].name, w->bills[b].completedCount,
+                            w->bills[b].targetCount);
+                }
+            }
+            DescAdd(out, DESC_NORMAL, "Fuel: %d peat, %d charcoal; sand %d; glass %d", TownLotStock(lot, ITEM_PEAT),
+                    TownLotStock(lot, ITEM_CHARCOAL), TownLotStock(lot, ITEM_SAND), TownLotStock(lot, ITEM_GLASS));
+            int bottles = TownBottlesInTown(), want = townBottleTarget * TownLotCount(LOT_BREWERY);
+            DescAdd(out, bottles < want ? DESC_INFO : DESC_NORMAL, "Bottles in town: %d of %d (%ld broken)", bottles, want, bottlesBroken);
+            if (TownLotCount(LOT_BREWERY) == 0) DescAdd(out, DESC_MUTED, "No brewery: no bottles wanted");
+            if (TownLotCount(LOT_SAND_PIT) == 0 && TownTotalStock(ITEM_SAND) == 0) DescAdd(out, DESC_MUTED, "No sand pit: glass needs sand");
+            if (TownLotCount(LOT_PEAT_PIT) == 0 && TownTotalStock(ITEM_PEAT) + TownTotalStock(ITEM_CHARCOAL) == 0)
+                DescAdd(out, DESC_MUTED, "No peat pit: the kiln needs fuel");
+            if (L->slack) DescAdd(out, DESC_MUTED, "Nothing to make now: its worker works elsewhere");
             break;
         }
         case LOT_TANNERY: {

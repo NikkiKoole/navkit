@@ -5,6 +5,7 @@
 #include "item_defs.h"
 #include "containers.h"
 #include "furniture.h"
+#include "town.h"
 #include "../simulation/balance.h"
 #include "../world/grid.h"
 #include "../world/cell_defs.h"
@@ -44,6 +45,9 @@ Recipe kilnRecipes[] = {
     { "Burn Peat",     ITEM_PEAT, 1, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_CHARCOAL, 3, ITEM_NONE, 0, 2.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0 },
     { "Fire Pot",      ITEM_CLAY, 2, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_CLAY_POT, 1, ITEM_NONE, 0, 2.0f, 0, MAT_MATCH_ANY, MAT_NONE, 1, ITEM_MATCH_EXACT, 0, 0 },
     { "Make Glass",    ITEM_SAND, 3, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_GLASS,   1, ITEM_NONE, 0, 8.0f, 0, MAT_MATCH_ANY, MAT_NONE, 1, ITEM_MATCH_EXACT, 0, 0 },
+    // Appended (bills store the index): the glass bottles a brewery fills (bottles.h), a pane's
+    // worth of glass reheated and blown, four at a time
+    { "Blow Bottles",  ITEM_GLASS, 1, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_EMPTY_BOTTLE, 4, ITEM_NONE, 0, 2.0f, 0, MAT_MATCH_ANY, MAT_NONE, 1, ITEM_MATCH_EXACT, 0, 0 },
 };
 int kilnRecipeCount = sizeof(kilnRecipes) / sizeof(kilnRecipes[0]);
 
@@ -564,8 +568,9 @@ bool WorkshopHasFuelForRecipe(Workshop* ws, int searchRadius) {
 // Find nearest unreserved fuel item within search radius
 int FindNearestFuelItem(Workshop* ws, int searchRadius) {
     if (searchRadius == 0) searchRadius = 100;
-    int bestDistSq = searchRadius * searchRadius;
-    int bestIdx = -1;
+    int bestDistSq = searchRadius * searchRadius, bestPreferredDistSq = bestDistSq;
+    int bestIdx = -1, bestPreferred = -1;
+    int preferred = TownPreferredFuel(ws->x, ws->y, ws->z);
 
     for (int i = 0; i < itemHighWaterMark; i++) {
         Item* item = &items[i];
@@ -582,11 +587,16 @@ int FindNearestFuelItem(Workshop* ws, int searchRadius) {
         int dx = itemTileX - ws->x;
         int dy = itemTileY - ws->y;
         int distSq = dx * dx + dy * dy;
+        if (preferred != ITEM_NONE && item->type == preferred && distSq <= bestPreferredDistSq) {
+            bestPreferredDistSq = distSq;
+            bestPreferred = i;
+        }
         if (distSq > bestDistSq) continue;
 
         bestDistSq = distSq;
         bestIdx = i;
     }
+    if (bestPreferred >= 0) return bestPreferred;
 
     // Check containers for fuel items
     if (bestIdx < 0) {

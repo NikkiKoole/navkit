@@ -24,7 +24,7 @@
 typedef struct { int x1, y1, x2, y2, z; } TownRoad;   // z = the walking level on it
 
 // Saved as a number: append only. LOT_WORK is the bakery.
-typedef enum { LOT_HOME, LOT_WORK, LOT_MILL, LOT_FARM, LOT_GRANARY, LOT_BARRACKS, LOT_TOILETS, LOT_MARKET, LOT_PASTURE, LOT_BUTCHER, LOT_DINER, LOT_DAIRY, LOT_TANNERY, LOT_BREWERY, LOT_BEET_FARM, LOT_KIND_COUNT } LotKind;
+typedef enum { LOT_HOME, LOT_WORK, LOT_MILL, LOT_FARM, LOT_GRANARY, LOT_BARRACKS, LOT_TOILETS, LOT_MARKET, LOT_PASTURE, LOT_BUTCHER, LOT_DINER, LOT_DAIRY, LOT_TANNERY, LOT_BREWERY, LOT_BEET_FARM, LOT_PEAT_PIT, LOT_SAND_PIT, LOT_GLASS_KILN, LOT_KIND_COUNT } LotKind;
 // LOT_TOILETS: a public toilet building (workplaces have none: their staff walk there).
 // LOT_MARKET: a supermarket: bread shelves; while a town has one, every loaf goes there (home
 // fridges stop storing bread) and people pick theirs up there (free for now)
@@ -46,11 +46,19 @@ typedef enum { LOT_HOME, LOT_WORK, LOT_MILL, LOT_FARM, LOT_GRANARY, LOT_BARRACKS
 // door (starts with townBottleCrate bottles; drunk ones come back here), the drinks right of it,
 // on their way to the diners' and supermarkets' drink shelves (bottles.h).
 // LOT_BEET_FARM: a farm as LOT_FARM, sugar beet instead of wheat (its barn and seed store too).
+// LOT_PEAT_PIT, LOT_SAND_PIT: an open pit, no building: a seam of natural peat or sand along the back
+// row (stamped on any ground, the pit's floor turned to the same soil), its digger mines it while the
+// town holds fewer than townPitStock of it and the seam grows back where it was dug; a store along
+// the front row, haulers take it on to a glass kiln.
+// LOT_GLASS_KILN: a kiln (3x3) that burns peat to charcoal, melts sand into glass and blows empty
+// bottles from it (until the town has townBottleTarget bottles a brewery), fuel and sand stores by
+// the door, a glass cell; the bottles go to a brewery's rack.
 // LOT_DAIRY: clay pots on a chilled shelf left of the door; its worker takes one to a pasture's cow
 // that gives milk (after a calf) and brings it back full; counters along the back wall make cheese
 // from the milk until townCheeseTarget, a chilled cheese shelf right of the door (people pick it up).
 #define TownIsFarm(k) ((k) == LOT_FARM || (k) == LOT_BEET_FARM)   // a field: farm designations, a barn, seed, compost
-#define TownIsWorkplace(k) ((k) == LOT_WORK || (k) == LOT_MILL || TownIsFarm(k) || (k) == LOT_PASTURE || (k) == LOT_BUTCHER || (k) == LOT_DINER || (k) == LOT_DAIRY || (k) == LOT_TANNERY || (k) == LOT_BREWERY)   // jobs, opening hours
+#define TownIsPit(k) ((k) == LOT_PEAT_PIT || (k) == LOT_SAND_PIT)   // an open pit: a seam to dig, a store
+#define TownIsWorkplace(k) ((k) == LOT_WORK || (k) == LOT_MILL || TownIsFarm(k) || (k) == LOT_PASTURE || (k) == LOT_BUTCHER || (k) == LOT_DINER || (k) == LOT_DAIRY || (k) == LOT_TANNERY || (k) == LOT_BREWERY || TownIsPit(k) || (k) == LOT_GLASS_KILN)   // jobs, opening hours
 #define TOWN_FARM_CELLS_PER_HAND 16   // a farmhand per 16 cells: at 24 (4 hands for a 93-cell field) the compost waited, spreading is the last farm job
 // A beet farm: a farmhand per 24 cells. At 16 the smallest lot (5x5, 17 cells) took two, and a
 // 32-cell field grew twice the beets the cola used (2026-12-26): a 6x5 lot (22 cells) is one hand
@@ -72,6 +80,7 @@ typedef struct {
     int supplyX, supplyY;    // bakery / mill: where flour / wheat from outside town is delivered
     int supplyItem;          // the delivered stack (-1 none; checked before use)
     int keep;                // pastures: the herd the butcher culls down to (0 = from the grass, TownPastureKeep; saved v137)
+    bool slack;              // pits, glass kilns: nothing to do on shift, its workers work anywhere (TownTick; not saved)
 } TownLot;
 
 extern TownRoad townRoads[TOWN_MAX_ROADS];
@@ -168,6 +177,17 @@ extern int townShoesTarget;                       // setting: pairs of shoes a t
 extern int townBeerTarget;                        // setting: bottles of beer a brewery brews up to
 extern int townColaTarget;                        // setting: bottles of cola a brewery brews up to
 extern int townBeetHarvests;                      // sugar beet harvests on town beet farms (not saved)
+extern int townPitStock;                          // setting: a pit digs while the town holds fewer than this of its soil
+extern int townCharcoalTarget;                    // setting: charcoal a glass kiln burns peat up to
+extern int townGlassTarget;                       // setting: glass a glass kiln makes up to
+extern int townBottleTarget;                      // setting: bottles (empty and full) a glass kiln keeps in town per brewery
+extern int townPeatDug, townSandDug;              // peat and sand dug in town pits (not saved)
+void TownNoteDug(int x, int y, int z);            // jobs.c: a wall was mined here (a town pit: counted)
+int  TownBottlesInTown(void);                     // every bottle in town: empty, beer, cola
+// workshops.c FindNearestFuelItem: the fuel a workshop here burns first while there is any (a town
+// glass kiln: its charcoal, peat after); ITEM_NONE = the nearest. Cheap when no town.
+int  TownPreferredFuel(int wsX, int wsY, int wsZ);
+int  TownKilnMade(int itemType);                  // charcoal, glass or empty bottles the glass kilns made so far (their bills)
 int TownFarmCrop(int lot);                        // the crop a town farm grows (CropType), CROP_NONE: not a farm
 extern int townCheeseTarget;                      // setting: cheese a dairy makes up to
 extern int townSmokedTarget;                      // setting: smoked meat the smokehouse makes up to

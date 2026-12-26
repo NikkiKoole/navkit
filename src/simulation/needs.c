@@ -978,6 +978,7 @@ bool MoverHasCriticalNeed(int moverIdx, bool skipHunger) {
 static void TakeLeftover(Mover* m, int moverIdx, ItemType consumed) {
     ItemType left = ItemLeavesBehind(consumed);
     if (left == ITEM_NONE) return;
+    if (left == ITEM_EMPTY_BOTTLE && BottleBreaks(moverIdx)) return;
     if (m->heldTrash != ITEM_NONE) LetGoOfTrash(m, moverIdx, -1);
     m->heldTrash = left;
 }

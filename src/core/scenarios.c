@@ -69,7 +69,8 @@ typedef struct {
     bool tempSpoilage;     // items.h: the town game turns it on
     int townMeatTarget, townBurgerTarget, townSmokedTarget, townCheeseTarget, townSandwichTarget, townShoesTarget;   // town.c: town scenarios set them
     int townBeerTarget, townColaTarget, townBottleCrate, bottleWalkCells;   // town.c, bottles.c
-    float bottleTreatGapGH;
+    float bottleTreatGapGH, bottleBreakRate;
+    int townBottleTarget, townGlassTarget, townCharcoalTarget, townPitStock;   // town.c: the glass kiln
 } ScenarioSettings;
 
 static ScenarioSettings savedSettings;
@@ -100,7 +101,8 @@ static void SnapshotOrRestoreSettings(void) {
                                            baseSurfaceTemp, seasonalAmplitude, diurnalAmplitude, ambientSurfaceTemp, cloudRain, weatherEnabled,
                                            visitsPerDay, visitStayMinHours, visitStayMaxHours, burgerWrappers, tempSpoilage,
                                            townMeatTarget, townBurgerTarget, townSmokedTarget, townCheeseTarget, townSandwichTarget, townShoesTarget,
-                                           townBeerTarget, townColaTarget, townBottleCrate, bottleWalkCells, bottleTreatGapGH};
+                                           townBeerTarget, townColaTarget, townBottleCrate, bottleWalkCells, bottleTreatGapGH, bottleBreakRate,
+                                           townBottleTarget, townGlassTarget, townCharcoalTarget, townPitStock};
         haveSavedSettings = true;
         return;
     }
@@ -149,6 +151,11 @@ static void SnapshotOrRestoreSettings(void) {
     townBottleCrate = savedSettings.townBottleCrate;
     bottleWalkCells = savedSettings.bottleWalkCells;
     bottleTreatGapGH = savedSettings.bottleTreatGapGH;
+    bottleBreakRate = savedSettings.bottleBreakRate;
+    townBottleTarget = savedSettings.townBottleTarget;
+    townGlassTarget = savedSettings.townGlassTarget;
+    townCharcoalTarget = savedSettings.townCharcoalTarget;
+    townPitStock = savedSettings.townPitStock;
 }
 
 // The startup map: 32x32x16, z=0 natural dirt with tall grass, air above (walk on z=1).
@@ -5869,6 +5876,67 @@ static bool TownBrewCheck(char* why, int whyLen) {
     return true;
 }
 
+// townkiln: the glass kiln and its pits (gameplay/autarky-chains.md "Glass kiln, peat and sand
+// pits"): a peat pit, a sand pit, a glass kiln and a brewery with an empty rack on a flat map (no
+// peat or sand in the ground), three homes, six people without needs, a 45 s day. The kiln has its first cart
+// (3 sand, 2 peat: a melt fits the run); the pits' diggers mine their seams, haulers carry peat and
+// sand to the kiln, which burns peat to charcoal, melts sand into glass and blows bottles, and the
+// bottles go on to the brewery's rack.
+static int townKilnLot = -1, townKilnBrew = -1, townKilnPeat = -1, townKilnSand = -1;
+static void SetupTownKiln(void) {
+    // No needs: the chain is the point, and in 27 hours a drink walk or a food search that finds
+    // nothing (there is no food here) took the hours a melt needs
+    hungerEnabled = thirstEnabled = energyEnabled = bladderEnabled = false;
+    animalRespawnEnabled = false;
+    endlessMoverMode = false;
+    weatherEnabled = false;
+    seasonalAmplitude = 0;
+    dayLength = 45.0f;                 // 3000 ticks are 27 game hours: a peat burnt, a glass melt (8 h) and a blow
+    dayNumber = 1;
+    timeOfDay = 6.0f;
+    townBottleCrate = 0;               // every bottle at the brewery came from the kiln
+    townCharcoalTarget = 1;            // a burn only when it is out (3 charcoal: the melt and the blow)
+    TownAddRoad(0, 1, gridWidth - 1, 3, 1, NULL);
+    TownAddLot(LOT_HOME, 1, 4, 7, 9, 1, NULL);
+    TownAddLot(LOT_HOME, 8, 4, 14, 9, 1, NULL);
+    townKilnPeat = TownAddLot(LOT_PEAT_PIT, 15, 4, 20, 8, 1, NULL);
+    townKilnSand = TownAddLot(LOT_SAND_PIT, 21, 4, 26, 8, 1, NULL);
+    townKilnLot = TownAddLot(LOT_GLASS_KILN, 27, 4, 35, 10, 1, NULL);
+    townKilnBrew = TownAddLot(LOT_BREWERY, 36, 4, 44, 10, 1, NULL);
+    TownAddLot(LOT_HOME, 45, 4, 51, 9, 1, NULL);
+    if (townKilnLot >= 0) {
+        TownBrewStock(townKilnLot, ITEM_SAND, 3);   // dropped off in the middle: the haulers store it
+        TownBrewStock(townKilnLot, ITEM_PEAT, 2);
+    }
+    BuildEntrances();
+    BuildGraph();
+    InvalidateLighting(); InvalidateRooms();
+    for (int i = 0; i < 6; i++) {
+        SpawnMoverAt(3 + i * 7, 2, 1);
+    }
+    currentViewZ = 1;
+    AddMessage("Town kiln: peat and sand pits, a glass kiln, a brewery with an empty rack; bottles blown from sand", GREEN);
+}
+
+static void TownKilnPrintStats(void) {
+    if (townKilnLot < 0) { printf("Town kiln: a lot was refused\n"); return; }
+    printf("Town kiln: day %d %.1f h, dug %d peat + %d sand; made %d charcoal, %d glass, %d bottles; %d bottles at the brewery, %d in town\n",
+           dayNumber, timeOfDay, townPeatDug, townSandDug, TownKilnMade(ITEM_CHARCOAL), TownKilnMade(ITEM_GLASS),
+           TownKilnMade(ITEM_EMPTY_BOTTLE), TownLotStock(townKilnBrew, ITEM_EMPTY_BOTTLE), TownBottlesInTown());
+}
+
+static bool TownKilnCheck(char* why, int whyLen) {
+    if (townKilnLot < 0 || townKilnBrew < 0 || townKilnPeat < 0 || townKilnSand < 0) { snprintf(why, (size_t)whyLen, "a lot was refused"); return false; }
+    if (townPeatDug < 1 || townSandDug < 3) { snprintf(why, (size_t)whyLen, "dug %d peat, %d sand", townPeatDug, townSandDug); return false; }
+    if (TownKilnMade(ITEM_CHARCOAL) < 3) { snprintf(why, (size_t)whyLen, "no peat burnt to charcoal"); return false; }
+    if (TownKilnMade(ITEM_GLASS) < 1) { snprintf(why, (size_t)whyLen, "no glass made"); return false; }
+    if (TownKilnMade(ITEM_EMPTY_BOTTLE) < 4) { snprintf(why, (size_t)whyLen, "no bottles blown"); return false; }
+    if (TownLotStock(townKilnBrew, ITEM_EMPTY_BOTTLE) < 1) { snprintf(why, (size_t)whyLen, "no blown bottle reached the brewery"); return false; }
+    int v = RunStateAudit(false);
+    if (v != 0) { RunStateAudit(true); snprintf(why, (size_t)whyLen, "state audit: %d violations", v); return false; }
+    return true;
+}
+
 // ---------------------------------------------------------------------------
 // field: the field game's map (field_gen.c) as a scenario, for checks: settings fieldRelief and
 // fieldWater pick the kind. Prints the soils, plants, trees, water and walkable areas; the check
@@ -8586,6 +8654,8 @@ static const Scenario scenarios[] = {
                    NULL,        SetupTownDairy, NULL, TownDairyPrintStats, TownDairyCheck, 44, 24},
     {"townbrewery", "Town: a brewery with a crate of six bottles, a beet farm with ripe beets, a diner and a supermarket: colas drunk at both, empties carried back and refilled, beer and cola brewed (gameplay/autarky-chains.md)",
                    NULL,        SetupTownBrewery, NULL, TownBrewPrintStats, TownBrewCheck, 64, 24},
+    {"townkiln", "Town: a peat pit, a sand pit, a glass kiln and a brewery with an empty rack on flat ground: peat and sand dug, charcoal and glass made, bottles blown and carried to the brewery (gameplay/autarky-chains.md)",
+                   NULL,        SetupTownKiln, NULL, TownKilnPrintStats, TownKilnCheck, 56, 24},
     {"townbutcher", "Town: a pasture 3 head past its keep, a butcher and two homes: the town culls spare bulls then the oldest cow, while it wants meat (gameplay/autarky-chains.md)",
                    NULL,        SetupTownButcher, TownButcherTickStats, TownButcherPrintStats, TownButcherCheck, 44, 24},
     {"townhay", "Town: mid-autumn, a grazed-down pasture and a farm with ripe wheat: harvest straw goes to the pasture's hay store, the trough is filled from it (gameplay/autarky-chains.md)",

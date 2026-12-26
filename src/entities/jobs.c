@@ -1226,6 +1226,7 @@ JobRunResult RunJob_Mine(Job* job, void* moverPtr, float dt) {
         if (r == JOBRUN_DONE) {
             bool natural = IsWallNatural(job->targetMineX, job->targetMineY, job->targetMineZ);
             CompleteMineDesignation(job->targetMineX, job->targetMineY, job->targetMineZ);
+            TownNoteDug(job->targetMineX, job->targetMineY, job->targetMineZ);
             VapourMinedRock(job->targetMineX, job->targetMineY, job->targetMineZ, mat, natural);   // firedamp?
         }
         return r;
@@ -8359,6 +8360,8 @@ int WorkGiver_Mining(int moverIdx) {
             Designation* d = GetDesignation(entry->x, entry->y, entry->z);
             if (!d || d->type != DESIGNATION_MINE || d->assignedMover != -1) continue;
             if (d->unreachableCooldown > 0.0f) continue;
+            // a town worker on shift digs their own pit, however near another one is
+            if (!TownJobAllowed(moverIdx, entry->x, entry->y, entry->z)) continue;
 
             MaterialType mat = GetWallMaterial(entry->x, entry->y, entry->z);
             bool canDo = CanMoverDoJob(JOBTYPE_MINE, mat, m->equippedTool);

@@ -2348,6 +2348,9 @@ static const ToolHandler toolHandlers[] = {
     [ACTION_DRAW_LOT_TANNERY]   = {Tool_TownLot, Tool_TownRemoveLot, LOT_TANNERY, NULL},
     [ACTION_DRAW_LOT_BREWERY]   = {Tool_TownLot, Tool_TownRemoveLot, LOT_BREWERY, NULL},
     [ACTION_DRAW_LOT_BEET_FARM] = {Tool_TownLot, Tool_TownRemoveLot, LOT_BEET_FARM, NULL},
+    [ACTION_DRAW_LOT_PEAT_PIT]  = {Tool_TownLot, Tool_TownRemoveLot, LOT_PEAT_PIT, NULL},
+    [ACTION_DRAW_LOT_SAND_PIT]  = {Tool_TownLot, Tool_TownRemoveLot, LOT_SAND_PIT, NULL},
+    [ACTION_DRAW_LOT_GLASS_KILN] = {Tool_TownLot, Tool_TownRemoveLot, LOT_GLASS_KILN, NULL},
 
     // Work: designations and blueprints the movers carry out
     [ACTION_WORK_MINE]          = PAIR(ExecuteDesignateMine, ExecuteCancelMine),

@@ -14,15 +14,33 @@ float bottleTreatGapGH = 6.0f;
 int bottleWalkCells = 16;
 float colaEnergy = 0.1f;
 int townBottleCrate = 32;   // the diner's two drink cells hold 20: the rest stocks the supermarket
+float bottleBreakRate = 0.02f;
 long bottlesDrunk[2][BOTTLE_PLACES];
 long bottlesDropped = 0;
+long bottlesBroken = 0;
 
 static float bottleLastGH[MAX_MOVERS];   // game hour of each mover's last bottle (not saved: -1 none)
+// Breakage is counted out, not rolled: every 1/bottleBreakRate-th bottle drunk breaks. A random roll
+// would shift the run's random sequence (and every later choice) on each drink.
+static long bottleBreakDrinks = 0;
 
 void BottlesResetAll(void) {
     for (int i = 0; i < MAX_MOVERS; i++) bottleLastGH[i] = -1.0f;
     memset(bottlesDrunk, 0, sizeof(bottlesDrunk));
     bottlesDropped = 0;
+    bottlesBroken = 0;
+    bottleBreakDrinks = 0;
+}
+
+bool BottleBreaks(int moverIdx) {
+    if (bottleBreakRate <= 0.0f) return false;
+    double rate = bottleBreakRate;
+    long before = (long)(bottleBreakDrinks * rate + 1e-6);
+    bottleBreakDrinks++;
+    if ((long)(bottleBreakDrinks * rate + 1e-6) == before) return false;
+    bottlesBroken++;
+    EventLog("Mover %d broke an empty bottle", moverIdx);
+    return true;
 }
 
 bool ItemIsBottledDrink(int type) { return type == ITEM_BEER || type == ITEM_COLA; }
@@ -95,7 +113,7 @@ int TownBottlesOut(void) {
         const Item* it = &items[i];
         if (!it->active || it->type != ITEM_EMPTY_BOTTLE) continue;
         int lot = TownLotAt((int)(it->x / CELL_SIZE), (int)(it->y / CELL_SIZE), (int)it->z);
-        if (lot >= 0 && townLots[lot].kind == LOT_BREWERY) continue;
+        if (lot >= 0 && (townLots[lot].kind == LOT_BREWERY || townLots[lot].kind == LOT_GLASS_KILN)) continue;   // new ones at a kiln were never out
         n += it->stackCount;
     }
     return n;

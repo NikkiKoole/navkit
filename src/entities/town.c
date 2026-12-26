@@ -78,6 +78,9 @@ const char* TownLotKindName(LotKind k) {
         case LOT_TANNERY: return "Tannery";
         case LOT_BREWERY: return "Brewery";
         case LOT_BEET_FARM: return "Beet Farm";
+        case LOT_PEAT_PIT: return "Peat Pit";
+        case LOT_SAND_PIT: return "Sand Pit";
+        case LOT_GLASS_KILN: return "Glass Kiln";
         default: return "?";
     }
 }
@@ -103,6 +106,7 @@ void ClearTown(void) {
     townSeedKept = 0;
     townComposted = 0;
     townBeetHarvests = 0;
+    townPeatDug = townSandDug = 0;
 }
 
 static void TownNormRect(int* x1, int* y1, int* x2, int* y2) {
@@ -1197,6 +1201,326 @@ static void TownFurnishBrewery(TownLot* L) {
     TownStaffAmenities(L);
 }
 
+// Peat and sand pits (2026-12-26): open lots (no building) for the glass kiln. The back row is a
+// seam of natural peat or sand, stamped whatever the ground (a flat town has none) with the pit's
+// floor turned to the same soil (on peat or sand ground it already is), the front row a store
+// (priority 3: it moves on to a kiln's). One digger mines the seam while the town holds fewer than
+// townPitStock of it (counting only the pit's own store, the pit refilled it each time the haulers
+// took it to the kiln: 72 sand dug in 28 days for 21 used); a dug cell grows back once it is clear
+// (TownTick: the seam goes on underground).
+int townPitStock = 20;
+int townPeatDug = 0, townSandDug = 0;
+static ItemType TownPitItem(LotKind k) { return k == LOT_PEAT_PIT ? ITEM_PEAT : ITEM_SAND; }
+static MaterialType TownPitMat(LotKind k) { return k == LOT_PEAT_PIT ? MAT_PEAT : MAT_SAND; }
+
+// A whole lot's size: w along the road, d into it (TownLotCell's u and v)
+static void TownLotSpan(const TownLot* L, int* w, int* d) {
+    bool frontNS = L->front == SIDE_N || L->front == SIDE_S;
+    *w = frontNS ? L->x2 - L->x1 + 1 : L->y2 - L->y1 + 1;
+    *d = frontNS ? L->y2 - L->y1 + 1 : L->x2 - L->x1 + 1;
+}
+
+static void TownPitSeamCell(const TownLot* L, int x, int y) {
+    PlaceCellFull(x, y, L->z, NaturalTerrainSpec(CELL_WALL, TownPitMat(L->kind), SURFACE_BARE, true, true));
+    InvalidatePathsThroughCell(x, y, L->z);
+}
+
+static void TownFurnishPit(TownLot* L) {
+    int w, d;
+    TownLotSpan(L, &w, &d);
+    MaterialType mat = TownPitMat(L->kind);
+    if (L->z > 0)
+        for (int y = L->y1; y <= L->y2; y++)
+            for (int x = L->x1; x <= L->x2; x++) {
+                SetWallMaterial(x, y, L->z - 1, mat);
+                SetWallNatural(x, y, L->z - 1);
+                SetVegetation(x, y, L->z - 1, VEG_NONE);
+                MarkChunkDirty(x, y, L->z - 1);
+            }
+    for (int u = 0; u < w; u++) {
+        int x, y;
+        TownLotCell(L, u, d - 1, &x, &y);
+        TownPitSeamCell(L, x, y);
+    }
+    int ax, ay, bx, by;
+    TownLotCell(L, 0, 0, &ax, &ay);
+    TownLotCell(L, w - 1, 0, &bx, &by);
+    TownNormRect(&ax, &ay, &bx, &by);
+    int sp = CreateStockpile(ax, ay, L->z, bx - ax + 1, by - ay + 1);
+    if (sp >= 0) {
+        for (int t = 0; t < ITEM_TYPE_COUNT; t++) SetStockpileFilter(sp, (ItemType)t, t == (int)TownPitItem(L->kind));
+        SetStockpilePriority(sp, 3);
+        L->stores[L->storeCount++] = sp;
+    }
+    TownLotCell(L, w / 2, 0, &L->doorX, &L->doorY);
+    L->fridge = -1;
+    L->beds = 1;
+}
+
+// The pit's seam (TownTick): mine designations on as many seam walls as the town is short of
+// townPitStock, dug cells back to seam once nothing lies or stands on them. Slack while the town has
+// enough: its digger works anywhere then.
+static void TownPitTick(TownLot* L) {
+    int w, d;
+    TownLotSpan(L, &w, &d);
+    int want = townPitStock - TownStockAll(TownPitItem(L->kind));
+    bool occupied[TOWN_LOT_MAX * TOWN_LOT_MAX] = { false };
+    for (int i = 0; i < itemHighWaterMark; i++) {
+        const Item* it = &items[i];
+        if (!it->active || (int)it->z != L->z || (it->state != ITEM_ON_GROUND && it->state != ITEM_IN_STOCKPILE)) continue;
+        int x = (int)(it->x / CELL_SIZE), y = (int)(it->y / CELL_SIZE);
+        if (x >= L->x1 && x <= L->x2 && y >= L->y1 && y <= L->y2) occupied[(y - L->y1) * TOWN_LOT_MAX + (x - L->x1)] = true;
+    }
+    int marked = 0;
+    for (int u = 0; u < w; u++) {
+        int x, y;
+        TownLotCell(L, u, d - 1, &x, &y);
+        if (HasMineDesignation(x, y, L->z)) marked++;
+    }
+    for (int u = 0; u < w; u++) {
+        int x, y;
+        TownLotCell(L, u, d - 1, &x, &y);
+        bool wall = GRID(x, y, L->z) == CELL_WALL;
+        if (!wall && marked < want && !occupied[(y - L->y1) * TOWN_LOT_MAX + (x - L->x1)] && !TownMoverIn(x, y, x, y, L->z)) {
+            TownPitSeamCell(L, x, y);
+            wall = true;
+        }
+        if (!wall) continue;
+        if (HasMineDesignation(x, y, L->z)) {
+            if (marked > want && DESIGNATION(x, y, L->z).assignedMover < 0) { CancelDesignation(x, y, L->z); marked--; }
+        } else if (marked < want && DesignateMine(x, y, L->z)) marked++;
+    }
+    L->slack = want <= 0;
+}
+
+void TownNoteDug(int x, int y, int z) {
+    int lot = TownLotAt(x, y, z);
+    if (lot < 0) return;
+    if (townLots[lot].kind == LOT_PEAT_PIT) townPeatDug++;
+    else if (townLots[lot].kind == LOT_SAND_PIT) townSandDug++;
+}
+
+// Glass kiln (2026-12-26): a kiln (3x3, its own template) inside, its bills in the order the crafter
+// tries them: Burn Peat (a peat -> 3 charcoal, until townCharcoalTarget: the fuel first), Blow
+// Bottles (a glass -> 4 empty bottles, while the town has fewer than townBottleTarget bottles a
+// brewery: TownTick sets the "until"; before the melt, so a new glass becomes bottles at once) and
+// Make Glass (3 sand -> a glass, until townGlassTarget). With Make Glass before Burn Peat the kiln
+// never burnt any: a glass was always wanted. The kiln burns charcoal while there is any,
+// peat after (TownPreferredFuel). The fuel store (peat, charcoal) left of the door, the sand right
+// of it (priority 7: both come here from the pits), a glass cell and a tap inside. No bottle store:
+// the bottles go straight to a brewery's rack (a bottle cell here, ranked below the rack, held them
+// hours for a second haul), and with the racks full the bill stops for want of room. One worker;
+// slack while the kiln has nothing it could make, so a kiln that has blown the town's bottles
+// doesn't hold a hand.
+int townCharcoalTarget = 6;
+int townGlassTarget = 2;
+int townBottleTarget = 48;
+
+static void TownInsideRect(const TownLot* L, int* ix1, int* iy1, int* ix2, int* iy2) {
+    int bx1, by1, bx2, by2;
+    TownBuildingRect(L, &bx1, &by1, &bx2, &by2);
+    *ix1 = bx1 + 1; *iy1 = by1 + 1; *ix2 = bx2 - 1; *iy2 = by2 - 1;
+}
+
+// TownLocalToWorld's inverse for a cell inside the building; false outside it
+static bool TownWorldToLocal(const TownLot* L, int x, int y, int* u, int* v) {
+    int ix1, iy1, ix2, iy2;
+    TownInsideRect(L, &ix1, &iy1, &ix2, &iy2);
+    if (x < ix1 || x > ix2 || y < iy1 || y > iy2) return false;
+    switch (L->front) {
+        case SIDE_N: *u = x - ix1; *v = y - iy1; break;
+        case SIDE_S: *u = ix2 - x; *v = iy2 - y; break;
+        case SIDE_W: *u = iy2 - y; *v = x - ix1; break;
+        case SIDE_E: default: *u = y - iy1; *v = ix2 - x; break;
+    }
+    return true;
+}
+
+// Nothing on this inside cell: no furniture, workshop or store, not the door's aisle
+static bool TownInsideCellFree(const TownLot* L, int x, int y) {
+    int u, v, w, d;
+    if (!TownWorldToLocal(L, x, y, &u, &v)) return false;
+    TownInsideSize(L, &w, &d);
+    if (u == w / 2) return false;
+    return GetFurnitureAt(x, y, L->z) < 0 && FindWorkshopAt(x, y, L->z) < 0
+        && !IsPositionInStockpile((x + 0.5f) * CELL_SIZE, (y + 0.5f) * CELL_SIZE, L->z, NULL);
+}
+
+// An inside cell one can stand on: no furniture or workshop (a store or the aisle is fine)
+static bool TownInsideCellOpen(const TownLot* L, int x, int y) {
+    int u, v;
+    return TownWorldToLocal(L, x, y, &u, &v) && GetFurnitureAt(x, y, L->z) < 0 && FindWorkshopAt(x, y, L->z) < 0;
+}
+
+// A cell just outside one of the lot's big workshops, beside a cell of it that isn't machinery:
+// where it is worked from (or its fuel put in)
+static bool TownKilnWayIn(const TownLot* L, int x, int y) {
+    static const int nx[4] = { 1, -1, 0, 0 }, ny[4] = { 0, 0, 1, -1 };
+    for (int i = 0; i < L->wsCount; i++) {
+        const Workshop* w = &workshops[L->ws[i]];
+        if (!w->active || w->width * w->height <= 2) continue;
+        for (int ty = 0; ty < w->height; ty++)
+            for (int tx = 0; tx < w->width; tx++) {
+                if (w->template[ty * w->width + tx] == WT_BLOCK) continue;
+                for (int k = 0; k < 4; k++) {
+                    int ax = tx + nx[k], ay = ty + ny[k];
+                    if (ax >= 0 && ax < w->width && ay >= 0 && ay < w->height) continue;
+                    if (w->x + ax == x && w->y + ay == y) return true;
+                }
+            }
+    }
+    return false;
+}
+
+// A workshop bigger than a cell (the kiln: a template that doesn't turn) where it fits inside:
+// every cell free and off the front row, and a cell it is worked from (beside a cell of the
+// template that isn't machinery) free inside, the deepest place first. False: no room.
+static bool TownLotWorkshopBlock(TownLot* L, WorkshopType type) {
+    if (L->wsCount >= TOWN_MAX_LOT_WS) return false;
+    const WorkshopDef* def = &workshopDefs[type];
+    int ix1, iy1, ix2, iy2, bestX = -1, bestY = -1, bestV = -1;
+    TownInsideRect(L, &ix1, &iy1, &ix2, &iy2);
+    for (int y = iy1; y + def->height - 1 <= iy2; y++)
+        for (int x = ix1; x + def->width - 1 <= ix2; x++) {
+            bool ok = true, reached = false;
+            int minV = 1 << 20;
+            for (int ty = 0; ty < def->height && ok; ty++)
+                for (int tx = 0; tx < def->width && ok; tx++) {
+                    int u, v;
+                    if (!TownInsideCellFree(L, x + tx, y + ty) || !TownWorldToLocal(L, x + tx, y + ty, &u, &v) || v == 0) ok = false;
+                    else if (v < minV) minV = v;
+                }
+            for (int ty = 0; ty < def->height && ok && !reached; ty++)
+                for (int tx = 0; tx < def->width && !reached; tx++) {
+                    if (def->template[ty * def->width + tx] == WT_BLOCK) continue;
+                    static const int nx[4] = { 1, -1, 0, 0 }, ny[4] = { 0, 0, 1, -1 };
+                    for (int k = 0; k < 4 && !reached; k++) {
+                        int ax = tx + nx[k], ay = ty + ny[k];
+                        if (ax >= 0 && ax < def->width && ay >= 0 && ay < def->height) continue;   // inside the footprint
+                        reached = TownInsideCellOpen(L, x + ax, y + ay);
+                    }
+                }
+            if (ok && reached && minV > bestV) { bestV = minV; bestX = x; bestY = y; }
+        }
+    if (bestX < 0) return false;
+    int ws = CreateWorkshop(bestX, bestY, L->z, type);
+    if (ws < 0) return false;
+    L->ws[L->wsCount++] = ws;
+    townWsLot[ws] = (short)(L - townLots);
+    return true;
+}
+
+// The first free inside cell from row v1 on (TownInsideCellFree, and not beside the kiln's
+// work cells: they are its way in); false: none
+static bool TownLotFreeInside(TownLot* L, int v1, int* ou, int* ov) {
+    int w, d;
+    TownInsideSize(L, &w, &d);
+    for (int v = v1; v < d; v++)
+        for (int u = 0; u < w; u++) {
+            int x, y;
+            TownLocalToWorld(L, u, v, &x, &y);
+            if (!TownInsideCellFree(L, x, y) || TownKilnWayIn(L, x, y)) continue;
+            *ou = u; *ov = v;
+            return true;
+        }
+    return false;
+}
+
+static void TownFurnishGlassKiln(TownLot* L) {
+    int w, d;
+    TownInsideSize(L, &w, &d);
+    int doorU = w / 2;
+    if (!TownLotWorkshopBlock(L, WORKSHOP_KILN)) return;   // TownAddLot refuses the lot
+    int ws = L->ws[L->wsCount - 1];
+    int rBlow = TownRecipeIndex(WORKSHOP_KILN, "Blow Bottles"), rGlass = TownRecipeIndex(WORKSHOP_KILN, "Make Glass");
+    int rPeat = TownRecipeIndex(WORKSHOP_KILN, "Burn Peat");
+    if (rPeat >= 0) AddBill(ws, rPeat, BILL_DO_UNTIL_X, townCharcoalTarget);
+    if (rBlow >= 0) AddBill(ws, rBlow, BILL_DO_UNTIL_X, 0);   // TownTick: what the town is short of
+    if (rGlass >= 0) AddBill(ws, rGlass, BILL_DO_UNTIL_X, townGlassTarget);
+    L->beds = 1;
+    static const ItemType fuel[] = { ITEM_PEAT, ITEM_CHARCOAL };
+    if (doorU - 1 >= 0) {
+        int before = L->storeCount;
+        TownLotStoreTypes(L, 0, 0, doorU - 1, 0, fuel, 2);
+        if (L->storeCount > before) SetStockpilePriority(L->stores[L->storeCount - 1], 7);
+    }
+    if (doorU + 1 < w) {
+        int before = L->storeCount;
+        TownLotStore(L, doorU + 1, 0, w - 1, 0, ITEM_SAND);
+        if (L->storeCount > before) SetStockpilePriority(L->stores[L->storeCount - 1], 7);
+    }
+    int u, v;
+    if (TownLotFreeInside(L, 1, &u, &v)) {
+        int before = L->storeCount;
+        TownLotStore(L, u, v, u, v, ITEM_GLASS);
+        if (L->storeCount > before) SetStockpilePriority(L->stores[L->storeCount - 1], 7);
+    }
+    if (TownLotFreeInside(L, 1, &u, &v)) TownLotFurn(L, u, v, FURNITURE_TAP, MAT_GRANITE);   // the staff's
+    L->fridge = -1;
+}
+
+int TownKilnMade(int itemType) {
+    int n = 0;
+    for (int l = 0; l < townLotHighWater; l++) {
+        const TownLot* L = &townLots[l];
+        if (!L->active || L->kind != LOT_GLASS_KILN) continue;
+        for (int i = 0; i < L->wsCount; i++) {
+            const Workshop* w = &workshops[L->ws[i]];
+            if (!w->active || w->type != WORKSHOP_KILN) continue;
+            for (int b = 0; b < w->billCount; b++) {
+                int r = w->bills[b].recipeIdx;
+                if (r >= 0 && r < kilnRecipeCount && kilnRecipes[r].outputType == itemType)
+                    n += w->bills[b].completedCount * kilnRecipes[r].outputCount;
+            }
+        }
+    }
+    return n;
+}
+
+int TownBottlesInTown(void) {
+    int n = 0;
+    for (int i = 0; i < itemHighWaterMark; i++) {
+        const Item* it = &items[i];
+        if (it->active && (it->type == ITEM_EMPTY_BOTTLE || ItemIsBottledDrink(it->type))) n += it->stackCount;
+    }
+    for (int i = 0; i < moverCount; i++) n += movers[i].active && movers[i].heldTrash == ITEM_EMPTY_BOTTLE;   // on the way to being set down
+    return n;
+}
+
+// The kiln's "until"s (Blow Bottles: the bottles stored now plus what the town is short of), and
+// whether it has anything it could make now (a bill that runs, its input in town, fuel)
+static int TownUsableStock(ItemType type, int minStack);
+static void TownGlassKilnTick(TownLot* L) {
+    int missing = townBottleTarget * TownLotCount(LOT_BREWERY) - TownBottlesInTown();
+    if (missing < 0) missing = 0;
+    int stored = CountItemsInStockpiles(ITEM_EMPTY_BOTTLE);
+    bool fuel = TownStockAll(ITEM_CHARCOAL) + TownStockAll(ITEM_PEAT) > 0, work = false;
+    for (int i = 0; i < L->wsCount; i++) {
+        Workshop* w = &workshops[L->ws[i]];
+        if (!w->active || w->type != WORKSHOP_KILN) continue;
+        if (w->assignedCrafter >= 0) work = true;
+        for (int b = 0; b < w->billCount; b++) {
+            Bill* bill = &w->bills[b];
+            if (bill->recipeIdx < 0 || bill->recipeIdx >= kilnRecipeCount) continue;
+            const Recipe* r = &kilnRecipes[bill->recipeIdx];
+            if (bill->mode == BILL_DO_UNTIL_X) {
+                if (r->outputType == ITEM_EMPTY_BOTTLE) bill->targetCount = stored + missing;
+                else if (r->outputType == ITEM_GLASS) bill->targetCount = townGlassTarget;
+                else if (r->outputType == ITEM_CHARCOAL) bill->targetCount = townCharcoalTarget;
+            }
+            if (!bill->suspended && ShouldBillRun(w, bill) && TownUsableStock(r->inputType, r->inputCount) > 0 && (r->fuelRequired == 0 || fuel))
+                work = true;
+        }
+    }
+    L->slack = !work;
+}
+
+int TownPreferredFuel(int wsX, int wsY, int wsZ) {
+    if (townLotHighWater == 0) return ITEM_NONE;
+    int lot = TownLotAt(wsX, wsY, wsZ);
+    return lot >= 0 && townLots[lot].kind == LOT_GLASS_KILN ? ITEM_CHARCOAL : ITEM_NONE;
+}
+
 // Diner: counters along the back wall (Make Burger: a loaf and a cooked meat -> a burger, until
 // townBurgerTarget), the bread and meat store left of the door (priority 8: both come here first
 // from the bakery's shelf and the butcher's store), the burger shelf right of it on fridges (people
@@ -1462,7 +1786,7 @@ int TownAddLot(LotKind kind, int x1, int y1, int x2, int y2, int z, const char**
     memset(L, 0, sizeof(*L));
     *L = (TownLot){ .active = true, .kind = kind, .x1 = x1, .y1 = y1, .x2 = x2, .y2 = y2, .z = z, .front = best,
                     .fridge = -1, .stockpile = -1, .supplyItem = -1 };
-    if (!TownIsFarm(kind) && kind != LOT_PASTURE) TownStampShell(L);
+    if (!TownIsFarm(kind) && kind != LOT_PASTURE && !TownIsPit(kind)) TownStampShell(L);
     if (kind == LOT_HOME) { TownFurnishHome(L); TownHomePantry(L); }
     else if (kind == LOT_BARRACKS) { TownFurnishBarracks(L); TownHomePantry(L); }
     else if (kind == LOT_WORK) TownFurnishBakery(L);
@@ -1476,7 +1800,14 @@ int TownAddLot(LotKind kind, int x1, int y1, int x2, int y2, int z, const char**
     else if (kind == LOT_DAIRY) TownFurnishDairy(L);
     else if (kind == LOT_TANNERY) TownFurnishTannery(L);
     else if (kind == LOT_BREWERY) TownFurnishBrewery(L);
+    else if (TownIsPit(kind)) TownFurnishPit(L);
+    else if (kind == LOT_GLASS_KILN) TownFurnishGlassKiln(L);
     else TownFurnishFarm(L);
+    if (kind == LOT_GLASS_KILN && L->wsCount == 0) {
+        TownRemoveLot(slot);
+        *why = "no room inside for the 3x3 kiln and a way to it (try 9x7)";
+        return -1;
+    }
     return slot;
 }
 
@@ -1502,6 +1833,10 @@ void TownRemoveLot(int lot) {
     for (int i = 0; i < L->storeCount; i++)
         if (stockpiles[L->stores[i]].active) DeleteStockpile(L->stores[i]);
     int z = L->z;
+    if (TownIsPit(L->kind))   // the seam's digging orders
+        for (int y = L->y1; y <= L->y2; y++)
+            for (int x = L->x1; x <= L->x2; x++)
+                if (HasMineDesignation(x, y, z)) CancelDesignation(x, y, z);
     if (TownIsFarm(L->kind))   // the field goes back to grass: no designations, no farm state
         for (int y = L->y1; y <= L->y2; y++)
             for (int x = L->x1; x <= L->x2; x++) {
@@ -2043,6 +2378,7 @@ bool TownJobAllowed(int moverIdx, int x, int y, int z) {
     int lot = townJob[moverIdx];
     if (lot < 0 || !TownLotOpen(lot)) return true;   // no job, or off shift: any work
     const TownLot* L = &townLots[lot];
+    if (L->slack) return true;   // a pit with its store full, a kiln with nothing to make
     if (z == L->z && x >= L->x1 && x <= L->x2 && y >= L->y1 && y <= L->y2) return true;
     // A dairy's worker milks the pastures' cows (and brings the pot back to the dairy)
     if (L->kind == LOT_DAIRY) {
@@ -2205,6 +2541,8 @@ void TownTick(float dt) {
                 Workshop* w = &workshops[L->ws[i]];
                 if (w->active && w->billCount > 0 && w->bills[0].mode == BILL_DO_UNTIL_X) w->bills[0].targetCount = townCheeseTarget;
             }
+        if (TownIsPit(L->kind)) TownPitTick(L);
+        if (L->kind == LOT_GLASS_KILN) TownGlassKilnTick(L);
         // A butcher per pasture, up to two (2026-12-18): two pastures' culls were ~22 hours of a
         // butcher's work a cow and the raw meat rotted; with one pasture a second sat idle
         if (L->kind == LOT_BUTCHER && L->wsCount > 0) L->beds = TownLotCount(LOT_PASTURE) >= 2 ? 2 : 1;

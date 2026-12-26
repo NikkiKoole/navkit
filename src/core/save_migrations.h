@@ -10,7 +10,7 @@
 #include "../entities/mover.h"
 
 // Current save version (bump when save format changes)
-#define CURRENT_SAVE_VERSION 143
+#define CURRENT_SAVE_VERSION 144
 
 // Minimum supported save version (older saves are rejected)
 #define MIN_SAVE_VERSION 82
@@ -219,6 +219,9 @@ _Static_assert(offsetof(Item, firstChild) == ITEM_V107_SIZE, "Item v107 layout m
 // (stockpile headers v142 are read as StockpileV142, V142_ITEM_TYPE_COUNT types); LOT_BREWERY and
 // LOT_BEET_FARM, CROP_SUGAR_BEET, WORKSHOP_BREWING_VAT, ACT_DRINK appended (no layout change).
 #define V143_BREWERY 143
+// v144: the glass kiln. LOT_PEAT_PIT, LOT_SAND_PIT, LOT_GLASS_KILN and the kiln's "Blow Bottles"
+// recipe appended (no layout change: older builds must not read lot kinds and a bill they don't know).
+#define V144_GLASS_KILN 144
 #define V127_ITEM_TYPE_COUNT 86
 #define V132_ITEM_TYPE_COUNT 87
 #define V136_ITEM_TYPE_COUNT 88

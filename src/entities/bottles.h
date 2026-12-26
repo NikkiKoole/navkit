@@ -9,7 +9,8 @@
 // table; a thirsty person within bottleWalkCells of a shelf picks one up instead of the tap.
 // Drunk, the bottle is set down where it was drunk (ItemLeavesBehind; never in a bin) and haulers
 // take it back to the brewery's rack, where the vats refill it: without returns the vats stop.
-// Outside a town (no lots) bottles are plain drinks: no rules.
+// Outside a town (no lots) bottles are plain drinks: no rules. Anywhere, one empty in
+// 1/bottleBreakRate breaks when drunk (none is left): a glass kiln blows new ones (town.c).
 #ifndef BOTTLES_H
 #define BOTTLES_H
 #include <stdbool.h>
@@ -19,10 +20,12 @@ extern float bottleTreatGapGH;   // setting: game hours between one person's bot
 extern int bottleWalkCells;      // setting: a thirsty person takes a bottle within this many cells
 extern float colaEnergy;         // setting: energy a cola gives (0-1)
 extern int townBottleCrate;      // setting: empty bottles a new brewery starts with
+extern float bottleBreakRate;    // setting: share of bottles drunk that break (0-1)
 
 typedef enum { BOTTLE_AT_DINER, BOTTLE_AT_MARKET, BOTTLE_ELSEWHERE, BOTTLE_PLACES } BottlePlace;
 extern long bottlesDrunk[2][BOTTLE_PLACES];   // [beer, cola][where] since the start (not saved)
 extern long bottlesDropped;                   // empty bottles set down after drinking (not saved)
+extern long bottlesBroken;                    // bottles broken when drunk: no empty left (not saved)
 
 void BottlesResetAll(void);                   // new world / load: counters and treat clocks
 bool ItemIsBottledDrink(int type);            // beer, cola
@@ -34,6 +37,7 @@ bool BottleDrinkOk(int moverIdx, int itemIdx, bool thirstSearch);
 int  BottleForTable(int moverIdx, int lot);
 void BottleDrunk(int moverIdx, int type);     // needs.c: moodlet, cola's lift, beer's company, counters
 void BottleNoteDropped(void);                 // needs.c: an empty set down
+bool BottleBreaks(int moverIdx);              // needs.c: does the bottle just drunk break (counted)?
 // Empty bottles anywhere in town outside a brewery lot (in hands, on floors): not back yet
 int  TownBottlesOut(void);
 // Bottles returned so far: set down after drinking and not out any more (back on a brewery's
