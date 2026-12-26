@@ -1,6 +1,6 @@
 # Autarky chains: burgers, cola and clothing from your own land
 
-Status: **partial** (written 2026-12-04; livestock, pens, calmer breeding and milk built the same day; cola in Town: brewery, beet farm and bottles 2026-12-26; the glass kiln and its peat and sand pits the same day (v144); next wooden kegs and cups).
+Status: **partial** (written 2026-12-04; livestock, pens, calmer breeding and milk built the same day; cola in Town: brewery, beet farm and bottles 2026-12-26; the glass kiln and its peat and sand pits the same day (v144); wooden kegs and cups, a woodlot and a woodshop, draft at the diner the same day (v145)).
 
 The user asked: how far are we from a 20th-century bio-industry autarky that grows its own
 hamburgers, cola and simple clothing? This doc says what closes today, what's missing, and a
@@ -827,12 +827,144 @@ the town's 20 peat and 20 sand, then top it up) and hauling peat, sand and bottl
 After the first days the kiln only replaces what breaks (6 a month: two melts). Levers if the hands
 matter more than the bottles: `townPitStock` (less soil kept in town), `townBottleTarget`.
 
-**Next: wooden kegs and cups** (user, 2026-12-26): bottle-free draft for the diner. A woodlot and
-a carpenter make kegs and wooden cups; the brewery fills kegs, the diner pours beer and cola by the
-cup (cups washed and reused at the diner, kegs back to the brewery), so the diner's draft and the
-supermarket's bottles become two separate services and the bottles only go out through the
-supermarket. Open after that: spent grain from the beer vat as feed or compost, the beet field's
-size.
+**Next: wooden kegs and cups** (user, 2026-12-26): bottle-free draft for the diner. Built the same
+day, below.
+
+## Wooden kegs and cups (2026-12-26, v145)
+
+The user's ask: a Woodlot and a Woodshop (sawmill and carpenter in one lot) so the diner pours beer
+and cola on draft from wooden kegs into wooden cups, without glass; bottles stay the supermarket's
+grab-and-go; slow, counted wear so the woodshop keeps some work; multi-week balance numbers.
+
+- **Recipes for every lens** (appended, bills keep their index): the carpenter's **Make Keg** (4
+  planks -> an empty keg, 4 h) and **Carve Cups** (a plank -> 4 wooden cups, 1.5 h); the brewing
+  vat's **Fill Beer Keg** (a keg and 4 wheat, 12 h) and **Fill Cola Keg** (a keg and 3 sugar beet,
+  4 h): a keg is `KEG_SERVINGS` (8) servings, the bottles' half a wheat and a third of a beet each.
+  A new 1x1 passive workshop, the **keg tap** (`WORKSHOP_KEG_TAP`): a full keg and 8 cups on it
+  -> 8 cups of draft (`ITEM_DRAFT_BEER` / `ITEM_DRAFT_COLA`) and the empty keg, a tenth of an hour,
+  no crafter. Items: `ITEM_EMPTY_KEG`, `ITEM_BEER_KEG`, `ITEM_COLA_KEG`, `ITEM_WOODEN_CUP` and the
+  two drafts (drinkable, as bottles: 0.4).
+- **Woodlot lot** (`LOT_WOODLOT`, nature tools; `town woodlot x1 y1 x2 y2`): an open lot. Pines on
+  every other cell of every other row, off the lot's edge (on the edge a pine's roots went under
+  the road and felling pulled them out of it), half grown and half saplings when drawn; a log store
+  along the front row. One forester. While the **town** holds fewer than `townLogStock` (8) logs
+  (counting the logs standing in a tree already marked) it marks its tallest grown pine to fell,
+  one at a time. A woodlot's tree is cut into logs where it stands (`TownWoodlotFell`, asked by
+  `FellTree`): no felled trunk falling across the grove (it hit the next tree and lost logs), no
+  brash or seedlings lying about. Its stump gets a sapling once nothing lies there; the holes the
+  pulled roots leave are filled. A woodlot's trees grow `townWoodlotGrowth` (12) times the wild
+  pace (`TownTreeGrowth` in `TreesTick`: a wild pine is ~1400 game hours, two town years; here about
+  a week, none in winter). Slack (its forester works anywhere) while no tree is marked. Logs are
+  fuel too: a kiln may burn them.
+- **Woodshop lot** (`LOT_WOODSHOP`, build tools; `town woodshop`): the engine's 3x3 sawmill and
+  carpenter's bench placed like the glass kiln's kiln (`TownLotWorkshopBlock`: a 9x7 lot holds both
+  either side of the aisle, smaller is refused), a log store and a plank store by the door. Bills,
+  in the order tried: Saw Planks (as many as the kegs and cups still short need, at most
+  `townPlankTarget` 8), Carve Cups (until the town has `townCupsPerDiner` 16 cups, empty or full,
+  per diner with a tap), Make Keg (until `townKegsPerBrewery` 6 kegs, empty or full, per brewery
+  with keg vats). No keg or cup store: kegs go to a brewery's keg rack, cups to a diner's rack. One
+  worker, slack while nothing can be made. A woodshop's planks are its own (no kiln burns them).
+- **Brewery**: a 9x7 (or wider) brewery gets a second trio on its back wall, beer keg vat, tap,
+  cola keg vat (until `townFullKegTarget` 2 full kegs of each), an empty-keg rack and a full-keg
+  store right of the door. A smaller brewery, and every brewery from an older save, stays bottles
+  only.
+- **Diner**: a keg tap on the back wall past the drinks, then (after the tables) a cup rack and a
+  cell for each draft on cells left free inside (priority 8). The tap pours a keg of a drink when
+  fewer than `townDraftRefill` (2) cups of it are on the shelf; `TownTick` suspends the drink's bill
+  while the town has no keg of it. At the table people take a draft before a bottle
+  (`BottleForTable`); draft follows the bottles' rules (cola by light, beer after dark, the treat
+  gap, the walk for a thirsty person). A drunk cup is set down and carried back to the rack. With a
+  tap the diner's bottle cells rank under the supermarket's shelf (6): the bottles go out through
+  the supermarket, the diner keeps the overflow for when nothing is on tap. Diners from older saves
+  keep their bottles only.
+- **Wear, counted out like breakage** (no random rolls): one cup in a hundred wears out when drunk
+  from (`cupWear` 0.01), one keg in twenty when a tap empties it (`kegWear` 0.05).
+- **Engine, every lens** (found on the way):
+  - A passive workshop held everything lying on its tile while any bill could run, suspended or
+    not. A keg tap waiting for a cola keg that never came kept its empty kegs for good, and a vat's
+    finished keg could not be carried off until its "until" was met: the kegs-only town's draft
+    stopped on day 10 (5 empties on the tap, the town out of kegs). Now it holds only the inputs of
+    a bill it runs or of the batch on the go (`PassiveWorkshopHoldsItem`); what it made is free to
+    carry. Compost piles and the smokehouse let their output go sooner too: the control town
+    harvested 355 -> 375 in 28 days with it.
+  - A town workplace short of hands (more jobs than people: the last lot drawn got nobody, here the
+    woodshop) is helped at its benches by someone without a job or whose own lot is slack
+    (`TownMayCraftAt`). Without it the full-stack town never sawed a plank.
+- `town list` lines `wood:` (felled, sawn, made, in town) and `draft:` (kegs filled, drafts drunk,
+  cups set down and worn, kegs worn, bottles drunk); inspector lines for the woodlot, the woodshop,
+  the brewery's keg vats and kegs, and the diner's tap and cup rack. Headless `--exec-at TICK "cmd"`
+  runs a console command after that tick (a 28-day `town list` inside a 56-day run).
+- Scenario `townkegs` (scenarios-check): a woodlot, a woodshop, a brewery with keg vats (an empty
+  keg to start, sugar beet), a diner with a tap (a tapping's cups) on flat ground, 45 s days from
+  1 am: a pine felled, planks sawn, cups carved, a cola keg filled and tapped, draft drunk, a cup
+  set down. The whole chain from tree to cup takes ~28 game hours there (walks are long on a 45 s
+  day), longer than the run: hence the starter keg and cups.
+- Save v145: the six items appended (stockpile headers v143-v144 read as `StockpileV144`), the lot
+  kinds, the tap workshop and the recipes. Checked: town saves made by the v142 (master), v143
+  (brewery) and v144 (kiln) binaries load, take a woodlot and a woodshop, run, save as v145 and load
+  again; `--inspect --audit` 0 every time.
+
+**Measured** (seed 1, deterministic): the same 23-person town as the glass kiln's table, plus a
+road stub 97,26-98,37 in every row; brewery and beet farm as there; kiln 89,47-96,55, peat pit
+99,42-104,48, sand pit 89,40-96,46; woodlot 99,30-105,36 (7x7), woodshop 90,30-96,38 (9x7). One
+56-day run per row (1209600 ticks) with the 28-day `town list` taken at tick 604800; all rows on
+the same build, run four at a time on a 4-core VM (ms/tick includes that). Drinks: cups of draft /
+bottles (bottles at the diner / the supermarket). Kegs: made / filled (beer + cola) / worn.
+
+| 28 days | mood (run avg) | harvests | wheat imported | drinks: draft / bottles (diner / supermarket) | kegs made / filled / worn | cups carved / worn | bottles blown / broken / in town | logs felled / planks sawn / peat / sand dug | ms/tick |
+|---|---|---|---|---|---|---|---|---|---|
+| control (no brewery) | 48.7% | 375 | 220 | - | - | - | - | - | 0.73 |
+| brewery + beet farm (reference) | 48.7% | 306 | 660 | 0 / 370 (205 / 143) | - | - | 0 / 7 / 25 | - | 0.72* |
+| bottles + kiln | 48.2% | 285 | 700 | 0 / 343 (138 / 193) | - | - | 24 / 6 / 50 | - / - / 29 / 41 | 0.83 |
+| kegs + woodlot | 49.3% | 276 | 800 | 231 / 310 (59 / 244) | 7 / 19+15 / 1 | 16 / 2 | 0 / 6 / 26 | 21 / 36 / - / - | 0.80 |
+| both | 49.4% | 276 | 780 | 194 / 268 (76 / 180) | 7 / 16+13 / 1 | 20 / 1 | 24 / 5 / 51 | 23 / 40 / 29 / 41 | 0.88 |
+
+| 56 days | mood (run avg) | harvests | wheat imported | drinks: draft / bottles (diner / supermarket) | kegs made / filled / worn | cups carved / worn | bottles blown / broken / in town | logs felled / planks sawn / peat / sand dug | ms/tick |
+|---|---|---|---|---|---|---|---|---|---|
+| control (no brewery) | 48.8% | 839 | 240 | - | - | - | - | - | 0.65 |
+| brewery + beet farm (reference) | 48.3% | 650 | 1020 | 0 / 728 (478 / 190) | - | - | 0 / 14 / 18 | - | 0.65* |
+| bottles + kiln | 48.4% | 638 | 1060 | 0 / 766 (300 / 426) | - | - | 32 / 15 / 49 | - / - / 29 / 47 | 0.71 |
+| kegs + woodlot | 49.7% | 625 | 1100 | 551 / 647 (90 / 543) | 9 / 39+35 / 3 | 24 / 5 | 0 / 12 / 20 | 21 / 44 / - / - | 0.73 |
+| both | 49.9% | 623 | 1220 | 500 / 586 (163 / 398) | 9 / 33+34 / 3 | 20 / 5 | 28 / 11 / 49 | 23 / 48 / 30 / 47 | 0.76 |
+
+(* the reference row ran after the others, partly beside the test suite: its ms/tick is rougher.)
+
+- **Run noise first**: the last fix before this table (the diner's bottle rank, which only changes
+  the days before the first keg) moved 28-day harvests by 20-30 in the wood and bottle rows (bottles
+  265 -> 285, kegs 307 -> 276). Harvest differences under ~10% between the drink rows are chaos, not
+  the lots.
+- **Draft is the bigger drink for the same hands.** Every drink town harvests about a quarter less
+  than the control (-23% to -26% at 56 days), most of it the brewery and the beet farm themselves
+  (the reference: 650). On top of them the woodlot and woodshop cost 650 -> 625 harvests in 56 days
+  (306 -> 276 in 28, within the noise above), the kiln and pits 650 -> 638; the kegs-only town
+  serves 1198 drinks in 56 days against the bottle town's 766 and the brewery alone's 728 (541,
+  343, 370 in 28). Two lots (a woodlot slack most days, a woodshop slack once the kegs and cups
+  exist) where the glass needs three (a kiln and two pits that dig the town's 20 peat and 20 sand
+  first). Mood is highest with draft (49.3-49.9% against
+  48.2-48.8%), small but the same way at 28 and 56 days. The bottle town also ate the fewest
+  burgers (280 in 56 days against 409-492).
+- **The diner goes over to draft, the supermarket keeps the bottles**: in the full stack the diner
+  pours 500 cups of draft in 56 days next to 163 bottles; the supermarket sells 398 bottles. In the
+  bottle town the diner sells 300 bottles. Most draft beer is drunk at night by thirsty people near
+  the diner (the walk rule), cola with meals by day.
+- **Kegs and cups go round**: 6 kegs filled 34 times in 28 days (272 servings, 231 drunk), one keg
+  worn a month and replaced; ~1 cup in 100 drinks wears out (5 in 56 days) and a plank of cups
+  replaces them. The woodlot felled 4 pines (21-23 logs) in the first fortnight and nothing after;
+  the woodshop sawed 9-10 logs into 36-40 planks for 7 kegs and 16-20 cups, then a keg or a plank of
+  cups now and then.
+- **Wheat**: beer kegs take 4 wheat a keg: the draft towns import 780-800 wheat in 28 days, the
+  bottle town 700, the control 220.
+- **Speed**: 0.65 ms/tick for the control over 56 days, 0.71 bottles, 0.73 kegs, 0.76 both.
+- **Tried and dropped, `townLogStock` 4** (on the build before the bottle-rank fix, against its own
+  8: 307 harvests, 246 drafts in 28 days): fewer logs lie unused (17 felled instead of 21) but the
+  woodshop got its logs later: 180 drafts by day 28, 293 harvests; 56 days 648 against 652. The
+  ~10 logs left lying cost the forester an hour or two: kept at 8.
+- **Nothing else is clearly off**: kegs and cups never ran short (2 full kegs of each waiting most
+  of the time); the full stack's 24 jobs for 23 people is the thin part (no jobless haulers; the
+  helping rule keeps the woodshop going).
+
+Open after this: the brewery's spent grain as feed or compost, the beet field's size, a second tap
+per diner (two kegs on at once), kegs and cups for homes.
 
 ## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
 
@@ -894,8 +1026,8 @@ burger), then 5.
 1. **Livestock**: largest loop for its size, the kind of interlocking system the vision is about.
 2. **Wear**: gives every chain lasting demand.
 3. **Cola** (sugar beet, syrup, bottles): built in Town 2026-12-26 (v143, brewery, beet farm,
-   returnable bottles; v144 the glass kiln, peat and sand pits: bottles from the town's own sand).
-   **Next: wooden kegs and cups** (the diner's draft without bottles).
+   returnable bottles; v144 the glass kiln, peat and sand pits: bottles from the town's own sand;
+   v145 wooden kegs and cups from a woodlot and a woodshop: the diner on draft).
 4. **Machines and power** (waterwheel first: water already flows).
 
 Before any of it: a headless run of the Town and island games with `--day-budget` to see which of

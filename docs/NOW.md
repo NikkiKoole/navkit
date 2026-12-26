@@ -31,7 +31,7 @@ The design is still in flux. Pick work that makes the engine better for *every* 
 | Island | Three settlers on a generated island; survival rules | live | `todo/world/island.md` |
 | Dollhouse | Two people in an apartment: needs, mood, stations | live | `todo/dollhouse-domestic-life.md` |
 | Sandbox | Empty map, every tool, draw freely | live | - |
-| Town | City builder where every citizen is a mover; growing its own food (livestock, dairy, smokehouse) and drinks (brewery: beer, cola in returnable bottles blown at its own glass kiln) | live, active | `vision/town.md` "Where we are" |
+| Town | City builder where every citizen is a mover; growing its own food (livestock, dairy, smokehouse) and drinks (brewery: beer, cola in returnable bottles blown at its own glass kiln, on draft at the diner from wooden kegs) | live, active | `vision/town.md` "Where we are" |
 | City 1999 | One homeless person in a city: bins, cans, coins | paused (scenarios `trash`, `bottlerun`) | `vision/city-1999.md` "Where we are" |
 | Cars | 2x2 steering cars on a lane network, road tool | experiment, branch `cars-experiment` | `research/cars-experiment.md` (on that branch) |
 | Galerij | A block of flats: 8 households, front doors, friends visiting | scenarios `galerij`, `visiting` (newest) | `todo/architecture/ownership-and-access.md` "Where we are" |
@@ -80,9 +80,15 @@ town is short) and a Glass Kiln lot (burn peat to charcoal, melt sand to glass, 
 the town has fewer than 48 a brewery); one bottle in fifty breaks when drunk. 28 days: without a
 kiln the town is down to 26 bottles, with one it holds 50 (24 blown, 6 broken), harvests -13%
 for the work. Crafts now keep their progress when a need calls the crafter away (every lens).
-**Next for the chain: wooden kegs and cups** (the diner's draft without bottles, from a woodlot
-and a carpenter; the bottles then only go out through the supermarket). Where we are:
-`todo/gameplay/autarky-chains.md`.
+Draft (v145, 2026-12-26): a Woodlot lot (a managed grove of pines, felled into logs while the
+town is short) and a Woodshop lot (sawmill and carpenter: planks, wooden kegs, wooden cups); the
+brewery fills kegs (8 servings), the diner's keg tap pours them into cups, people drink draft
+before bottles there and the bottles go out through the supermarket. Cups and kegs wear slowly
+(1 in 100, 1 in 20). 56 days: the kegs-only town serves 1198 drinks against the glass town's 766
+for the same harvests (both about -25% on the control), mood 49.7 against 48.4%. Engine fix on
+the way: passive workshops no longer hold their own output (a tap kept its empty kegs for good).
+Next for the chain: open (spent grain as feed or compost, the beet field's size, a second tap).
+Where we are: `todo/gameplay/autarky-chains.md`.
 
 ### One UI for many ways of playing
 
