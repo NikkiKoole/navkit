@@ -2,7 +2,7 @@
 
 > Read this first: what the project is today, in one minute. Keep it short and current
 > (rewrite it, don't append; the changelog is "Recently active" in `todo/INDEX.md`).
-> Last updated 2026-12-14.
+> Last updated 2026-12-26.
 
 ## What this is
 
@@ -31,7 +31,7 @@ The design is still in flux. Pick work that makes the engine better for *every* 
 | Island | Three settlers on a generated island; survival rules | live | `todo/world/island.md` |
 | Dollhouse | Two people in an apartment: needs, mood, stations | live | `todo/dollhouse-domestic-life.md` |
 | Sandbox | Empty map, every tool, draw freely | live | - |
-| Town | City builder where every citizen is a mover; growing its own food (livestock, dairy, smokehouse) | live, active | `vision/town.md` "Where we are" |
+| Town | City builder where every citizen is a mover; growing its own food (livestock, dairy, smokehouse) and drinks (brewery: beer, cola in returnable bottles) | live, active | `vision/town.md` "Where we are" |
 | City 1999 | One homeless person in a city: bins, cans, coins | paused (scenarios `trash`, `bottlerun`) | `vision/city-1999.md` "Where we are" |
 | Cars | 2x2 steering cars on a lane network, road tool | experiment, branch `cars-experiment` | `research/cars-experiment.md` (on that branch) |
 | Galerij | A block of flats: 8 households, front doors, friends visiting | scenarios `galerij`, `visiting` (newest) | `todo/architecture/ownership-and-access.md` "Where we are" |
@@ -68,7 +68,14 @@ people go out to the diner (shared tables) and ask someone along (`social/joint-
 "Going out"); the herd is company for its herder; loneliness comes over days, not a day
 (2026-12-16: nobody lonely in a month). The diner is still quiet: eating out is built (`townEatOut`) but
 with two pastures, quick burgers and an unburdened butcher the town eats 10-18 a day (was 1;
-`town days` shows the chain per day). Eaters stay on at the diner for company (mood 47.6 -> 56.7%); the diner makes cheese sandwiches from the dairy's cheese too, and people tire of the same food (they pick something else: diner meals +11%). Shoes wear by walking; a tannery tans the butcher's hides and makes shoes (v142: nobody barefoot, mood 47.6 -> 55.8%). Where we are: `todo/gameplay/autarky-chains.md`.
+`town days` shows the chain per day). Eaters stay on at the diner for company (mood 47.6 -> 56.7%); the diner makes cheese sandwiches from the dairy's cheese too, and people tire of the same food (they pick something else: diner meals +11%). Shoes wear by walking; a tannery tans the butcher's hides and makes shoes (v142: nobody barefoot, mood 47.6 -> 55.8%).
+Drinks (v143, 2026-12-26): a Brewery lot brews beer (wheat) and cola (sugar beet from a Beet Farm
+lot) into reusable glass bottles (a starter crate of 32); the diner and supermarket shelve them,
+people take one as a treat (cola by day, beer after dark, with a meal at the diner), drop the
+empty where they drank, haulers bring it back to be refilled. 28 days: ~330 bottles drunk, 97-100%
+of the empties back; mood unchanged (the brewer and beet farmhands are three haulers fewer).
+**Next for the chain: the Glass Kiln** (bottles blown from sand, so the town isn't held to its
+starter crate). Where we are: `todo/gameplay/autarky-chains.md`.
 
 ### One UI for many ways of playing
 

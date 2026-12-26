@@ -1,6 +1,6 @@
 # Autarky chains: burgers, cola and clothing from your own land
 
-Status: **partial** (written 2026-12-04; livestock, pens, calmer breeding and milk built the same day).
+Status: **partial** (written 2026-12-04; livestock, pens, calmer breeding and milk built the same day; cola in Town: brewery, beet farm and bottles 2026-12-26; next the glass kiln).
 
 The user asked: how far are we from a 20th-century bio-industry autarky that grows its own
 hamburgers, cola and simple clothing? This doc says what closes today, what's missing, and a
@@ -19,7 +19,7 @@ that a colony keeps a chain running over many days.
 |---|---|---|
 | **Bread** | wheat field (till, plant, water, harvest, seed back) -> quern -> flour -> stove -> bread. Town runs it by itself: farm -> mill -> bakery -> market (`src/entities/town.c`, batch recipes "Mill Flour", "Bake Loaves") | yes |
 | **"Hamburger"** | sandwich = bread + cooked meat (counter). Meat: hunt a wild grazer (`JOBTYPE_HUNT`) -> butcher (3 raw meat + 1 hide) -> stove. `ITEM_BURGER` exists only as City 1999 shop stock | half: meat is hunted, not farmed. Wild grazers respawn at the map edge (`animals.c` ~1037, z 1 only); no breeding, pens, livestock |
-| **Cola** | `ITEM_SODA` / `ITEM_EMPTY_CAN` exist only as City 1999 shop stock and trash. Real drinks: herbal tea, berry juice, boiled water | no: no sugar crop, no syrup or fizz, no bottles or cans made |
+| **Cola** | `ITEM_SODA` / `ITEM_EMPTY_CAN` exist only as City 1999 shop stock and trash. Real drinks: herbal tea, berry juice, boiled water | no: no sugar crop, no syrup or fizz, no bottles or cans made. **Since 2026-12-26 (v143): yes in Town**, see "Brewery, sugar beet and the bottle loop" |
 | **Simple clothing** | flax field -> flax fibre (+ seed) -> loom -> linen -> tailor -> flax tunic; grass -> cloth -> grass tunic; hide -> tanning rack -> leather -> vest / coat. Workers dress (`JOBTYPE_EQUIP_CLOTHING`) | yes, field to body. But clothes never wear out: no lasting demand |
 
 ## What's missing
@@ -633,6 +633,99 @@ month, so the culls keep the town shod. The tanner was a hauler before (harvests
 A town without a tannery now goes barefoot after two to seven weeks.
 Next on the same tannery: aprons and gloves for the butcher and farmhands, leather chairs.
 
+## Brewery, sugar beet and the bottle loop (2026-12-26, v143)
+
+The user's design (2026-12-26): beer and cola from one Brewery lot (semi-passive, like the
+smokehouse and the tannery), a Sugar Beet Farm lot of its own, reusable glass bottles that come
+back to the brewery (a starter crate so the loop runs before any glass is made), beer and cola on
+chilled shelves at the diner and the supermarket, and a reason to drink them over the free tap.
+
+- **Sugar beet** (`CROP_SUGAR_BEET`, farming.c): 84 h to grow, spring 0.9 / summer 1.3 / autumn
+  1.0 / winter 0, a little thirstier than wheat, -25 fertility a harvest; 3 beets (1 after frost)
+  and a seed back. `ITEM_BEET_SEEDS`, `ITEM_SUGAR_BEET` (keeps; not food). The farm tool's crop
+  choice 4 sows it anywhere.
+- **Beet Farm lot** (`LOT_BEET_FARM`, tool Beet Farm in the nature group, key e; console `town
+  beetfarm x1 y1 x2 y2`): the wheat farm's layout and rules (`TownIsFarm`: field designations,
+  seed store with a seed a cell, barn, compost corner, irrigation, slow weeds, a farmhand per 16
+  cells, seed set aside from the stored harvest), sugar beet instead of wheat. Beet harvests leave
+  no straw and don't end the town's wheat imports (`townBeetHarvests`, not `townHarvests`).
+- **Brewery lot** (`LOT_BREWERY`, tool Brewery, key w; console `town brewery`): two brewing vats on
+  the back wall with a tap between them, the empties rack left of the door (priority 7; a new
+  brewery starts with `townBottleCrate` 32 empty bottles on it), the drinks right of it (priority 3:
+  they move on to the shops). One worker.
+  - `WORKSHOP_BREWING_VAT` (1x1, semi-passive): "Brew Beer" 6 empty bottles + 3 wheat -> 6 beer,
+    half an hour's work then 12 h; "Brew Cola" 6 empty bottles + 2 sugar beet -> 6 cola, half an
+    hour then 4 h (syrup). Water: the tap within 3 cells (`requiredNearbyCapability`). One vat a
+    drink, bills "until N" (`townBeerTarget`, `townColaTarget`, 12 each, counted in every store).
+  - **Passive workshops that use every input** (shared engine, `WorkshopDef.passiveAllInputs`):
+    until now a passive workshop delivered, checked and used up only its first input (the
+    smokehouse's straw is still never taken; left as it was). A vat gets every input delivered,
+    starts only with all of them on its tile and uses them all. A batch delivery carries what the
+    vat is short of in one trip (`job->targetAdjX` units: six bottles, not six trips), deliveries
+    fill whichever input has something to fetch, and a batch that can't be made (no wheat in
+    town) gets nothing: first try, the beer vat held six bottles waiting for wheat while the
+    cola vat waited for bottles.
+- **Bottles** (`bottles.c`): `ITEM_BEER`, `ITEM_COLA` (drinkable, hydration 0.4; keep),
+  `ITEM_EMPTY_BOTTLE`. Drinking one leaves an empty bottle (`ItemLeavesBehind`), set down where it
+  was drunk, never in a bin (`FindTrashBinFor`); haulers carry it to the brewery's rack; the vats
+  refill from there. No returns, no batches. City 1999's `ITEM_SODA` is untouched (a can, a price,
+  a bottle machine): cola is its own item.
+- **Shelves**: the supermarket's back row right of the aisle is a chilled drink shelf (priority 7);
+  the diner has a chilled beer cell and a cola cell on the back wall past the cheese (priority 8:
+  stocked first, the rest goes to the supermarket). Nobody takes drinks from a brewery
+  (`TownMayEat`). Tried and dropped: stacks of 5 on the diner's cells (a hauled stack bigger than
+  the room was left on the floor).
+- **Why drink one** (`BottleDrinkOk`, `BottleDrunk`): a treat, not anyone's water: a cola while
+  it's light ("Had a cola" +1 for 4 h and `colaEnergy` 0.1 energy), a beer once the sky is dark
+  (`IsSkyDark`: off work; "A beer after work" +1 for 6 h, with company "A beer with company" +2
+  and +0.1 social), at most one each `bottleTreatGap` (6) game hours.
+  - A meal at the diner: a bottle from its drink shelf to the table in the other hand, drunk
+    after the meal (queue step `ACT_DRINK`, `QueueSitThenEat`); dropping in at the diner for
+    company the same (`GoOutStart`).
+  - A thirsty person within `bottleWalk` (16) cells of a drink shelf takes a bottle instead of the
+    tap (`FindBestDrinkableItem`).
+- `town list` lines `drinks:` (brewed, drunk where, in stock) and `bottles:` (set down, returned,
+  out, at the brewery, beets, mood now and averaged over the run: the day log samples mood now,
+  `town days` has a mood column). Inspector lines for the brewery (vats, empties, returned),
+  beet farm, and the diner's and supermarket's drink shelves.
+- Scenario `townbrewery` (scenarios-check): a brewery with an empty rack and a beer batch half
+  brewed, a beet farm with ripe beets, a diner and a supermarket with colas, eight people; 3000
+  ticks (a 45 s day: 27 game hours): beets lifted, colas drunk at the diner, the empties set down
+  and carried back, a cola batch brewed from the returned bottles. Supermarket drinks aren't
+  required there (the diner's shelf ranks higher and pulls the colas over as it empties); a test
+  covers a thirsty person picking a bottle up at a supermarket (`test_town` "town_brewery").
+
+28 days (604800 ticks, deterministic), the starter town (townStarter 6) + pasture (33,49-50,62),
+butcher, diner, dairy, a home, the street extended east, a second pasture (100,49-117,62), a
+tannery and four homes: 23 people. Brewery at 113,66-121,72, beet farm at 118,57-124,62 (2
+farmhands). The third run has one more home (25 people). Same build for control and brewery:
+
+| 28 days | beer brewed / drunk | cola brewed / drunk | drunk at diner / supermarket / elsewhere | empties set down / returned | mood (run average) | harvests | wheat imported | ms/tick |
+|---|---|---|---|---|---|---|---|---|
+| master (v142) | - | - | - | - | - | 352 | 200 | 0.73 |
+| control (no brewery) | - | - | - | - | 48.9% | 359 | 200 | 0.71 |
+| brewery + beet farm | 150 / 144 | 186 / 179 | 168 / 140 / 15 | 323 / 312 | 48.3% | 301 | 440 | 0.70 |
+| and one more home | 168 / 156 | 252 / 241 | 225 / 137 / 35 | 397 / 397 | 48.7% | 327 | 400 | 0.71 |
+
+The loop runs: 32 bottles go round about ten times in a month, 97-100% of the empties come back,
+nobody runs dry of bottles. Every second person has a bottle a day (0.5-0.6). Mood doesn't move
+(48.9 -> 48.3 / 48.7%, within what a run's chaos gives): the moodlets are there, but the brewer and
+two beet farmhands are three haulers fewer (harvests -16%, -9% with the extra home; cheese eaten
+151 -> 69 / 100, raw meat rotted 0 -> 56 / 12) and beer takes 3 wheat a batch (imports 200 ->
+440). The end-of-run snapshot (06:00, the evening's beer moodlets gone) said 49.9 -> 46.5%: that
+figure hangs on the hour; the run average is the one to compare from now on. Beer is mostly drunk
+at the supermarket after dark by thirsty people near it (113 of 144), cola at the diner with a meal.
+The beet field is twice what the cola needs (200 beets lifted, 84 used): a smaller field or
+bigger cola targets.
+
+**Next: the Glass Kiln** (user, 2026-12-26). Bottles today come only from the starter crate; a
+lost or broken one is never replaced, and a town can't grow its drinks past 32 bottles. A kiln
+lot (or a kiln at the brewery) that blows glass bottles from sand (`ITEM_SAND`; the kiln's
+"Make Glass" recipe already makes panes from it) with fuel, "until N empties in town", closes the loop: sand and
+charcoal or peat in, bottles out. Then breakage (a bottle now and then doesn't come back) gives
+the kiln lasting work. Open after that: spent grain from the beer vat as feed or compost, beer
+and cola moodlets worth more than three haulers, the beet field's size.
+
 ## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
 
 Goal: a town that raises its own burger by itself, like farm -> mill -> bakery -> market
@@ -692,7 +785,8 @@ burger), then 5.
 
 1. **Livestock**: largest loop for its size, the kind of interlocking system the vision is about.
 2. **Wear**: gives every chain lasting demand.
-3. **Cola** (sugar beet, syrup, bottles).
+3. **Cola** (sugar beet, syrup, bottles): built in Town 2026-12-26 (v143, brewery, beet farm,
+   returnable bottles). **Next: the glass kiln** (bottles from sand).
 4. **Machines and power** (waterwheel first: water already flows).
 
 Before any of it: a headless run of the Town and island games with `--day-budget` to see which of
