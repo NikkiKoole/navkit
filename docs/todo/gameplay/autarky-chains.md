@@ -1,6 +1,6 @@
 # Autarky chains: burgers, cola and clothing from your own land
 
-Status: **partial** (written 2026-12-04; livestock, pens, calmer breeding and milk built the same day; cola in Town: brewery, beet farm and bottles 2026-12-26; the glass kiln and its peat and sand pits the same day (v144); wooden kegs and cups, a woodlot and a woodshop, draft at the diner the same day (v145)).
+Status: **partial** (written 2026-12-04; livestock, pens, calmer breeding and milk built the same day; cola in Town: brewery, beet farm and bottles 2026-12-26; the glass kiln and its peat and sand pits the same day (v144); wooden kegs and cups, a woodlot and a woodshop, draft at the diner the same day (v145); clothes that wear out, a flax farm and a tailor the same day (v146): burgers, cola and clothing all close in Town).
 
 The user asked: how far are we from a 20th-century bio-industry autarky that grows its own
 hamburgers, cola and simple clothing? This doc says what closes today, what's missing, and a
@@ -20,7 +20,7 @@ that a colony keeps a chain running over many days.
 | **Bread** | wheat field (till, plant, water, harvest, seed back) -> quern -> flour -> stove -> bread. Town runs it by itself: farm -> mill -> bakery -> market (`src/entities/town.c`, batch recipes "Mill Flour", "Bake Loaves") | yes |
 | **"Hamburger"** | sandwich = bread + cooked meat (counter). Meat: hunt a wild grazer (`JOBTYPE_HUNT`) -> butcher (3 raw meat + 1 hide) -> stove. `ITEM_BURGER` exists only as City 1999 shop stock | half: meat is hunted, not farmed. Wild grazers respawn at the map edge (`animals.c` ~1037, z 1 only); no breeding, pens, livestock |
 | **Cola** | `ITEM_SODA` / `ITEM_EMPTY_CAN` exist only as City 1999 shop stock and trash. Real drinks: herbal tea, berry juice, boiled water | no: no sugar crop, no syrup or fizz, no bottles or cans made. **Since 2026-12-26 (v143): yes in Town**, see "Brewery, sugar beet and the bottle loop"; the bottles themselves from the town's own sand and peat since v144 ("Glass kiln, peat and sand pits") |
-| **Simple clothing** | flax field -> flax fibre (+ seed) -> loom -> linen -> tailor -> flax tunic; grass -> cloth -> grass tunic; hide -> tanning rack -> leather -> vest / coat. Workers dress (`JOBTYPE_EQUIP_CLOTHING`) | yes, field to body. But clothes never wear out: no lasting demand |
+| **Simple clothing** | flax field -> flax fibre (+ seed) -> loom -> linen -> tailor -> flax tunic; grass -> cloth -> grass tunic; hide -> tanning rack -> leather -> vest / coat. Workers dress (`JOBTYPE_EQUIP_CLOTHING`) | yes, field to body. But clothes never wear out: no lasting demand. **Since 2026-12-26 (v146): they wear out, and in Town a flax farm and a tailor keep the town dressed**, see "Clothes wear, a flax farm and a tailor" |
 
 ## What's missing
 
@@ -29,7 +29,8 @@ that a colony keeps a chain running over many days.
    burger, gives hides (leather), manure (the compost / fertilise step exists), and needs feed
    crops: ties farm and animals into one loop.
 2. **Wear and tear.** Clothes and tools wear out (tools have quality, `tool_quality.c`, but no
-   wear), so chains keep running instead of finishing once.
+   wear), so chains keep running instead of finishing once. Built since: shoes (v142), bottles
+   break, cups and kegs wear (v144-v145), clothes (v146). Tools still don't.
 3. **Cola.** A sugar crop (sugar beet suits a Dutch setting), press / boil -> syrup, a fizz step
    (or start without: lemonade), a container: glass bottles from the kiln (`ITEM_GLASS` exists),
    rinsed and reused; City 1999's bottle machine is the return end.
@@ -966,6 +967,127 @@ bottles (bottles at the diner / the supermarket). Kegs: made / filled (beer + co
 Open after this: the brewery's spent grain as feed or compost, the beet field's size, a second tap
 per diner (two kegs on at once), kegs and cups for homes.
 
+## Clothes wear, a flax farm and a tailor (2026-12-26, v146)
+
+The user's ask (2026-12-26): close the third pillar ("simple clothing from your own land") the way
+the shoes did: clothes that wear out while worn, so a town needs new ones over a multi-week run; a
+Flax Farm lot and a Tailor lot (loom and bench, vests from the tannery's spare leather), people who
+fetch fresh clothes from the tailor's rack; the engine's flax, loom and tailor recipes reused.
+
+- **Clothes wear while worn** (`clothes.c`, every lens). The wear is kept on the item, in
+  `Item.spoilageTimer` (clothing never spoils: no layout change), 0 new .. 1 worn through. A flax
+  tunic lasts `clothesLife` (40) game days worn every day; a grass tunic half that, a pocket jacket
+  1.5x, a leather vest 2x, a leather coat 2.5x (`ClothesLifeFactor`). Worn through it is thrown out
+  and the mover has nothing on (no warmth: body temperature reads `GetClothingCoolingReduction`).
+  Outside a town the equip job (`JOBTYPE_EQUIP_CLOTHING`) also swaps clothes below
+  `clothesFetchBelow` (25%) for a piece at least as warm and at least half left; the worn piece is
+  thrown out, a good one dropped as before.
+- **Town**: people arrive dressed (a flax tunic, part worn: 40-100% spread by the slot, no random
+  numbers, as shoes); a town save from before v146 gets its residents dressed on load. Under 15%
+  "Threadbare clothes" (-0.5), nothing on "Nothing to wear" (-1.5), a fresh piece "New clothes" (+1
+  for two days). A free person below 25% walks to the nearest tailor's rack, takes a piece and puts
+  it on (queue: walk, pick up, `ACT_PUT_ON_CLOTHES`); the old one is thrown out. The Town has body
+  temperature off, so there clothes are mood, not warmth. The equip job leaves town people to the
+  racks.
+- **Flax Farm lot** (`LOT_FLAX_FARM`, nature tools, key x; `town flaxfarm x1 y1 x2 y2`): the beet
+  farm's layout and rules with flax (`TownIsFarm`): a hand per 24 cells (`TOWN_FLAX_CELLS_PER_HAND`:
+  a 6x5 lot is one), flax fibre in its barn, harvests counted apart (`townFlaxHarvests`: no straw, the
+  wheat import untouched). Flax grows in spring and summer only (60 h): the fibre keeps and carries
+  the town through autumn and winter.
+- **Tailor lot** (`LOT_TAILOR`, build tools, key v; `town tailor`; 7x6 or 7x7, a 5-wide lot along
+  the road is refused): a loom and a tailor's bench on the back wall either side of the door (two
+  cells each, `TownLotWorkshopWide`). Bills: Weave Linen (3 fibre, 1.2 h) until `townLinenTarget`
+  (4), Sew Flax Tunic (2 linen, 2 h) until `townClothesTarget` (4), Sew Leather Vest (2 leather,
+  2.5 h) until `townVestTarget` (2), only while the tannery can spare leather (`TownSpareLeather`:
+  its shoe shelves at their target and a vest's leather and one more in town; the leather stays in
+  the tannery's store until a vest is sewn). Fibre and linen a cell each left of the door (priority
+  7: the farm's barn is 4), the clothes rack two rows right of it (clothes don't stack), the staff's
+  tap. One worker, slack while nothing can be made.
+- **Engine, found on the way** (every town lot):
+  - Farm work went to the nearest cell in any farm, then the work giver gave up if that cell wasn't
+    this worker's: a flax farm's one farmhand idled with ripe flax whenever a wheat cell lay nearer
+    (28 harvests in the 14-day season). Till, tend, fertilize, water, plant and harvest now skip
+    cells the worker may not work while they look (78 after). The beet farm had the same.
+  - A farm's stalks and sods are its own compost pile's: the flax farm's pile fetched the wheat
+    farm's tilled grass a sod a trip across town, its farmhand walking it the whole first day.
+  - The loom drops linen one at a time and a tunic takes a stack of two: with the town's haulers
+    busy the singles lay by the loom for days while the tailor, "nothing to make", worked elsewhere.
+    A tailor counts units for its slack test, so its worker stays and stacks them. Fibre and linen
+    got a cell each: in a shared store the fibre filled it and the linen bill stopped for want of room.
+  - **Hands go where the work is**: a farm with nothing growing or ripe and nothing worth sowing this
+    season is slack (flax and beet from autumn, wheat in winter: its hands work anywhere), and a
+    workplace with nobody and work to do takes over the worker of a slack lot
+    (`TownLendSlackHands`). With 26 jobs for 23 people the lots drawn last got nobody: the full
+    town's flax farm was never sown (0 flax harvests in 28 days, 13 people with nothing on; 27 and 6
+    after).
+- `town list` lines `clothes:` (average, threadbare, nothing on, put on, worn through, thrown out,
+  on racks) and `tailor:` (flax harvests, linen, tunics, vests, fibre, leather, spare); inspector
+  lines for the tailor (bills, fibre, linen, rack, leather to spare) and a farm out of season; the
+  mover's clothing line shows its condition.
+- Scenario `townclothing` (scenarios-check): a flax farm with ripe flax, a tailor with a cart of
+  fibre, a tannery with spare leather, three homes, six people without needs, a 45 s day, clothes
+  that last a day: flax pulled, linen woven, tunics sewn, worn clothes swapped at the rack.
+- Save v146: the lot kinds, the queue step and three moodlets appended, the wear in a field the
+  items already saved. Checked: town saves made by the v142 (master), v143 (brewery), v144 (kiln)
+  and v145 (kegs) binaries audit clean, load with every resident dressed, take a flax farm and a
+  tailor, run a day, save as v146 and load again; `--inspect --audit` 0 every time.
+
+**Measured** (seed 1, deterministic): the 23-person town of the kegs' table (road stub 97,26-98,37)
+plus a road stub 97,16-98,25 in every row; flax farm 99,37-104,41 (6x5, 22 field cells, one hand),
+tailor 90,23-96,29 (7x7); the full town adds the brewery, beet farm, kiln, pits, woodlot and
+woodshop of that table (26 jobs for 23 people), "and a home" one more at 90,16-96,21 (25 people).
+One 56-day run per row, the 28-day `town list` taken at tick 604800, four at a time on a 4-core VM.
+"PR #9 build" rows: the same layout on the v145 binary (no clothes wear). Clothes at the end:
+nothing on / threadbare; put on from a rack / worn through / thrown out worn. No row sewed a vest:
+the shoes take all the leather (about 7 hides a month).
+
+| 28 days | mood (run avg) | harvests | wheat imported | nothing on / threadbare | flax harvests | linen / tunics | put on / worn through / thrown out | drinks: draft / bottles | ms/tick |
+|---|---|---|---|---|---|---|---|---|---|
+| PR #9 build, control | 49.2% | 357 | 180 | - | - | - | - | - | 0.70 |
+| control (no clothing lots) | 47.7% | 358 | 200 | 13 / 6 | - | - | 0 / 13 / 0 | - | 0.69 |
+| + flax farm + tailor | 48.9% | 339 | 220 | 0 / 1 | 55 | 36 / 18 | 18 / 0 / 18 | - | 0.71 |
+| PR #9 build, full drinks town | 48.6% | 244 | 960 | - | - | - | - | 171 / 285 | 0.81 |
+| full autarky town | 48.6% | 254 | 800 | 6 / 5 | 27 | 16 / 8 | 8 / 6 / 8 | 189 / 287 | 0.89 |
+| ... and a home (25 people) | 49.7% | 267 | 840 | 0 / 6 | 47 | 29 / 14 | 14 / 0 / 14 | 226 / 309 | 0.90 |
+
+| 56 days | mood (run avg) | harvests | wheat imported | nothing on / threadbare | flax harvests | linen / tunics | put on / worn through / thrown out | drinks: draft / bottles | ms/tick |
+|---|---|---|---|---|---|---|---|---|---|
+| PR #9 build, control | 49.5% | 839 | 280 | - | - | - | - | - | 0.60 |
+| control (no clothing lots) | 45.4% | 781 | 320 | 23 / 0 | - | - | 0 / 23 / 0 | - | 0.59 |
+| + flax farm + tailor | 48.9% | 691 | 340 | 1 / 0 | 135 | 89 / 44 | 40 / 2 / 39 | - | 0.60 |
+| PR #9 build, full drinks town | 49.0% | 600 | 1360 | - | - | - | - | 455 / 593 | 0.73 |
+| full autarky town | 48.2% | 526 | 1480 | 3 / 6 | 75 | 45 / 22 | 22 / 15 / 10 | 503 / 611 | 0.77 |
+| ... and a home (25 people) | 49.1% | 591 | 1520 | 1 / 0 | 120 | 77 / 38 | 38 / 10 / 29 | 525 / 667 | 0.82 |
+| tried: `clothesLife` 56, flax farm + tailor | 49.3% | 714 | 400 | 0 / 0 | 145 | 58 / 27 | 23 / 0 / 23 | - | 0.62 |
+| tried: `clothesLife` 56, full town | 48.9% | 524 | 1440 | 3 / 0 | 69 | 41 / 20 | 20 / 7 / 16 | 483 / 630 | 0.81 |
+
+- **Without a tailor the town goes unclad**: 13 of 23 by day 28, all of them by day 56. Mood
+  49.5 -> 45.4% over 56 days against the PR #9 build, and harvests -7% (mood slows work,
+  `GetMoodSpeedMult`). Like the shoes before a tannery.
+- **One flax farm and a tailor keep 23 people dressed**: 44 tunics sewn and 40 put on in 56 days,
+  1 person unclad at the end, mood 48.9% (3.5 points over the control at 56 days, 0.6 under the PR
+  #9 build's control, where clothes never wore). The cost is the two hands: harvests 781 -> 691
+  (-12%). Flax is the limit: 135 harvests (55 in the first season), the fibre used up by the end of
+  each winter.
+- **The full town**: with 26 jobs for 23 people the clothing lots run on borrowed hands (slack pit,
+  kiln, woodlot and farm workers): 75 flax harvests, 22 tunics, 3 unclad and 6 threadbare at day 56,
+  mood 48.2% (the PR #9 build's drinks town 49.0%). One more home (25 people) staffs every lot: 120
+  flax harvests, 38 tunics, 1 unclad, mood 49.1%, harvests back to 591. Drinks and burgers are not
+  hurt by the clothing lots (503 / 611 drinks against 455 / 593).
+- **Tuning tried, `clothesLife` 56** (two town years): the clothing town wants 27 tunics instead of
+  44 and leaves 113 fibre unused (the flax farm is then twice what it needs); the full town is short
+  all the same (its flax hands are the limit, not the wear). Kept at 40: one flax farm just covers 23
+  people. Levers if the full town matters: a second flax farm, a home more, `clothesLife`.
+- **Speed**: the clothes tick looks at a few movers a tick (as shoes): the control runs 0.59-0.60
+  ms/tick over 56 days in both builds.
+
+Open after this: vests need leather to spare (a second tannery, or more culls), a coat (leather and
+cloth), clothes for the season once the Town has body temperature, a second use for flax (sacks,
+rope), tools wearing out.
+
+**With this, burgers, cola and simple clothing all close in Town.** Next: machines and power (a
+waterwheel first, #4 of the proposed order below), and Town coins and prices.
+
 ## Plan: livestock in Town, toward a hamburgerland (2026-12-12)
 
 Goal: a town that raises its own burger by itself, like farm -> mill -> bakery -> market
@@ -1024,11 +1146,13 @@ burger), then 5.
 ## Proposed order
 
 1. **Livestock**: largest loop for its size, the kind of interlocking system the vision is about.
-2. **Wear**: gives every chain lasting demand.
+2. **Wear**: gives every chain lasting demand. Built for shoes (v142), bottles, cups and kegs
+   (v144-v145) and clothes (v146, with a flax farm and a tailor in Town: the third pillar closes).
 3. **Cola** (sugar beet, syrup, bottles): built in Town 2026-12-26 (v143, brewery, beet farm,
    returnable bottles; v144 the glass kiln, peat and sand pits: bottles from the town's own sand;
    v145 wooden kegs and cups from a woodlot and a woodshop: the diner on draft).
-4. **Machines and power** (waterwheel first: water already flows).
+4. **Machines and power** (waterwheel first: water already flows). **Next**, with Town coins and
+   prices (the town's shops free today; standing decision: whole neutral coins, price 0 = free).
 
 Before any of it: a headless run of the Town and island games with `--day-budget` to see which of
 today's chains a colony actually keeps going.

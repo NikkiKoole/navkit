@@ -31,7 +31,7 @@ The design is still in flux. Pick work that makes the engine better for *every* 
 | Island | Three settlers on a generated island; survival rules | live | `todo/world/island.md` |
 | Dollhouse | Two people in an apartment: needs, mood, stations | live | `todo/dollhouse-domestic-life.md` |
 | Sandbox | Empty map, every tool, draw freely | live | - |
-| Town | City builder where every citizen is a mover; growing its own food (livestock, dairy, smokehouse) and drinks (brewery: beer, cola in returnable bottles blown at its own glass kiln, on draft at the diner from wooden kegs) | live, active | `vision/town.md` "Where we are" |
+| Town | City builder where every citizen is a mover; growing its own food (livestock, dairy, smokehouse), drinks (brewery: beer, cola in returnable bottles blown at its own glass kiln, on draft at the diner from wooden kegs) and clothes (flax farm, tailor; clothes and shoes wear out) | live, active | `vision/town.md` "Where we are" |
 | City 1999 | One homeless person in a city: bins, cans, coins | paused (scenarios `trash`, `bottlerun`) | `vision/city-1999.md` "Where we are" |
 | Cars | 2x2 steering cars on a lane network, road tool | experiment, branch `cars-experiment` | `research/cars-experiment.md` (on that branch) |
 | Galerij | A block of flats: 8 households, front doors, friends visiting | scenarios `galerij`, `visiting` (newest) | `todo/architecture/ownership-and-access.md` "Where we are" |
@@ -52,7 +52,7 @@ shops to move onto it). Behaviours we hope to see emerge: `vision/hoped-for-beha
 
 Two threads are live. Pick by what the user asks for; both serve every lens.
 
-### Town food chains (active since 2026-12-12)
+### Town autarky chains (active since 2026-12-12)
 
 "Hamburgerland": a town that grows, raises and makes its own burger from field and herd.
 Built: livestock in Town, the smokehouse (v139), the dairy (v140), rot that follows the
@@ -87,8 +87,14 @@ before bottles there and the bottles go out through the supermarket. Cups and ke
 (1 in 100, 1 in 20). 56 days: the kegs-only town serves 1198 drinks against the glass town's 766
 for the same harvests (both about -25% on the control), mood 49.7 against 48.4%. Engine fix on
 the way: passive workshops no longer hold their own output (a tap kept its empty kegs for good).
-Next for the chain: open (spent grain as feed or compost, the beet field's size, a second tap).
-Where we are: `todo/gameplay/autarky-chains.md`.
+Clothes (v146, 2026-12-26): clothes wear while worn (every lens: a flax tunic 40 game days, leather
+longer); town people arrive dressed and fetch fresh clothes from a Tailor lot's rack (loom: linen
+from a Flax Farm lot's fibre; bench: tunics, vests from leather the tannery can spare). 56 days, 23
+people: without a tailor all unclad, mood 45.4%; with a flax farm and a tailor 1 unclad, 48.9%,
+harvests -12% for the two hands. Engine on the way: farm work goes to the farm's own hands, farms
+out of season and other slack lots lend their workers to a workplace with nobody.
+**Burgers, cola and simple clothing now all close in Town.** Next: machines and power (a
+waterwheel, autarky #4) and Town coins and prices. Where we are: `todo/gameplay/autarky-chains.md`.
 
 ### One UI for many ways of playing
 
