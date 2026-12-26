@@ -6190,6 +6190,7 @@ static int WorkGiver_TillDesignation(int moverIdx) {
         Designation* d = GetDesignation(entry->x, entry->y, entry->z);
         if (!d || d->type != DESIGNATION_FARM || d->assignedMover != -1) continue;
         if (d->unreachableCooldown > 0.0f) continue;
+        if (!TownJobAllowed(moverIdx, entry->x, entry->y, entry->z)) continue;   // another farm's: a town worker on shift elsewhere
 
         float tileX = entry->x * CELL_SIZE + CELL_SIZE * 0.5f;
         float tileY = entry->y * CELL_SIZE + CELL_SIZE * 0.5f;
@@ -6351,6 +6352,7 @@ int WorkGiver_TendCrop(int moverIdx) {
 
     for (int i = 0; i < farmCacheWeedyCount; i++) {
         int x = farmCacheWeedy[i].x, y = farmCacheWeedy[i].y, z = farmCacheWeedy[i].z;
+        if (!TownJobAllowed(moverIdx, x, y, z)) continue;   // another farm's cell: a town worker on shift elsewhere
         float tileX = x * CELL_SIZE + CELL_SIZE * 0.5f;
         float tileY = y * CELL_SIZE + CELL_SIZE * 0.5f;
         float dx = tileX - m->x;
@@ -6438,6 +6440,7 @@ int WorkGiver_Fertilize(int moverIdx) {
     float bestDistSq = 1e30f;
     for (int i = 0; i < farmCacheLowFertilityCount; i++) {
         int x = farmCacheLowFertility[i].x, y = farmCacheLowFertility[i].y, z = farmCacheLowFertility[i].z;
+        if (!TownJobAllowed(moverIdx, x, y, z)) continue;   // another farm's cell: a town worker on shift elsewhere
         float tileX = x * CELL_SIZE + CELL_SIZE * 0.5f;
         float tileY = y * CELL_SIZE + CELL_SIZE * 0.5f;
         float dx = tileX - m->x;
@@ -6499,6 +6502,7 @@ int WorkGiver_WaterCrop(int moverIdx) {
     float bestDistSq = 1e30f;
     for (int i = 0; i < farmCacheDryCount; i++) {
         int x = farmCacheDry[i].x, y = farmCacheDry[i].y, z = farmCacheDry[i].z;
+        if (!TownJobAllowed(moverIdx, x, y, z)) continue;   // another farm's cell: a town worker on shift elsewhere
         float tileX = x * CELL_SIZE + CELL_SIZE * 0.5f;
         float tileY = y * CELL_SIZE + CELL_SIZE * 0.5f;
         float dx = tileX - m->x;
@@ -6581,6 +6585,7 @@ int WorkGiver_PlantCrop(int moverIdx) {
 
     for (int i = 0; i < farmCacheNeedsPlantCount; i++) {
         int x = farmCacheNeedsPlant[i].x, y = farmCacheNeedsPlant[i].y, z = farmCacheNeedsPlant[i].z;
+        if (!TownJobAllowed(moverIdx, x, y, z)) continue;   // another farm's cell: a town worker on shift elsewhere
         const FarmCell* fc = &FARM(x, y, z);
         // Not when the season would kill it before it ripens: the seed would be lost
         if (!CropWorthPlantingNow((CropType)fc->desiredCropType)) continue;
@@ -6668,6 +6673,7 @@ int WorkGiver_HarvestCrop(int moverIdx) {
 
     for (int i = 0; i < farmCacheRipeCount; i++) {
         int x = farmCacheRipe[i].x, y = farmCacheRipe[i].y, z = farmCacheRipe[i].z;
+        if (!TownJobAllowed(moverIdx, x, y, z)) continue;   // another farm's cell: a town worker on shift elsewhere
         float tileX = x * CELL_SIZE + CELL_SIZE * 0.5f;
         float tileY = y * CELL_SIZE + CELL_SIZE * 0.5f;
         float dx = tileX - m->x;

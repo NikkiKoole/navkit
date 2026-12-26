@@ -2265,6 +2265,7 @@ int TownRemoveLotsIn(int x1, int y1, int x2, int y2, int z) {
 // ---------------------------------------------------------------------------
 
 int TownHomeOf(int moverIdx) {
+    if (townLotHighWater == 0) return -1;   // no town (the table is only cleared by ClearTown)
     return (moverIdx >= 0 && moverIdx < MAX_MOVERS) ? townHome[moverIdx] : -1;
 }
 
@@ -2623,6 +2624,12 @@ bool TownWorkshopMayTake(int wsX, int wsY, int wsZ, int itemIdx) {
     if (it->type == ITEM_PLANKS) {   // a woodshop's planks are its kegs and cups (a kiln burnt them)
         int at = TownLotAt((int)(it->x / CELL_SIZE), (int)(it->y / CELL_SIZE), (int)it->z);
         return at < 0 || townLots[at].kind != LOT_WOODSHOP || TownLotAt(wsX, wsY, wsZ) == at;
+    }
+    // A farm's stalks and sods are its own compost pile's: a flax farm's pile fetched the wheat farm's
+    // tilled grass one sod a trip across town, its only farmhand walking it the whole first day
+    if (it->type == ITEM_STRAW || it->type == ITEM_GRASS) {
+        int at = TownLotAt((int)(it->x / CELL_SIZE), (int)(it->y / CELL_SIZE), (int)it->z);
+        if (at >= 0 && TownIsFarm(townLots[at].kind)) return TownLotAt(wsX, wsY, wsZ) == at;
     }
     // a carcass in the pasture goes to the butcher; its manure is its own muck heap's
     if (!ItemIsFodder(it->type) && it->type != ITEM_MANURE) return true;
