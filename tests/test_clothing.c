@@ -12,6 +12,7 @@
 #include "../src/entities/stockpiles.h"
 #include "../src/entities/workshops.h"
 #include "../src/entities/tool_quality.h"
+#include "../src/entities/clothes.h"
 #include "../src/simulation/balance.h"
 #include "../src/simulation/temperature.h"
 #include "../src/simulation/needs.h"
@@ -21,6 +22,7 @@
 #include "../src/game_state.h"
 #include "test_helpers.h"
 #include <string.h>
+#include <math.h>
 
 static bool test_verbose = false;
 
@@ -637,10 +639,107 @@ describe(clothing) {
     }
 }
 
+// A worn piece on the mover, as the equip job leaves it
+static int WearPiece(int mi, ItemType type, float condition) {
+    int it = SpawnItem(movers[mi].x, movers[mi].y, 1.0f, type);
+    items[it].state = ITEM_CARRIED;
+    items[it].reservedBy = mi;
+    movers[mi].equippedClothing = it;
+    ClothesSetCondition(it, condition);
+    return it;
+}
+
+// One sample of ClothesTick for mover 0 covering `hours` game hours (it samples each mover once a
+// TICK_RATE ticks, with that many ticks' time)
+static void WearHours(float hours) {
+    unsigned long tick0 = currentTick;
+    currentTick = 0;
+    ClothesTick(GameHoursToGameSeconds(hours) / TICK_RATE);
+    currentTick = tick0;
+}
+
+describe(clothes_wear) {
+    it("new clothing is new; the wear is kept on the item; a label for each stage") {
+        SetupClothingGrid();
+        int it = SpawnItem(5 * CELL_SIZE, 5 * CELL_SIZE, 1.0f, ITEM_FLAX_TUNIC);
+        expect(ClothesCondition(it) == 1.0f);
+        ClothesSetCondition(it, 0.3f);
+        expect(fabsf(ClothesCondition(it) - 0.3f) < 1e-5f);
+        expect(strcmp(ClothesLabel(1.0f), "New") == 0 && strcmp(ClothesLabel(0.1f), "Threadbare") == 0);
+        expect(strcmp(ClothesLabel(0.0f), "Worn through") == 0);
+        int stone = SpawnItem(5 * CELL_SIZE, 5 * CELL_SIZE, 1.0f, ITEM_ROCK);
+        expect(ClothesCondition(stone) == 1.0f);   // not clothing: never worn
+    }
+
+    it("worn clothing wears a day's share each game day: a flax tunic in clothesLifeDays, leather slower, grass faster") {
+        SetupClothingGrid();
+        int mi = SetupMover(5, 5);
+        float life = clothesLifeDays;
+        clothesLifeDays = 40.0f;
+        int tunic = WearPiece(mi, ITEM_FLAX_TUNIC, 1.0f);
+        WearHours(24.0f);
+        expect(fabsf(ClothesCondition(tunic) - (1.0f - 1.0f / 40.0f)) < 1e-4f);
+        DeleteItem(tunic);
+        int vest = WearPiece(mi, ITEM_LEATHER_VEST, 1.0f);
+        WearHours(24.0f);
+        expect(fabsf(ClothesCondition(vest) - (1.0f - 1.0f / 80.0f)) < 1e-4f);
+        DeleteItem(vest);
+        int grass = WearPiece(mi, ITEM_GRASS_TUNIC, 1.0f);
+        WearHours(24.0f);
+        expect(fabsf(ClothesCondition(grass) - (1.0f - 1.0f / 20.0f)) < 1e-4f);
+        clothesLifeDays = 0.0f;   // off: nothing wears
+        WearHours(240.0f);
+        expect(fabsf(ClothesCondition(grass) - (1.0f - 1.0f / 20.0f)) < 1e-4f);
+        clothesLifeDays = life;
+    }
+
+    it("lying unworn it doesn't wear; worn through it is thrown out and the mover has nothing on") {
+        SetupClothingGrid();
+        int mi = SetupMover(5, 5);
+        int spare = SpawnItem(6 * CELL_SIZE, 6 * CELL_SIZE, 1.0f, ITEM_FLAX_TUNIC);
+        int tunic = WearPiece(mi, ITEM_FLAX_TUNIC, 0.01f);
+        ClothesResetAll();
+        WearHours(24.0f);
+        expect(!items[tunic].active && movers[mi].equippedClothing == -1);
+        expect(clothesWornThrough == 1 && clothesThrownOut == 0);
+        expect(ClothesCondition(spare) == 1.0f);
+    }
+
+    it("the equip job swaps worn clothes for a piece at least as warm and at least half left; the worn one is thrown out") {
+        SetupClothingGrid();
+        int mi = SetupMover(5, 5);
+        InitJobSystem(moverCount);
+        RebuildIdleMoverList();
+        ClothesResetAll();
+        int old = WearPiece(mi, ITEM_FLAX_TUNIC, 0.1f);
+        int tired = SpawnItem(movers[mi].x, movers[mi].y, 1.0f, ITEM_FLAX_TUNIC);
+        ClothesSetCondition(tired, 0.3f);
+        expect(WorkGiver_EquipClothing(mi) < 0);   // the only other is under half: kept
+        ClothesSetCondition(tired, 0.9f);
+        int jobId = WorkGiver_EquipClothing(mi);
+        expect(jobId >= 0);
+        expect(RunJob_EquipClothing(GetJob(jobId), &movers[mi], TICK_DT) == JOBRUN_DONE);
+        expect(movers[mi].equippedClothing == tired && !items[old].active && clothesThrownOut == 1);
+        FreeJobSystem();
+    }
+
+    it("not worn yet, the same piece again is no upgrade (as before)") {
+        SetupClothingGrid();
+        int mi = SetupMover(5, 5);
+        InitJobSystem(moverCount);
+        RebuildIdleMoverList();
+        WearPiece(mi, ITEM_FLAX_TUNIC, 0.5f);
+        SpawnItem(movers[mi].x, movers[mi].y, 1.0f, ITEM_FLAX_TUNIC);
+        expect(WorkGiver_EquipClothing(mi) < 0);
+        FreeJobSystem();
+    }
+}
+
 int main(int argc, char* argv[]) {
     test_verbose = c89spec_parse_args(argc, argv);
 
     test(clothing);
+    test(clothes_wear);
 
     return summary();
 }

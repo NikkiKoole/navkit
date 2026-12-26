@@ -15,6 +15,9 @@ static bool test_verbose = false;
 #include "../src/entities/town.h"
 #include "../src/entities/social.h"
 #include "../src/entities/shoes.h"
+#include "../src/entities/clothes.h"
+#include "../src/entities/action_queue.h"
+#include "../src/entities/tool_quality.h"
 #include "../src/entities/bottles.h"
 #include "../src/simulation/mood.h"
 #include "../src/entities/animals.h"
@@ -1705,6 +1708,247 @@ describe(town_kegs) {
     }
 }
 
+
+// The clothes town of the tests below: a road along y 10-12, a home, a tannery, a flax farm and a tailor
+static int clothHome, clothTannery, clothFarm, clothTailor;
+static void SetupClothesTown(void) {
+    SetupTown();
+    gameMode = GAME_MODE_SANDBOX;
+    InitDesignations();
+    TownAddRoad(0, 10, 39, 12, 1, NULL);
+    clothHome = TownAddLot(LOT_HOME, 1, 13, 7, 18, 1, NULL);
+    clothTannery = TownAddLot(LOT_TANNERY, 8, 13, 14, 19, 1, NULL);
+    clothFarm = TownAddLot(LOT_FLAX_FARM, 15, 13, 20, 17, 1, NULL);   // 6x5 along its long side: 21 cells, one hand
+    clothTailor = TownAddLot(LOT_TAILOR, 22, 13, 28, 19, 1, NULL);    // 7x7
+}
+
+static int TailorBill(const TownLot* L, ItemType output) {
+    for (int i = 0; i < L->wsCount; i++) {
+        const Workshop* w = &workshops[L->ws[i]];
+        if (!w->active) continue;
+        int n;
+        const Recipe* rs = GetRecipesForWorkshop(w->type, &n);
+        for (int b = 0; b < w->billCount; b++)
+            if (rs[w->bills[b].recipeIdx].outputType == output) return L->ws[i] * 16 + b;
+    }
+    return -1;
+}
+#define TAILOR_BILL(L, out) (&workshops[TailorBill(L, out) / 16].bills[TailorBill(L, out) % 16])
+
+static void PutOnRack(int lot, ItemType type) {
+    int rack = StoreAllowing(&townLots[lot], ITEM_FLAX_TUNIC);
+    const Stockpile* sp = &stockpiles[rack];
+    int it = SpawnItem(sp->x * CELL_SIZE + CELL_SIZE * 0.5f, sp->y * CELL_SIZE + CELL_SIZE * 0.5f, 1.0f, type);
+    PlaceItemInStockpile(rack, sp->x, sp->y, it);
+}
+
+describe(town_clothes) {
+    it("a flax farm sows flax: a flax seed store with a seed a cell, a flax fibre barn, a farmhand per 24 cells") {
+        SetupClothesTown();
+        expect(clothFarm >= 0 && TownFarmCrop(clothFarm) == CROP_FLAX && TownIsFarm(townLots[clothFarm].kind));
+        const TownLot* L = &townLots[clothFarm];
+        expect(StoreAllowing(L, ITEM_FLAX_SEEDS) >= 0 && StoreAllowing(L, ITEM_FLAX_FIBER) >= 0 && StoreAllowing(L, ITEM_WHEAT) < 0);
+        int wants = 0;
+        for (int y = L->y1; y <= L->y2; y++)
+            for (int x = L->x1; x <= L->x2; x++) wants += FARM(x, y, 1).desiredCropType == CROP_FLAX;
+        expect(wants == 21 && TownLotStock(clothFarm, ITEM_FLAX_SEEDS) == 21);
+        expect(L->beds == 1);
+        TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);   // the field's designations outlive SetupTown
+    }
+    it("a flax harvest is counted apart: no straw, and it doesn't end the wheat import") {
+        SetupClothesTown();
+        int straw = CountItems(ITEM_STRAW);
+        TownNoteHarvest(16, 15, 1);
+        expect(townFlaxHarvests == 1 && !TownMakesWheat() && CountItems(ITEM_STRAW) == straw);
+        TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);
+    }
+    it("a farm's stalks and sods are its own compost pile's: another farm's pile doesn't fetch them") {
+        SetupClothesTown();
+        int wheat = TownAddLot(LOT_FARM, 30, 13, 36, 17, 1, NULL);
+        expect(wheat >= 0);
+        int flaxPile = WorkshopOfType(&townLots[clothFarm], WORKSHOP_COMPOST_PILE, 0);
+        int wheatPile = WorkshopOfType(&townLots[wheat], WORKSHOP_COMPOST_PILE, 0);
+        DropOn(33, 15, ITEM_GRASS, 1);
+        DropOn(34, 15, ITEM_STRAW, 1);
+        int sod = ItemAt(33, 15, ITEM_GRASS), stalk = ItemAt(34, 15, ITEM_STRAW);
+        const Workshop* fp = &workshops[flaxPile];
+        const Workshop* wp = &workshops[wheatPile];
+        expect(!TownWorkshopMayTake(fp->x, fp->y, 1, sod) && !TownWorkshopMayTake(fp->x, fp->y, 1, stalk));
+        expect(TownWorkshopMayTake(wp->x, wp->y, 1, sod) && TownWorkshopMayTake(wp->x, wp->y, 1, stalk));
+        DropOn(30, 20, ITEM_GRASS, 1);   // off the farms: anyone's
+        expect(TownWorkshopMayTake(fp->x, fp->y, 1, ItemAt(30, 20, ITEM_GRASS)));
+        TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);
+    }
+    it("a tailor gets a loom and a tailor's bench, its bills in order, a fibre and linen store, a clothes rack and a worker") {
+        SetupClothesTown();
+        expect(clothTailor >= 0 && TownIsWorkplace(LOT_TAILOR));
+        const TownLot* L = &townLots[clothTailor];
+        int loom = WorkshopOfType(L, WORKSHOP_LOOM, 0), bench = WorkshopOfType(L, WORKSHOP_TAILOR, 0);
+        expect(loom >= 0 && bench >= 0 && L->beds == 1);
+        expect(workshops[loom].billCount == 1 && strcmp(loomRecipes[workshops[loom].bills[0].recipeIdx].name, "Weave Linen") == 0);
+        expect(workshops[loom].bills[0].mode == BILL_DO_UNTIL_X && workshops[loom].bills[0].targetCount == townLinenTarget);
+        expect(workshops[bench].billCount == 2);
+        expect(strcmp(tailorRecipes[workshops[bench].bills[0].recipeIdx].name, "Sew Flax Tunic") == 0);
+        expect(strcmp(tailorRecipes[workshops[bench].bills[1].recipeIdx].name, "Sew Leather Vest") == 0);
+        expect(workshops[bench].bills[0].targetCount == townClothesTarget && workshops[bench].bills[1].targetCount == townVestTarget);
+        int cloth = StoreAllowing(L, ITEM_FLAX_FIBER), linen = StoreAllowing(L, ITEM_LINEN), rack = StoreAllowing(L, ITEM_FLAX_TUNIC);
+        expect(cloth >= 0 && linen >= 0 && rack >= 0 && cloth != linen && cloth != rack && linen != rack);   // the fibre can't crowd out the linen
+        expect(!stockpiles[cloth].allowedTypes[ITEM_LEATHER] && !stockpiles[linen].allowedTypes[ITEM_FLAX_FIBER]);
+        expect(stockpiles[rack].allowedTypes[ITEM_LEATHER_VEST] && !stockpiles[rack].allowedTypes[ITEM_LINEN]);
+        expect(stockpiles[rack].width * stockpiles[rack].height >= townClothesTarget);   // clothes don't stack: a cell each
+        int barn = StoreAllowing(&townLots[clothFarm], ITEM_FLAX_FIBER);
+        expect(stockpiles[cloth].priority > stockpiles[barn].priority);   // the fibre moves on to the tailor
+        TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);
+    }
+    it("its loom and bench fit along a wall that runs north-south too; a lot too small is refused") {
+        SetupTown();
+        TownAddRoad(10, 0, 12, 39, 1, NULL);
+        int lot = TownAddLot(LOT_TAILOR, 13, 2, 19, 8, 1, NULL);
+        expect(lot >= 0 && WorkshopOfType(&townLots[lot], WORKSHOP_LOOM, 0) >= 0 && WorkshopOfType(&townLots[lot], WORKSHOP_TAILOR, 0) >= 0);
+        expect(TownAddLot(LOT_TAILOR, 13, 20, 17, 24, 1, NULL) >= 0);   // 5x5 fits there: one row in beside the wall
+        TownAddRoad(20, 30, 39, 32, 1, NULL);
+        const char* why = NULL;
+        expect(TownAddLot(LOT_TAILOR, 30, 33, 34, 37, 1, &why) < 0 && why != NULL);   // 5x5 along the road: a cell either side of the door
+    }
+    it("vests only from leather the tannery can spare: its shoe shelf at its target and a leather more") {
+        SetupClothesTown();
+        const TownLot* L = &townLots[clothTailor];
+        int hides = StoreAllowing(&townLots[clothTannery], ITEM_LEATHER);
+        const Stockpile* hs = &stockpiles[hides];
+        int lea = SpawnItem(hs->x * CELL_SIZE + CELL_SIZE * 0.5f, hs->y * CELL_SIZE + CELL_SIZE * 0.5f, 1.0f, ITEM_LEATHER);
+        items[lea].stackCount = 3;
+        PlaceItemInStockpile(hides, hs->x, hs->y, lea);
+        TownHousekeep();
+        expect(!TownSpareLeather() && TAILOR_BILL(L, ITEM_LEATHER_VEST)->suspended);   // no shoes made yet
+        int shelf = StoreAllowing(&townLots[clothTannery], ITEM_SHOES);
+        const Stockpile* ss = &stockpiles[shelf];
+        int pairs = SpawnItem(ss->x * CELL_SIZE + CELL_SIZE * 0.5f, ss->y * CELL_SIZE + CELL_SIZE * 0.5f, 1.0f, ITEM_SHOES);
+        items[pairs].stackCount = townShoesTarget;
+        PlaceItemInStockpile(shelf, ss->x, ss->y, pairs);
+        TownHousekeep();
+        expect(TownSpareLeather() && !TAILOR_BILL(L, ITEM_LEATHER_VEST)->suspended);
+        items[lea].stackCount = 2;   // a vest's worth, none for the next pair
+        TownHousekeep();
+        expect(!TownSpareLeather() && TAILOR_BILL(L, ITEM_LEATHER_VEST)->suspended);
+        TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);
+    }
+    it("a tailor is slack while nothing can be made, busy once fibre is in town") {
+        SetupClothesTown();
+        TownHousekeep();
+        expect(townLots[clothTailor].slack);
+        int cloth = StoreAllowing(&townLots[clothTailor], ITEM_FLAX_FIBER);
+        const Stockpile* sp = &stockpiles[cloth];
+        int f = SpawnItem(sp->x * CELL_SIZE + CELL_SIZE * 0.5f, sp->y * CELL_SIZE + CELL_SIZE * 0.5f, 1.0f, ITEM_FLAX_FIBER);
+        items[f].stackCount = 6;
+        PlaceItemInStockpile(cloth, sp->x, sp->y, f);
+        TownHousekeep();
+        expect(!townLots[clothTailor].slack);
+        TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);
+    }
+    it("town people arrive dressed, part worn; nothing on and threadbare are moodlets, a piece put on is new") {
+        SetupClothesTown();
+        ClothesResetAll();
+        InitMover(&movers[0], 4.5f * CELL_SIZE, 11.5f * CELL_SIZE, 1.0f, (Point){4, 11, 1}, 200.0f);
+        InitMover(&movers[1], 5.5f * CELL_SIZE, 11.5f * CELL_SIZE, 1.0f, (Point){5, 11, 1}, 200.0f);
+        moverCount = 2;
+        TownHousekeep();
+        expect(TownHomeOf(0) == clothHome && TownHomeOf(1) == clothHome);
+        int t0 = movers[0].equippedClothing, t1 = movers[1].equippedClothing;
+        expect(t0 >= 0 && t1 >= 0 && items[t0].type == ITEM_FLAX_TUNIC && items[t0].state == ITEM_CARRIED && items[t0].reservedBy == 0);
+        float c0 = ClothesCondition(t0), c1 = ClothesCondition(t1);
+        expect(c0 >= 0.4f && c0 <= 1.0f && c1 >= 0.4f && c1 <= 1.0f && c0 != c1);   // spread by the slot
+        unsigned long tick0 = currentTick;
+        currentTick = 0;
+        ClothesSetCondition(t0, 0.1f);
+        ClothesTick(0.01f);
+        expect(HasMoodlet(&movers[0], MOODLET_WORN_CLOTHES));
+        int fresh = SpawnItem(movers[0].x, movers[0].y, 1.0f, ITEM_FLAX_TUNIC);
+        ClothesPutOn(0, fresh);
+        expect(movers[0].equippedClothing == fresh && !items[t0].active && clothesThrownOut == 1 && clothesPutOn == 1);
+        expect(HasMoodlet(&movers[0], MOODLET_NEW_CLOTHES));
+        DropEquippedClothing(0);
+        ClothesTick(0.01f);
+        expect(HasMoodlet(&movers[0], MOODLET_NO_CLOTHES));
+        currentTick = tick0;
+        ClothesDressTown();   // an older town save: the unclad are dressed, the dressed keep theirs
+        expect(movers[0].equippedClothing >= 0 && movers[1].equippedClothing == t1);
+        TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);
+    }
+    it("a free town person with worn clothes fetches a piece from a tailor's rack and puts it on") {
+        SetupClothesTown();
+        ClothesResetAll();
+        InitBalance();
+        hungerEnabled = thirstEnabled = energyEnabled = bladderEnabled = bodyTempEnabled = false;
+        PutOnRack(clothTailor, ITEM_FLAX_TUNIC);
+        int rack = StoreAllowing(&townLots[clothTailor], ITEM_FLAX_TUNIC);
+        const Stockpile* sp = &stockpiles[rack];
+        InitMover(&movers[0], sp->x * CELL_SIZE + CELL_SIZE * 0.5f, sp->y * CELL_SIZE + CELL_SIZE * 0.5f, 1.0f, (Point){sp->x, sp->y, 1}, 200.0f);
+        moverCount = 1;
+        float arrive = townArrivalGH;
+        townArrivalGH = 1000.0f;
+        TownHousekeep();
+        townArrivalGH = arrive;
+        expect(TownHomeOf(0) == clothHome);
+        QueueEnd(0);   // not the walk home: it stands at the rack
+        int old = movers[0].equippedClothing;
+        ClothesSetCondition(old, 0.2f);
+        unsigned long tick0 = currentTick;
+        gameDeltaTime = TICK_DT;
+        currentTick = 0;
+        for (int t = 0; t < 4000 && clothesPutOn == 0; t++, currentTick++) { ClothesTick(TICK_DT); NeedsTick(); ProcessFreetimeNeeds(); }
+        currentTick = tick0;
+        expect(clothesPutOn == 1 && !items[old].active);
+        int now = movers[0].equippedClothing;
+        expect(now >= 0 && ClothesCondition(now) == 1.0f && items[now].state == ITEM_CARRIED);
+        expect(TownLotStock(clothTailor, ITEM_FLAX_TUNIC) == 0);
+        TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);
+    }
+    it("without a tailor nobody fetches: the worn clothes stay on") {
+        SetupTown();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        TownAddLot(LOT_HOME, 1, 13, 7, 18, 1, NULL);
+        ClothesResetAll();
+        InitMover(&movers[0], 4.5f * CELL_SIZE, 11.5f * CELL_SIZE, 1.0f, (Point){4, 11, 1}, 200.0f);
+        moverCount = 1;
+        TownHousekeep();
+        QueueEnd(0);   // not the walk home
+        int old = movers[0].equippedClothing;
+        ClothesSetCondition(old, 0.2f);
+        DropOn(6, 11, ITEM_FLAX_TUNIC, 1);   // lying about: the equip job leaves town people to the racks
+        InitJobSystem(moverCount);
+        RebuildIdleMoverList();
+        expect(WorkGiver_EquipClothing(0) < 0);
+        FreeJobSystem();
+        unsigned long tick0 = currentTick;
+        currentTick = 0;
+        ClothesTick(0.01f);
+        currentTick = tick0;
+        expect(movers[0].equippedClothing == old && !QueueBusy(0));
+        TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);
+    }
+    it("a clothes town survives a save and load (v146): the lots, their bills and stores, the wear on a worn tunic") {
+        SetupClothesTown();
+        InitMover(&movers[0], 4.5f * CELL_SIZE, 11.5f * CELL_SIZE, 1.0f, (Point){4, 11, 1}, 200.0f);
+        moverCount = 1;
+        TownHousekeep();
+        ClothesSetCondition(movers[0].equippedClothing, 0.37f);
+        PutOnRack(clothTailor, ITEM_LEATHER_VEST);
+        int tailorStores = townLots[clothTailor].storeCount;
+        expect(SaveWorld("/tmp/test_town_clothes.bin"));
+        ClearMovers(); ClearItems(); ClearStockpiles(); ClearWorkshops(); ClearTown();
+        expect(LoadWorld("/tmp/test_town_clothes.bin"));
+        expect(townLots[clothTailor].kind == LOT_TAILOR && townLots[clothFarm].kind == LOT_FLAX_FARM);
+        expect(townLots[clothTailor].storeCount == tailorStores && TownFarmCrop(clothFarm) == CROP_FLAX);
+        expect(WorkshopOfType(&townLots[clothTailor], WORKSHOP_LOOM, 0) >= 0 && WorkshopOfType(&townLots[clothTailor], WORKSHOP_TAILOR, 0) >= 0);
+        int c = movers[0].equippedClothing;
+        expect(c >= 0 && fabsf(ClothesCondition(c) - 0.37f) < 1e-4f);
+        expect(TownLotStock(clothTailor, ITEM_LEATHER_VEST) == 1);
+        TownHousekeep();
+        expect(TAILOR_BILL(&townLots[clothTailor], ITEM_FLAX_TUNIC)->targetCount == townClothesTarget);
+        TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);
+    }
+}
+
 int main(int argc, char* argv[]) {
     test_verbose = c89spec_parse_args(argc, argv);
     if (!test_verbose) SetTraceLogLevel(LOG_NONE);
@@ -1723,5 +1967,6 @@ int main(int argc, char* argv[]) {
     test(town_brewery);
     test(town_glass_kiln);
     test(town_kegs);
+    test(town_clothes);
     return summary();
 }
