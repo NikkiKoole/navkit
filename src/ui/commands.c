@@ -254,7 +254,8 @@ static void RunTown(const CmdValue* v) {
                     const Workshop* w = &workshops[L->ws[k]];
                     if (!w->active || w->type != WORKSHOP_BREWING_VAT || w->billCount == 0) continue;
                     int r = w->bills[0].recipeIdx, made = w->bills[0].completedCount * brewingVatRecipes[r].outputCount;
-                    if (brewingVatRecipes[r].outputType == ITEM_COLA) cola += made; else beer += made;
+                    if (brewingVatRecipes[r].outputType == ITEM_COLA) cola += made;
+                    else if (brewingVatRecipes[r].outputType == ITEM_BEER) beer += made;
                 }
             }
             for (int i = 0; i < moverCount; i++) if (movers[i].active) { mood += movers[i].mood; n++; }
@@ -265,6 +266,14 @@ static void RunTown(const CmdValue* v) {
             Say(WHITE, "bottles: %ld empties set down, %ld broken, %ld returned, %d out in town, %d at breweries, %d in town; %d beet harvests, %d beets; mood %.1f%% now, %.1f%% over the run",
                 bottlesDropped, bottlesBroken, TownBottlesReturned(), TownBottlesOut(), inBrewery, TownBottlesInTown(), townBeetHarvests,
                 TownTotalStock(ITEM_SUGAR_BEET), n ? (mood / n + 1.0f) * 50.0f : 0.0f, (TownMoodAverage() + 1.0f) * 50.0f);
+        }
+        if (TownLotCount(LOT_WOODLOT) + TownLotCount(LOT_WOODSHOP) + TownKegBreweries() + TownTapDiners() > 0) {   // kegs and cups (town.c, bottles.h)
+            Say(WHITE, "wood: felled %d trees, %d logs; sawn %d planks; made %d kegs, %d cups; in town %d logs, %d planks, %d kegs (%d beer, %d cola full), %d cups",
+                townTreesFelled, townLogsFelled, TownWoodMade(ITEM_PLANKS), TownWoodMade(ITEM_EMPTY_KEG), TownWoodMade(ITEM_WOODEN_CUP),
+                TownTotalStock(ITEM_LOG), TownTotalStock(ITEM_PLANKS), TownKegsInTown(), TownTotalStock(ITEM_BEER_KEG), TownTotalStock(ITEM_COLA_KEG), TownCupsInTown());
+            Say(WHITE, "draft: filled %d beer kegs, %d cola kegs; drunk %ld draft beer (diner %ld), %ld draft cola (diner %ld); cups set down %ld, worn %ld; kegs worn %ld; bottles drunk %ld",
+                TownKegsFilled(ITEM_BEER_KEG), TownKegsFilled(ITEM_COLA_KEG), draftsDrunk[0][0] + draftsDrunk[0][1] + draftsDrunk[0][2], draftsDrunk[0][0],
+                draftsDrunk[1][0] + draftsDrunk[1][1] + draftsDrunk[1][2], draftsDrunk[1][0], cupsDropped, cupsWorn, kegsWorn, BottlesDrunkTotal());
         }
         if (TownLotCount(LOT_GLASS_KILN) + TownLotCount(LOT_PEAT_PIT) + TownLotCount(LOT_SAND_PIT) > 0)   // the glass kiln (town.c)
             Say(WHITE, "glass: dug %d peat, %d sand; kilns made %d charcoal, %d glass, %d bottles; in town %d peat, %d sand, %d charcoal, %d glass",
@@ -324,7 +333,7 @@ static void RunTown(const CmdValue* v) {
         Say(GREEN, "Pasture %d keeps %d head%s", x1, TownPastureKeep(x1), townLots[x1].keep == 0 ? " (from the grass)" : "");
         return;
     }
-    if (n < 5) { Say(RED, "usage: town road|home|bakery|mill|farm|granary|barracks|toilets|market|pasture|butcher|diner|dairy|tannery|brewery|beetfarm|peatpit|sandpit|kiln|remove x1 y1 x2 y2, town keep LOT N, town rotlog, town days, or town list"); return; }
+    if (n < 5) { Say(RED, "usage: town road|home|bakery|mill|farm|granary|barracks|toilets|market|pasture|butcher|diner|dairy|tannery|brewery|beetfarm|peatpit|sandpit|kiln|woodlot|woodshop|remove x1 y1 x2 y2, town keep LOT N, town rotlog, town days, or town list"); return; }
     const char* why = NULL;
     if (strcasecmp(what, "road") == 0) {
         if (TownAddRoad(x1, y1, x2, y2, z, &why) < 0) Say(RED, "No road: %s", why);
@@ -335,7 +344,7 @@ static void RunTown(const CmdValue* v) {
                || strcasecmp(what, "pasture") == 0 || strcasecmp(what, "butcher") == 0 || strcasecmp(what, "diner") == 0
                || strcasecmp(what, "dairy") == 0 || strcasecmp(what, "tannery") == 0 || strcasecmp(what, "brewery") == 0
                || strcasecmp(what, "beetfarm") == 0 || strcasecmp(what, "peatpit") == 0 || strcasecmp(what, "sandpit") == 0
-               || strcasecmp(what, "kiln") == 0) {
+               || strcasecmp(what, "kiln") == 0 || strcasecmp(what, "woodlot") == 0 || strcasecmp(what, "woodshop") == 0) {
         LotKind k = strcasecmp(what, "home") == 0 ? LOT_HOME : strcasecmp(what, "mill") == 0 ? LOT_MILL
                   : strcasecmp(what, "farm") == 0 ? LOT_FARM : strcasecmp(what, "granary") == 0 ? LOT_GRANARY
                   : strcasecmp(what, "barracks") == 0 ? LOT_BARRACKS : strcasecmp(what, "toilets") == 0 ? LOT_TOILETS
@@ -344,7 +353,8 @@ static void RunTown(const CmdValue* v) {
                   : strcasecmp(what, "dairy") == 0 ? LOT_DAIRY : strcasecmp(what, "tannery") == 0 ? LOT_TANNERY
                   : strcasecmp(what, "brewery") == 0 ? LOT_BREWERY : strcasecmp(what, "beetfarm") == 0 ? LOT_BEET_FARM
                   : strcasecmp(what, "peatpit") == 0 ? LOT_PEAT_PIT : strcasecmp(what, "sandpit") == 0 ? LOT_SAND_PIT
-                  : strcasecmp(what, "kiln") == 0 ? LOT_GLASS_KILN : LOT_WORK;
+                  : strcasecmp(what, "kiln") == 0 ? LOT_GLASS_KILN : strcasecmp(what, "woodlot") == 0 ? LOT_WOODLOT
+                  : strcasecmp(what, "woodshop") == 0 ? LOT_WOODSHOP : LOT_WORK;
         int lot = TownAddLot(k, x1, y1, x2, y2, z, &why);
         if (lot < 0) Say(RED, "No %s lot: %s", what, why);
         else Say(GREEN, "%s lot %d: %d %s", TownLotKindName(k), lot, townLots[lot].beds, TownIsResidence(k) ? "beds" : "jobs");
@@ -1283,7 +1293,7 @@ static const CommandDef commandTable[] = {
     { "rain", "Simulation/Water", "Start or stop rain (coverage in %)",
       1, { { .name = "amount", .type = CARG_CHOICE, .optional = true, .choices = rainChoices, .choiceCount = 4, .lo = 1, .hi = 100 } },
       RunRain, NULL },
-    { "town", "World/Town", "Town roads and lots at the viewed level: town road|home|bakery|mill|farm|granary|barracks|toilets|market|pasture|butcher|diner|dairy|tannery|brewery|beetfarm|peatpit|sandpit|kiln|remove x1 y1 x2 y2, town keep LOT N (a pasture's herd, 0 = from the grass), town rotlog (what rotted where), town days (the meat chain per day), town list",
+    { "town", "World/Town", "Town roads and lots at the viewed level: town road|home|bakery|mill|farm|granary|barracks|toilets|market|pasture|butcher|diner|dairy|tannery|brewery|beetfarm|peatpit|sandpit|kiln|woodlot|woodshop|remove x1 y1 x2 y2, town keep LOT N (a pasture's herd, 0 = from the grass), town rotlog (what rotted where), town days (the meat chain per day), town list",
       1, { { .name = "what x1 y1 x2 y2", .type = CARG_TEXT, .optional = true } }, RunTown, NULL },
     { "reveal", "World", "Lift the fog of war: every cell explored (dev cheat; survival/island)",
       0, { { 0 } }, RunReveal, NULL },

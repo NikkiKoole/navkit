@@ -322,6 +322,9 @@ hooks for headless runs (ladders uses them for queue length).
 
 `--events FILE` (any headless run) writes the event log to FILE after the run (what F8 does in game).
 
+`--exec-at TICK "<command>"` (any headless run, repeatable) runs a console command after that tick and
+prints the ms/tick so far: a 28-day `town list` inside a 56-day run (runs are deterministic).
+
 `--trace-mover N [FROM [TO]]` (any headless run) prints one line per tick for mover N: position, cell
 and its type, goal, the next point of its path, free-time state, job, talk, activity. For "how did it
 get there" questions (a scenario's check log names the mover; its describe lines start with `#N`).

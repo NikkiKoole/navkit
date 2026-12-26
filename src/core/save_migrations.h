@@ -10,7 +10,7 @@
 #include "../entities/mover.h"
 
 // Current save version (bump when save format changes)
-#define CURRENT_SAVE_VERSION 144
+#define CURRENT_SAVE_VERSION 145
 
 // Minimum supported save version (older saves are rejected)
 #define MIN_SAVE_VERSION 82
@@ -222,6 +222,11 @@ _Static_assert(offsetof(Item, firstChild) == ITEM_V107_SIZE, "Item v107 layout m
 // v144: the glass kiln. LOT_PEAT_PIT, LOT_SAND_PIT, LOT_GLASS_KILN and the kiln's "Blow Bottles"
 // recipe appended (no layout change: older builds must not read lot kinds and a bill they don't know).
 #define V144_GLASS_KILN 144
+// v145: wooden kegs and cups. ITEM_EMPTY_KEG, ITEM_BEER_KEG, ITEM_COLA_KEG, ITEM_WOODEN_CUP, ITEM_DRAFT_BEER,
+// ITEM_DRAFT_COLA appended (stockpile headers v143-v144 are read as StockpileV144, V144_ITEM_TYPE_COUNT
+// types); LOT_WOODLOT, LOT_WOODSHOP, WORKSHOP_KEG_TAP, the carpenter's Make Keg and Carve Cups and the
+// brewing vat's Fill Beer Keg and Fill Cola Keg appended (no other layout change).
+#define V145_KEGS 145
 #define V127_ITEM_TYPE_COUNT 86
 #define V132_ITEM_TYPE_COUNT 87
 #define V136_ITEM_TYPE_COUNT 88
@@ -230,6 +235,7 @@ _Static_assert(offsetof(Item, firstChild) == ITEM_V107_SIZE, "Item v107 layout m
 #define V140_ITEM_TYPE_COUNT 91
 #define V141_ITEM_TYPE_COUNT 92
 #define V142_ITEM_TYPE_COUNT 93
+#define V144_ITEM_TYPE_COUNT 98
 #define V122_MAX_STOCKPILES 64
 #define V122_ITEM_TYPE_COUNT 86
 #define V122_MAT_COUNT 20
@@ -245,6 +251,7 @@ _Static_assert(ITEM_CHEESE == V139_ITEM_TYPE_COUNT, "v140 item types start where
 _Static_assert(ITEM_MANURE == V140_ITEM_TYPE_COUNT, "v141 item types start where v140's ended");
 _Static_assert(ITEM_SHOES == V141_ITEM_TYPE_COUNT, "v142 item types start where v141's ended");
 _Static_assert(ITEM_BEET_SEEDS == V142_ITEM_TYPE_COUNT, "v143 item types start where v142's ended");
+_Static_assert(ITEM_EMPTY_KEG == V144_ITEM_TYPE_COUNT, "v145 item types start where v144's ended");
 #define MOVER_V108_SIZE 360   // sizeof(Mover) in v106-v108 (ends with wornBack)
 #if UINTPTR_MAX > 0xFFFFFFFFu   // byte sizes measured on 64-bit (the web build is 32-bit)
 _Static_assert(offsetof(Mover, setAside) == MOVER_V108_SIZE, "Mover v108 layout must be a prefix of Mover");
@@ -804,6 +811,28 @@ typedef struct {
     int freeSlotCount;
     bool rejectsRotten;
 } StockpileV142;
+
+// V144 Stockpile header (v143-v144): as Stockpile with V144_ITEM_TYPE_COUNT types
+typedef struct {
+    int x, y, z;
+    int width, height;
+    bool active;
+    bool allowedTypes[V144_ITEM_TYPE_COUNT];
+    bool allowedMaterials[MAT_COUNT];
+    bool* cells;
+    int* slots;
+    int* reservedBy;
+    int* slotCounts;
+    ItemType* slotTypes;
+    uint8_t* slotMaterials;
+    bool* slotIsContainer;
+    int* groundItemIdx;
+    int maxStackSize;
+    int priority;
+    int maxContainers;
+    int freeSlotCount;
+    bool rejectsRotten;
+} StockpileV144;
 
 // V132 AnimalLife (v130-v132): before milkHours and udder
 typedef struct {

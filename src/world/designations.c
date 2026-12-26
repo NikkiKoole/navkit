@@ -1,4 +1,5 @@
 #include "designations.h"
+#include "../entities/town.h"
 #include "../simulation/explosion.h"
 #include "../simulation/vapour.h"   // FinishDesignationNow: a mined rock may give off firedamp
 #include "grid.h"
@@ -1170,6 +1171,9 @@ static void FellTree(int x, int y, int z, float chopperX, float chopperY) {
         }
 
         // (treeActiveCells: the tree sweep recounts, see TreesTick)
+    } else if (TownWoodlotFell(x, y, baseZ, trunkHeight, treeMat)) {
+        // A town woodlot's tree: cut into logs where it stood (town.c), no felled trunk to fall
+        // across the grove, its brash and seedlings kept by the forester
     } else {
         // Mature tree: fall direction, felled trunk segments, leaf/sapling drops
 

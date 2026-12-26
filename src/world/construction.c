@@ -1098,6 +1098,21 @@ const ConstructionRecipe constructionRecipes[CONSTRUCTION_RECIPE_COUNT] = {
         .materialFromStage = -1,
         .materialFromSlot = -1,
     },
+    [CONSTRUCTION_WORKSHOP_KEG_TAP] = {
+        .name = "Keg Tap",
+        .buildCategory = BUILD_WORKSHOP,
+        .stageCount = 1,
+        .stages = {{
+            .inputs = {
+                { .alternatives = {{ .itemType = ITEM_PLANKS }}, .altCount = 1, .count = 2, .anyBuildingMat = false },
+            },
+            .inputCount = 1,
+            .buildTime = 2.0f,
+        }},
+        .resultMaterial = MAT_NONE,
+        .materialFromStage = -1,
+        .materialFromSlot = -1,
+    },
     [CONSTRUCTION_WORKSHOP_COUNTER] = {
         .name = "Counter",
         .buildCategory = BUILD_WORKSHOP,
@@ -1408,6 +1423,7 @@ int GetConstructionRecipeForWorkshopType(int workshopType) {
         case WORKSHOP_COUNTER:     return CONSTRUCTION_WORKSHOP_COUNTER;
         case WORKSHOP_SMOKEHOUSE:  return CONSTRUCTION_WORKSHOP_SMOKEHOUSE;
         case WORKSHOP_BREWING_VAT: return CONSTRUCTION_WORKSHOP_BREWING_VAT;
+        case WORKSHOP_KEG_TAP:     return CONSTRUCTION_WORKSHOP_KEG_TAP;
         default: return -1;
     }
 }

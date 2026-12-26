@@ -156,6 +156,8 @@ done <<'EOF'
 0   | 0 | --scenario townbrewery
 # townkiln: peat and sand pits, a glass kiln and a brewery with an empty rack on flat ground; the check: peat and sand dug, charcoal, glass and bottles made, a blown bottle at the brewery
 0   | 0 | --scenario townkiln
+# townkegs: a woodlot, a woodshop, a brewery with keg vats (a keg to start) and a diner with a keg tap (a tapping's cups); the check: a pine felled, planks sawn, a keg or cups made from them, a cola keg filled and tapped, draft drunk, a cup set down
+0   | 0 | --scenario townkegs
 # field (field_gen.c): no movers; the check: the map as generated is one walkable piece
 0   | 0 | --set fieldRelief 1 --set fieldWater 2 --scenario field
 0   | 0 | --set fieldRelief 0 --set fieldWater 1 --scenario field

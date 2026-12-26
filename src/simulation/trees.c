@@ -9,6 +9,7 @@
 #include "../world/grid.h"
 #include "../world/cell_defs.h"
 #include "../entities/items.h"
+#include "../entities/town.h"
 #include "../world/material.h"
 #include <stdlib.h>
 #include <math.h>
@@ -695,7 +696,7 @@ void TreesTick(float tickDt) {
 
                 if (cell == CELL_SAPLING) {
                     if (!hasGrowing) goto counted;
-                    GROWTH_TIMER(x, y, z) += seasonalDt;
+                    GROWTH_TIMER(x, y, z) += seasonalDt * TownTreeGrowth(x, y, z);
                     if (GROWTH_TIMER(x, y, z) >= saplingThreshold) {
                         GrowCell(x, y, z);
                     }
@@ -713,13 +714,13 @@ void TreesTick(float tickDt) {
 
                     if (height < youngMaxH) {
                         // Still growing upward — use trunkGrowGH timer on base
-                        GROWTH_TIMER(x, y, z) += seasonalDt;
+                        GROWTH_TIMER(x, y, z) += seasonalDt * TownTreeGrowth(x, y, z);
                         if (GROWTH_TIMER(x, y, z) >= trunkThreshold) {
                             GrowCell(x, y, z);
                         }
                     } else {
                         // At full young height — wait youngToMatureGH then mature
-                        GROWTH_TIMER(x, y, z) += seasonalDt;
+                        GROWTH_TIMER(x, y, z) += seasonalDt * TownTreeGrowth(x, y, z);
                         if (GROWTH_TIMER(x, y, z) >= youngMatureThreshold) {
                             GrowCell(x, y, z);
                         }
@@ -728,7 +729,7 @@ void TreesTick(float tickDt) {
                     // Growth: only the top of a still-growing trunk (finished trees have
                     // their taper branch above), only when trees are growing
                     if (hasGrowing && IsGrowingTrunkTop(x, y, z)) {
-                        GROWTH_TIMER(x, y, z) += seasonalDt;
+                        GROWTH_TIMER(x, y, z) += seasonalDt * TownTreeGrowth(x, y, z);
                         if (GROWTH_TIMER(x, y, z) >= trunkThreshold) {
                             GrowCell(x, y, z);
                             GROWTH_TIMER(x, y, z) = 0.0f;

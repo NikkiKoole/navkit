@@ -71,6 +71,8 @@ typedef struct {
     int townBeerTarget, townColaTarget, townBottleCrate, bottleWalkCells;   // town.c, bottles.c
     float bottleTreatGapGH, bottleBreakRate;
     int townBottleTarget, townGlassTarget, townCharcoalTarget, townPitStock;   // town.c: the glass kiln
+    int townLogStock, townPlankTarget, townKegsPerBrewery, townCupsPerDiner, townFullKegTarget, townDraftRefill;   // town.c: kegs and cups
+    float townWoodlotGrowth, cupWearRate, kegWearRate;
 } ScenarioSettings;
 
 static ScenarioSettings savedSettings;
@@ -102,7 +104,9 @@ static void SnapshotOrRestoreSettings(void) {
                                            visitsPerDay, visitStayMinHours, visitStayMaxHours, burgerWrappers, tempSpoilage,
                                            townMeatTarget, townBurgerTarget, townSmokedTarget, townCheeseTarget, townSandwichTarget, townShoesTarget,
                                            townBeerTarget, townColaTarget, townBottleCrate, bottleWalkCells, bottleTreatGapGH, bottleBreakRate,
-                                           townBottleTarget, townGlassTarget, townCharcoalTarget, townPitStock};
+                                           townBottleTarget, townGlassTarget, townCharcoalTarget, townPitStock,
+                                           townLogStock, townPlankTarget, townKegsPerBrewery, townCupsPerDiner, townFullKegTarget, townDraftRefill,
+                                           townWoodlotGrowth, cupWearRate, kegWearRate};
         haveSavedSettings = true;
         return;
     }
@@ -156,6 +160,15 @@ static void SnapshotOrRestoreSettings(void) {
     townGlassTarget = savedSettings.townGlassTarget;
     townCharcoalTarget = savedSettings.townCharcoalTarget;
     townPitStock = savedSettings.townPitStock;
+    townLogStock = savedSettings.townLogStock;
+    townPlankTarget = savedSettings.townPlankTarget;
+    townKegsPerBrewery = savedSettings.townKegsPerBrewery;
+    townCupsPerDiner = savedSettings.townCupsPerDiner;
+    townFullKegTarget = savedSettings.townFullKegTarget;
+    townDraftRefill = savedSettings.townDraftRefill;
+    townWoodlotGrowth = savedSettings.townWoodlotGrowth;
+    cupWearRate = savedSettings.cupWearRate;
+    kegWearRate = savedSettings.kegWearRate;
 }
 
 // The startup map: 32x32x16, z=0 natural dirt with tall grass, air above (walk on z=1).
@@ -5937,6 +5950,87 @@ static bool TownKilnCheck(char* why, int whyLen) {
     return true;
 }
 
+// townkegs: wooden kegs and cups (gameplay/autarky-chains.md "Wooden kegs and cups"): a woodlot, a
+// woodshop, a brewery with keg vats (no bottles: no crate, bottle targets 0), an empty keg and sugar
+// beet for it, a diner with burgers, a keg tap and a tapping's cups, three homes, eight people, a 45 s
+// day from 1 o'clock at night. The woodlot fells a pine for logs, the woodshop saws planks and makes a
+// keg or cups from them, the brewery fills its keg with cola, the diner taps it into the cups, people
+// drink the draft and set the cups down, haulers carry the cups back.
+static int townKegWoodlot = -1, townKegShop = -1, townKegBrew = -1, townKegDiner = -1;
+static void SetupTownKegs(void) {
+    hungerEnabled = thirstEnabled = true;
+    energyEnabled = bladderEnabled = false;
+    animalRespawnEnabled = false;
+    endlessMoverMode = false;
+    weatherEnabled = false;
+    burgerWrappers = false;
+    seasonalAmplitude = 0;
+    dayLength = 45.0f;                 // 3000 ticks are 27 game hours
+    dayNumber = 1;
+    timeOfDay = 1.0f;                  // the keg is tapped in the afternoon: cola is drunk while it's light
+    townBurgerTarget = 0;              // the diner's burgers are the ones it was given
+    townBeerTarget = townColaTarget = 0;
+    townBottleCrate = 0;               // draft only
+    townLogStock = 2;                  // a tree is enough
+    townKegsPerBrewery = 2;            // the keg it starts with and one more for the bench
+    townCupsPerDiner = KEG_SERVINGS + 4;   // a tapping's cups to start with and a plank's more
+    townFullKegTarget = 1;
+    bottleTreatGapGH = 2.0f;
+    bottleWalkCells = 24;
+    TownAddRoad(0, 1, gridWidth - 1, 3, 1, NULL);
+    // Homes in lot order, jobs in mover order: the first home's people work
+    TownAddLot(LOT_HOME, 1, 4, 7, 9, 1, NULL);
+    TownAddLot(LOT_HOME, 8, 4, 14, 9, 1, NULL);
+    townKegWoodlot = TownAddLot(LOT_WOODLOT, 15, 4, 21, 10, 1, NULL);
+    townKegShop = TownAddLot(LOT_WOODSHOP, 22, 4, 32, 10, 1, NULL);   // 11x7: room for its staff's tap
+    townKegBrew = TownAddLot(LOT_BREWERY, 33, 4, 41, 10, 1, NULL);
+    townKegDiner = TownAddLot(LOT_DINER, 42, 4, 50, 11, 1, NULL);
+    TownAddLot(LOT_HOME, 51, 4, 57, 9, 1, NULL);
+    if (townKegWoodlot < 0 || townKegShop < 0 || townKegBrew < 0 || townKegDiner < 0) return;
+    // The chain from tree to cup takes longer than the run (walks are long on a 45 s day): the
+    // brewery has a keg and the diner a tapping's cups already, the woodshop makes more meanwhile
+    TownBrewStock(townKegBrew, ITEM_SUGAR_BEET, 3);
+    TownBrewStock(townKegBrew, ITEM_EMPTY_KEG, 1);
+    TownBrewStock(townKegDiner, ITEM_WOODEN_CUP, KEG_SERVINGS);
+    TownBrewStock(townKegDiner, ITEM_BURGER, 10);   // two days of meals for eight
+    TownBrewStock(townKegDiner, ITEM_BURGER, 10);
+    BuildEntrances();
+    BuildGraph();
+    InvalidateLighting(); InvalidateRooms();
+    // The first four (the first two homes) get the jobs: fed and watered, so the chain isn't spent
+    // on walks to a tap (a 45 s day makes a walk long in game hours); the others come for a meal and
+    // a draft later in the day
+    for (int i = 0; i < 8; i++) {
+        SpawnMoverAt(3 + i * 7, 2, 1);
+        movers[moverCount - 1].hunger = i < 4 ? 1.0f : 0.45f + 0.05f * (i % 3);
+        movers[moverCount - 1].thirst = i < 4 ? 1.0f : 0.55f + 0.05f * (i % 4);
+    }
+    currentViewZ = 1;
+    AddMessage("Town kegs: a woodlot, a woodshop, a brewery with keg vats and a diner with a keg tap; cola on draft in wooden cups", GREEN);
+}
+
+static void TownKegsPrintStats(void) {
+    if (townKegDiner < 0) { printf("Town kegs: a lot was refused\n"); return; }
+    printf("Town kegs: day %d %.1f h, felled %d trees (%d logs); sawn %d planks; made %d kegs, %d cups; filled %d cola kegs; "
+           "drunk %ld draft cola, %ld bottles; cups set down %ld, on the rack %d; kegs at the brewery %d, worn %ld\n",
+           dayNumber, timeOfDay, townTreesFelled, townLogsFelled, TownWoodMade(ITEM_PLANKS), TownWoodMade(ITEM_EMPTY_KEG),
+           TownWoodMade(ITEM_WOODEN_CUP), TownKegsFilled(ITEM_COLA_KEG), DraftsDrunkTotal(), BottlesDrunkTotal(), cupsDropped,
+           TownLotStock(townKegDiner, ITEM_WOODEN_CUP), TownLotStock(townKegBrew, ITEM_EMPTY_KEG), kegsWorn);
+}
+
+static bool TownKegsCheck(char* why, int whyLen) {
+    if (townKegWoodlot < 0 || townKegShop < 0 || townKegBrew < 0 || townKegDiner < 0) { snprintf(why, (size_t)whyLen, "a lot was refused"); return false; }
+    if (townTreesFelled < 1) { snprintf(why, (size_t)whyLen, "no tree felled"); return false; }
+    if (TownWoodMade(ITEM_PLANKS) < 4) { snprintf(why, (size_t)whyLen, "%d planks sawn", TownWoodMade(ITEM_PLANKS)); return false; }
+    if (TownWoodMade(ITEM_WOODEN_CUP) + TownWoodMade(ITEM_EMPTY_KEG) < 1) { snprintf(why, (size_t)whyLen, "no keg or cup made from the planks"); return false; }
+    if (TownKegsFilled(ITEM_COLA_KEG) < 1) { snprintf(why, (size_t)whyLen, "no keg filled with cola"); return false; }
+    if (DraftsDrunkTotal() < 1) { snprintf(why, (size_t)whyLen, "no draft drunk"); return false; }
+    if (cupsDropped < 1) { snprintf(why, (size_t)whyLen, "no cup set down"); return false; }
+    int v = RunStateAudit(false);
+    if (v != 0) { RunStateAudit(true); snprintf(why, (size_t)whyLen, "state audit: %d violations", v); return false; }
+    return true;
+}
+
 // ---------------------------------------------------------------------------
 // field: the field game's map (field_gen.c) as a scenario, for checks: settings fieldRelief and
 // fieldWater pick the kind. Prints the soils, plants, trees, water and walkable areas; the check
@@ -8656,6 +8750,8 @@ static const Scenario scenarios[] = {
                    NULL,        SetupTownBrewery, NULL, TownBrewPrintStats, TownBrewCheck, 64, 24},
     {"townkiln", "Town: a peat pit, a sand pit, a glass kiln and a brewery with an empty rack on flat ground: peat and sand dug, charcoal and glass made, bottles blown and carried to the brewery (gameplay/autarky-chains.md)",
                    NULL,        SetupTownKiln, NULL, TownKilnPrintStats, TownKilnCheck, 56, 24},
+    {"townkegs", "Town: a woodlot, a woodshop, a brewery with keg vats and a diner with a keg tap: a pine felled, planks sawn, a keg or cups made, a keg filled with cola and tapped, draft drunk, the cups set down (gameplay/autarky-chains.md)",
+                   NULL,        SetupTownKegs, NULL, TownKegsPrintStats, TownKegsCheck, 60, 24},
     {"townbutcher", "Town: a pasture 3 head past its keep, a butcher and two homes: the town culls spare bulls then the oldest cow, while it wants meat (gameplay/autarky-chains.md)",
                    NULL,        SetupTownButcher, TownButcherTickStats, TownButcherPrintStats, TownButcherCheck, 44, 24},
     {"townhay", "Town: mid-autumn, a grazed-down pasture and a farm with ripe wheat: harvest straw goes to the pasture's hay store, the trough is filled from it (gameplay/autarky-chains.md)",

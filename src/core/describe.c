@@ -1714,19 +1714,35 @@ void DescribeLot(int lot, DescLines* out) {
                 DescAdd(out, DESC_MUTED, "No meat in town: a butcher and a pasture make it");
             if (TownLotCount(LOT_BREWERY) > 0)
                 DescAdd(out, DESC_NORMAL, "Drinks shelf: %d beer, %d cola", TownLotStock(lot, ITEM_BEER), TownLotStock(lot, ITEM_COLA));
+            for (int i = 0; i < L->wsCount; i++) {
+                const Workshop* w = &workshops[L->ws[i]];
+                if (!w->active || w->type != WORKSHOP_KEG_TAP) continue;
+                int beer = TownLotStock(lot, ITEM_DRAFT_BEER), cola = TownLotStock(lot, ITEM_DRAFT_COLA);
+                DescAdd(out, beer + cola == 0 ? DESC_SOFT_WARN : DESC_GOOD, "On tap: %d draft beer, %d draft cola (taps a keg under %d)", beer, cola, townDraftRefill);
+                DescAdd(out, DESC_NORMAL, "Cup rack: %d wooden cups (%d in town, %ld worn)", TownLotStock(lot, ITEM_WOODEN_CUP), TownCupsInTown(), cupsWorn);
+                if (TownTotalStock(ITEM_BEER_KEG) + TownTotalStock(ITEM_COLA_KEG) == 0)
+                    DescAdd(out, DESC_MUTED, TownKegBreweries() == 0 ? "No brewery with keg vats: bottles only" : "No full keg in town: bottles for now");
+                if (TownLotCount(LOT_WOODSHOP) == 0) DescAdd(out, DESC_MUTED, "No woodshop: no kegs or cups made");
+            }
             DescAdd(out, DESC_MUTED, "Free: people take a burger when hungry");
             break;
         }
         case LOT_BREWERY: {
+            bool kegVats = false;
             for (int i = 0; i < townLots[lot].wsCount; i++) {
                 const Workshop* w = &workshops[townLots[lot].ws[i]];
                 if (!w->active || w->type != WORKSHOP_BREWING_VAT || w->billCount == 0) continue;
                 const Recipe* r = &brewingVatRecipes[w->bills[0].recipeIdx];
-                bool cola = r->outputType == ITEM_COLA;
-                const char* state = w->passiveReady ? "brewing" : WorkshopHasPassiveInputs(w, r) ? "ready to start" : "waiting for bottles and ingredients";
-                DescAdd(out, DESC_NORMAL, "%s vat: %s (%d batches, until %d)", cola ? "Cola" : "Beer", state,
-                        w->bills[0].completedCount, cola ? townColaTarget : townBeerTarget);
+                bool keg = r->inputType == ITEM_EMPTY_KEG;
+                const char* state = w->passiveReady ? "brewing" : WorkshopHasPassiveInputs(w, r) ? "ready to start"
+                                  : keg ? "waiting for a keg and ingredients" : "waiting for bottles and ingredients";
+                const char* what = r->outputType == ITEM_COLA ? "Cola" : r->outputType == ITEM_BEER ? "Beer" : r->outputType == ITEM_COLA_KEG ? "Cola keg" : "Beer keg";
+                kegVats |= keg;
+                DescAdd(out, DESC_NORMAL, "%s vat: %s (%d batches, until %d)", what, state, w->bills[0].completedCount, w->bills[0].targetCount);
             }
+            if (kegVats)
+                DescAdd(out, DESC_NORMAL, "Kegs here: %d empty, %d beer, %d cola (%d in town, %ld worn)", TownLotStock(lot, ITEM_EMPTY_KEG),
+                        TownLotStock(lot, ITEM_BEER_KEG), TownLotStock(lot, ITEM_COLA_KEG), TownKegsInTown(), kegsWorn);
             int empties = TownLotStock(lot, ITEM_EMPTY_BOTTLE), out2 = TownBottlesOut();
             DescAdd(out, empties == 0 ? DESC_WARN : DESC_NORMAL, "Empty bottles here: %d (%d out in town)", empties, out2);
             DescAdd(out, DESC_NORMAL, "Beer: %d, cola: %d here; in town %d beer, %d cola", TownLotStock(lot, ITEM_BEER),
@@ -1774,6 +1790,45 @@ void DescribeLot(int lot, DescLines* out) {
             if (TownLotCount(LOT_SAND_PIT) == 0 && TownTotalStock(ITEM_SAND) == 0) DescAdd(out, DESC_MUTED, "No sand pit: glass needs sand");
             if (TownLotCount(LOT_PEAT_PIT) == 0 && TownTotalStock(ITEM_PEAT) + TownTotalStock(ITEM_CHARCOAL) == 0)
                 DescAdd(out, DESC_MUTED, "No peat pit: the kiln needs fuel");
+            if (L->slack) DescAdd(out, DESC_MUTED, "Nothing to make now: its worker works elsewhere");
+            break;
+        }
+        case LOT_WOODLOT: {
+            int grown = 0, young = 0, marked = 0;
+            for (int y = L->y1; y <= L->y2; y++)
+                for (int x = L->x1; x <= L->x2; x++) {
+                    CellType c = GRID(x, y, L->z);
+                    if (c == CELL_TREE_TRUNK) grown++;
+                    else if (c == CELL_SAPLING || c == CELL_TREE_BRANCH) young++;
+                    marked += HasChopDesignation(x, y, L->z);
+                }
+            DescAdd(out, DESC_NORMAL, "Pines: %d grown, %d growing (%.0fx the wild pace), %d marked to fell", grown, young, townWoodlotGrowth, marked);
+            DescAdd(out, DESC_NORMAL, "Logs here: %d, in town %d (fells while under %d)", TownLotStock(lot, ITEM_LOG), TownTotalStock(ITEM_LOG), townLogStock);
+            if (L->slack) DescAdd(out, DESC_MUTED, "Enough logs: the forester works elsewhere");
+            DescAdd(out, DESC_MUTED, "Felled so far: %d trees, %d logs", townTreesFelled, townLogsFelled);
+            if (TownLotCount(LOT_WOODSHOP) == 0) DescAdd(out, DESC_MUTED, "No woodshop: the logs are only fuel");
+            break;
+        }
+        case LOT_WOODSHOP: {
+            for (int i = 0; i < L->wsCount; i++) {
+                const Workshop* w = &workshops[L->ws[i]];
+                if (!w->active || (w->type != WORKSHOP_SAWMILL && w->type != WORKSHOP_CARPENTER)) continue;
+                int nr = 0;
+                const Recipe* rec = GetRecipesForWorkshop(w->type, &nr);
+                for (int b = 0; b < w->billCount; b++) {
+                    int r = w->bills[b].recipeIdx;
+                    if (r < 0 || r >= nr) continue;
+                    DescAdd(out, DESC_NORMAL, "%s: %d done (until %d)", rec[r].name, w->bills[b].completedCount, w->bills[b].targetCount);
+                }
+            }
+            DescAdd(out, DESC_NORMAL, "Logs %d, planks %d here", TownLotStock(lot, ITEM_LOG), TownLotStock(lot, ITEM_PLANKS));
+            int kegs = TownKegsInTown(), wantKegs = TownTapDiners() > 0 ? townKegsPerBrewery * TownKegBreweries() : 0;
+            int cups = TownCupsInTown(), wantCups = TownKegBreweries() > 0 ? townCupsPerDiner * TownTapDiners() : 0;
+            DescAdd(out, kegs < wantKegs ? DESC_INFO : DESC_NORMAL, "Kegs in town: %d of %d (%ld worn)", kegs, wantKegs, kegsWorn);
+            DescAdd(out, cups < wantCups ? DESC_INFO : DESC_NORMAL, "Wooden cups in town: %d of %d (%ld worn)", cups, wantCups, cupsWorn);
+            if (TownKegBreweries() == 0) DescAdd(out, DESC_MUTED, "No brewery with keg vats: no kegs wanted");
+            if (TownTapDiners() == 0) DescAdd(out, DESC_MUTED, "No diner with a keg tap: no kegs or cups wanted");
+            if (TownLotCount(LOT_WOODLOT) == 0 && TownTotalStock(ITEM_LOG) == 0) DescAdd(out, DESC_MUTED, "No woodlot: planks need logs");
             if (L->slack) DescAdd(out, DESC_MUTED, "Nothing to make now: its worker works elsewhere");
             break;
         }

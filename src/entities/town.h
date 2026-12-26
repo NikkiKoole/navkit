@@ -19,12 +19,12 @@
 #define TOWN_LOT_MAX 24
 #define TOWN_MAX_LOT_FURN 64   // a big barracks fills up (saves store each lot's count: raising it is safe)
 #define TOWN_MAX_LOT_WS 24
-#define TOWN_MAX_LOT_STORES 6   // not saved: relinked from the stockpiles in the lot on load
+#define TOWN_MAX_LOT_STORES 10  // not saved: relinked from the stockpiles in the lot on load
 
 typedef struct { int x1, y1, x2, y2, z; } TownRoad;   // z = the walking level on it
 
 // Saved as a number: append only. LOT_WORK is the bakery.
-typedef enum { LOT_HOME, LOT_WORK, LOT_MILL, LOT_FARM, LOT_GRANARY, LOT_BARRACKS, LOT_TOILETS, LOT_MARKET, LOT_PASTURE, LOT_BUTCHER, LOT_DINER, LOT_DAIRY, LOT_TANNERY, LOT_BREWERY, LOT_BEET_FARM, LOT_PEAT_PIT, LOT_SAND_PIT, LOT_GLASS_KILN, LOT_KIND_COUNT } LotKind;
+typedef enum { LOT_HOME, LOT_WORK, LOT_MILL, LOT_FARM, LOT_GRANARY, LOT_BARRACKS, LOT_TOILETS, LOT_MARKET, LOT_PASTURE, LOT_BUTCHER, LOT_DINER, LOT_DAIRY, LOT_TANNERY, LOT_BREWERY, LOT_BEET_FARM, LOT_PEAT_PIT, LOT_SAND_PIT, LOT_GLASS_KILN, LOT_WOODLOT, LOT_WOODSHOP, LOT_KIND_COUNT } LotKind;
 // LOT_TOILETS: a public toilet building (workplaces have none: their staff walk there).
 // LOT_MARKET: a supermarket: bread shelves; while a town has one, every loaf goes there (home
 // fridges stop storing bread) and people pick theirs up there (free for now)
@@ -53,12 +53,21 @@ typedef enum { LOT_HOME, LOT_WORK, LOT_MILL, LOT_FARM, LOT_GRANARY, LOT_BARRACKS
 // LOT_GLASS_KILN: a kiln (3x3) that burns peat to charcoal, melts sand into glass and blows empty
 // bottles from it (until the town has townBottleTarget bottles a brewery), fuel and sand stores by
 // the door, a glass cell; the bottles go to a brewery's rack.
+// LOT_WOODLOT: an open lot, no building: a managed grove of pines on every other cell of every other
+// row (half grown, half saplings when drawn), growing townWoodlotGrowth times the wild pace; its
+// forester fells the tallest grown pine while the town holds fewer than townLogStock logs (cut into
+// logs where it stands: no felled trunk, brash or seedlings) and plants a sapling on the stump; a
+// log store along the front row.
+// LOT_WOODSHOP: a sawmill and a carpenter's bench (both 3x3) inside: saws logs into planks for what
+// the kegs and cups need, makes kegs until the town has townKegsPerBrewery a brewery (that fills
+// kegs) and carves cups until it has townCupsPerDiner a diner (with a keg tap); a log store and a
+// plank store by the door. Kegs go to a brewery's keg rack, cups to a diner's cup rack.
 // LOT_DAIRY: clay pots on a chilled shelf left of the door; its worker takes one to a pasture's cow
 // that gives milk (after a calf) and brings it back full; counters along the back wall make cheese
 // from the milk until townCheeseTarget, a chilled cheese shelf right of the door (people pick it up).
 #define TownIsFarm(k) ((k) == LOT_FARM || (k) == LOT_BEET_FARM)   // a field: farm designations, a barn, seed, compost
 #define TownIsPit(k) ((k) == LOT_PEAT_PIT || (k) == LOT_SAND_PIT)   // an open pit: a seam to dig, a store
-#define TownIsWorkplace(k) ((k) == LOT_WORK || (k) == LOT_MILL || TownIsFarm(k) || (k) == LOT_PASTURE || (k) == LOT_BUTCHER || (k) == LOT_DINER || (k) == LOT_DAIRY || (k) == LOT_TANNERY || (k) == LOT_BREWERY || TownIsPit(k) || (k) == LOT_GLASS_KILN)   // jobs, opening hours
+#define TownIsWorkplace(k) ((k) == LOT_WORK || (k) == LOT_MILL || TownIsFarm(k) || (k) == LOT_PASTURE || (k) == LOT_BUTCHER || (k) == LOT_DINER || (k) == LOT_DAIRY || (k) == LOT_TANNERY || (k) == LOT_BREWERY || TownIsPit(k) || (k) == LOT_GLASS_KILN || (k) == LOT_WOODLOT || (k) == LOT_WOODSHOP)   // jobs, opening hours
 #define TOWN_FARM_CELLS_PER_HAND 16   // a farmhand per 16 cells: at 24 (4 hands for a 93-cell field) the compost waited, spreading is the last farm job
 // A beet farm: a farmhand per 24 cells. At 16 the smallest lot (5x5, 17 cells) took two, and a
 // 32-cell field grew twice the beets the cola used (2026-12-26): a 6x5 lot (22 cells) is one hand
@@ -80,7 +89,7 @@ typedef struct {
     int supplyX, supplyY;    // bakery / mill: where flour / wheat from outside town is delivered
     int supplyItem;          // the delivered stack (-1 none; checked before use)
     int keep;                // pastures: the herd the butcher culls down to (0 = from the grass, TownPastureKeep; saved v137)
-    bool slack;              // pits, glass kilns: nothing to do on shift, its workers work anywhere (TownTick; not saved)
+    bool slack;              // pits, glass kilns, woodlots, woodshops: nothing to do on shift, its workers work anywhere (TownTick; not saved)
 } TownLot;
 
 extern TownRoad townRoads[TOWN_MAX_ROADS];
@@ -189,6 +198,26 @@ int  TownBottlesInTown(void);                     // every bottle in town: empty
 int  TownPreferredFuel(int wsX, int wsY, int wsZ);
 int  TownKilnMade(int itemType);                  // charcoal, glass or empty bottles the glass kilns made so far (their bills)
 int TownFarmCrop(int lot);                        // the crop a town farm grows (CropType), CROP_NONE: not a farm
+// Wooden kegs and cups (2026-12-26): the woodlot, the woodshop, a brewery's keg vats, a diner's tap
+extern int townLogStock;                          // setting: a woodlot fells while the town holds fewer logs than this
+extern float townWoodlotGrowth;                   // setting: a woodlot's trees grow this many times the wild pace
+extern int townPlankTarget;                       // setting: planks a woodshop saws ahead at most
+extern int townKegsPerBrewery;                    // setting: kegs (empty and full) a woodshop keeps in town per keg-filling brewery
+extern int townCupsPerDiner;                      // setting: wooden cups (and cups of draft) per diner with a keg tap
+extern int townFullKegTarget;                     // setting: full kegs of each drink a brewery fills up to
+extern int townDraftRefill;                       // setting: a diner taps a keg when fewer cups of that draft are on its shelf
+extern int townTreesFelled, townLogsFelled;       // woodlot trees felled and the logs they gave (not saved)
+// trees.c: how many times the wild pace a tree here grows (a town woodlot's: townWoodlotGrowth); 1 elsewhere
+float TownTreeGrowth(int x, int y, int z);
+// designations.c FellTree: a grown tree felled here is a town woodlot's? Then its logs are left at
+// the stump (true) instead of a felled trunk, brash and seedlings
+bool TownWoodlotFell(int x, int y, int z, int logs, int treeMat);
+int  TownKegsInTown(void);                        // every keg: empty, beer, cola
+int  TownCupsInTown(void);                        // every wooden cup: empty, a cup of draft, in a hand
+int  TownKegBreweries(void);                      // breweries with keg vats
+int  TownTapDiners(void);                         // diners with a keg tap
+int  TownWoodMade(int itemType);                  // planks, kegs or cups the woodshops made so far (their bills)
+int  TownKegsFilled(int itemType);                // beer or cola kegs the breweries filled so far
 extern int townCheeseTarget;                      // setting: cheese a dairy makes up to
 extern int townSmokedTarget;                      // setting: smoked meat the smokehouse makes up to
 extern int townBreadDays;                         // setting: days of bread the bakeries keep in stock

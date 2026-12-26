@@ -107,6 +107,8 @@ ItemType ItemLeavesBehind(ItemType type) {
         case ITEM_BURGER: return burgerWrappers ? ITEM_WRAPPER : ITEM_NONE;
         case ITEM_BEER:
         case ITEM_COLA:  return ITEM_EMPTY_BOTTLE;   // reusable: set down for the return, never binned (bottles.h)
+        case ITEM_DRAFT_BEER:
+        case ITEM_DRAFT_COLA: return ITEM_WOODEN_CUP;   // set down at the table, back to the diner's cup rack
         default:         return ITEM_NONE;
     }
 }

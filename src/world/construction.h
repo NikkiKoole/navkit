@@ -124,6 +124,7 @@ typedef enum {
     CONSTRUCTION_TROUGH,                 // 1 stage: 2 planks or 2 logs (furniture category: a trough for hay)
     CONSTRUCTION_WORKSHOP_SMOKEHOUSE,    // 1 stage: 4 bricks + 2 planks (the town butcher's; no player tool yet)
     CONSTRUCTION_WORKSHOP_BREWING_VAT,   // 1 stage: 4 planks + 1 cordage (the town brewery's; no player tool yet)
+    CONSTRUCTION_WORKSHOP_KEG_TAP,       // 1 stage: 2 planks (the town diner's; no player tool yet)
     CONSTRUCTION_RECIPE_COUNT,
 } ConstructionRecipeIndex;
 

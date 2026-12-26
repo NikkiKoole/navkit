@@ -42,6 +42,7 @@ typedef enum {
     WORKSHOP_COUNTER,
     WORKSHOP_SMOKEHOUSE,   // appended (saves store the type): raw meat smoked over straw
     WORKSHOP_BREWING_VAT,  // appended: a town brewery's (bottles + wheat or sugar beet, the tap's water)
+    WORKSHOP_KEG_TAP,      // appended: a town diner's (a full keg + cups -> cups of draft, the empty keg)
     WORKSHOP_TYPE_COUNT,
 } WorkshopType;
 
@@ -211,6 +212,9 @@ extern int stoveRecipeCount;
 extern Recipe counterRecipes[];
 extern int counterRecipeCount;
 extern Recipe brewingVatRecipes[];
+extern int brewingVatRecipeCount;
+extern Recipe kegTapRecipes[];
+#define KEG_SERVINGS 8   // a keg is eight cups of draft
 
 // Core functions
 void ClearWorkshops(void);
@@ -256,6 +260,11 @@ bool IsWorkshopTile(int tileX, int tileY, int z);
 char GetWorkshopTileAt(int wsIdx, int tileX, int tileY);  // returns template char at world pos
 bool IsWorkshopBlocking(int tileX, int tileY, int z);     // true if any workshop blocks this tile
 bool IsPassiveWorkshopWorkTile(int tileX, int tileY, int z); // true if tile is work tile of an active passive workshop with a runnable bill
+// An item on a passive workshop's work tile that the workshop uses: an input of a bill it runs (not
+// suspended), or of the batch on the go. What it made lying there is free to carry away (a keg tap's
+// empty keg, a vat's full keg: the whole tile held them while a bill could run, and a tap waiting for
+// a keg that never came kept its empties for good)
+bool PassiveWorkshopHoldsItem(int itemIdx);
 
 // Stockpile linking
 bool LinkStockpileToWorkshop(int workshopIdx, int stockpileIdx);

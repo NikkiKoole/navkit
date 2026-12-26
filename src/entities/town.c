@@ -21,6 +21,7 @@
 #include "animals.h"
 #include "../simulation/needs.h"
 #include "bottles.h"
+#include "../simulation/trees.h"
 
 TownRoad townRoads[TOWN_MAX_ROADS];
 int townRoadCount = 0;
@@ -81,6 +82,8 @@ const char* TownLotKindName(LotKind k) {
         case LOT_PEAT_PIT: return "Peat Pit";
         case LOT_SAND_PIT: return "Sand Pit";
         case LOT_GLASS_KILN: return "Glass Kiln";
+        case LOT_WOODLOT: return "Woodlot";
+        case LOT_WOODSHOP: return "Woodshop";
         default: return "?";
     }
 }
@@ -107,6 +110,7 @@ void ClearTown(void) {
     townComposted = 0;
     townBeetHarvests = 0;
     townPeatDug = townSandDug = 0;
+    townTreesFelled = townLogsFelled = 0;
 }
 
 static void TownNormRect(int* x1, int* y1, int* x2, int* y2) {
@@ -1157,10 +1161,10 @@ int townColaTarget = 12;
 static void TownFurnishBrewery(TownLot* L) {
     int w, d;
     TownInsideSize(L, &w, &d);
-    int doorU = w / 2, vats = 0, k = 0;
+    int doorU = w / 2, vats = 0, k = 0, u = 0;
     int rBeer = TownRecipeIndex(WORKSHOP_BREWING_VAT, "Brew Beer");
     int rCola = TownRecipeIndex(WORKSHOP_BREWING_VAT, "Brew Cola");
-    for (int u = 0; u < w && k < 3; u++) {   // beer vat, tap, cola vat
+    for (; u < w && k < 3; u++) {   // beer vat, tap, cola vat
         if (u == doorU) continue;
         if (k == 1) { TownLotFurn(L, u, d - 1, FURNITURE_TAP, MAT_GRANITE); k++; continue; }
         int before = L->wsCount;
@@ -1170,6 +1174,34 @@ static void TownFurnishBrewery(TownLot* L) {
         int r = beer ? rBeer : rCola;
         if (r >= 0) AddBill(L->ws[L->wsCount - 1], r, BILL_DO_UNTIL_X, beer ? townBeerTarget : townColaTarget);
         vats++; k++;
+    }
+    // The kegs (2026-12-26): a second trio on the rest of the back wall (beer keg vat, tap, cola keg
+    // vat) where there is room for it and its racks right of the door: empty kegs one row in (they
+    // come back here from the diners' taps), the full ones in front of the vats. A smaller brewery
+    // stays bottles only.
+    int kegCells = 0;
+    for (int uu = u; uu < w; uu++) kegCells += uu != doorU;
+    bool kegs = vats == 2 && kegCells >= 3 && d >= 4 && doorU + 2 <= w - 1;
+    int rBeerKeg = TownRecipeIndex(WORKSHOP_BREWING_VAT, "Fill Beer Keg");
+    int rColaKeg = TownRecipeIndex(WORKSHOP_BREWING_VAT, "Fill Cola Keg");
+    for (k = 0; kegs && u < w && k < 3; u++) {
+        if (u == doorU) continue;
+        if (k == 1) { TownLotFurn(L, u, d - 1, FURNITURE_TAP, MAT_GRANITE); k++; continue; }
+        int before = L->wsCount;
+        TownLotWorkshop(L, u, d - 1, WORKSHOP_BREWING_VAT);
+        if (L->wsCount == before) continue;
+        int r = k == 0 ? rBeerKeg : rColaKeg;
+        if (r >= 0) AddBill(L->ws[L->wsCount - 1], r, BILL_DO_UNTIL_X, townFullKegTarget);
+        k++;
+    }
+    if (kegs) {
+        int before = L->storeCount;
+        TownLotStore(L, doorU + 1, 1, w - 2, 1, ITEM_EMPTY_KEG);
+        if (L->storeCount > before) SetStockpilePriority(L->stores[L->storeCount - 1], 7);
+        static const ItemType full[] = { ITEM_BEER_KEG, ITEM_COLA_KEG };
+        before = L->storeCount;
+        TownLotStoreTypes(L, doorU + 1, d - 2, w - 1, d - 2, full, 2);
+        if (L->storeCount > before) SetStockpilePriority(L->stores[L->storeCount - 1], 3);
     }
     L->beds = vats > 0 ? 1 : 0;
     if (doorU - 1 >= 0) {   // the rack: the front row, and the row behind it where there is one
@@ -1521,6 +1553,259 @@ int TownPreferredFuel(int wsX, int wsY, int wsZ) {
     return lot >= 0 && townLots[lot].kind == LOT_GLASS_KILN ? ITEM_CHARCOAL : ITEM_NONE;
 }
 
+// ---------------------------------------------------------------------------
+// Wooden kegs and cups (2026-12-26, gameplay/autarky-chains.md "Wooden kegs and cups"): a woodlot
+// grows and fells pines into logs, a woodshop saws them into planks and makes kegs and cups, a
+// brewery's keg vats fill the kegs, a diner's keg tap pours them into the cups (bottles.h).
+// ---------------------------------------------------------------------------
+int townLogStock = 8;
+float townWoodlotGrowth = 12.0f;
+int townPlankTarget = 8;
+int townKegsPerBrewery = 6;
+int townCupsPerDiner = 16;
+int townFullKegTarget = 2;
+int townDraftRefill = 2;
+int townTreesFelled = 0, townLogsFelled = 0;
+
+// A woodlot's tree spots: every other cell of every other row, off the lot's edge (a pine's roots
+// reach a cell round its trunk: on the edge they went under the road, and felling pulled them out
+// of it) and behind the store row. TownLotCell's u, v.
+static bool TownWoodlotSpot(const TownLot* L, int u, int v) {
+    int w, d;
+    TownLotSpan(L, &w, &d);
+    return u >= 1 && u <= w - 2 && u % 2 == 1 && v >= 2 && v <= d - 2 && (d - 2 - v) % 2 == 0;
+}
+
+static int TownTrunkLogs(int x, int y, int z) {
+    int n = 0;
+    while (z + n < gridDepth && GRID(x, y, z + n) == CELL_TREE_TRUNK) n++;
+    return n;
+}
+
+// Woodlot: an open lot (no building). A grove of pines on its spots, every other one grown when
+// drawn and the rest saplings; a log store along the front row (priority 3: the logs move on to a
+// woodshop's store). One forester.
+static void TownFurnishWoodlot(TownLot* L) {
+    int w, d, k = 0;
+    TownLotSpan(L, &w, &d);
+    for (int v = d - 2; v >= 2; v--)
+        for (int u = 0; u < w; u++) {
+            if (!TownWoodlotSpot(L, u, v)) continue;
+            int x, y;
+            TownLotCell(L, u, v, &x, &y);
+            if (k++ % 2 == 0) TreeGrowFull(x, y, L->z, MAT_PINE);
+            else PlaceSapling(x, y, L->z, MAT_PINE);
+        }
+    int ax, ay, bx, by;
+    TownLotCell(L, 0, 0, &ax, &ay);
+    TownLotCell(L, w - 1, 0, &bx, &by);
+    TownNormRect(&ax, &ay, &bx, &by);
+    int sp = CreateStockpile(ax, ay, L->z, bx - ax + 1, by - ay + 1);
+    if (sp >= 0) {
+        for (int t = 0; t < ITEM_TYPE_COUNT; t++) SetStockpileFilter(sp, (ItemType)t, t == ITEM_LOG);
+        SetStockpilePriority(sp, 3);
+        L->stores[L->storeCount++] = sp;
+    }
+    TownLotCell(L, w / 2, 0, &L->doorX, &L->doorY);
+    L->fridge = -1;
+    L->beds = 1;
+}
+
+// The woodlot (TownTick): fell the tallest grown pine while the town is short of townLogStock logs
+// (counting the logs still standing in a marked tree), one at a time; plant a sapling on a stump
+// once nothing lies or stands there; fill the holes felling leaves in the ground (a pine's pulled
+// roots). Slack while no tree is marked: its forester works anywhere then.
+static void TownWoodlotTick(TownLot* L) {
+    int w, d;
+    TownLotSpan(L, &w, &d);
+    if (L->z > 0)
+        for (int y = L->y1; y <= L->y2; y++)
+            for (int x = L->x1; x <= L->x2; x++)
+                if (GRID(x, y, L->z - 1) == CELL_AIR) {
+                    PlaceCellFull(x, y, L->z - 1, NaturalTerrainSpec(CELL_WALL, MAT_DIRT, SURFACE_BARE, true, true));
+                    InvalidatePathsThroughCell(x, y, L->z);
+                }
+    bool occupied[TOWN_LOT_MAX * TOWN_LOT_MAX] = { false };   // a stump with logs or anything else on it isn't planted
+    for (int i = 0; i < itemHighWaterMark; i++) {
+        const Item* it = &items[i];
+        if (!it->active || (int)it->z != L->z || (it->state != ITEM_ON_GROUND && it->state != ITEM_IN_STOCKPILE)) continue;
+        int x = (int)(it->x / CELL_SIZE), y = (int)(it->y / CELL_SIZE);
+        if (x >= L->x1 && x <= L->x2 && y >= L->y1 && y <= L->y2) occupied[(y - L->y1) * TOWN_LOT_MAX + (x - L->x1)] = true;
+    }
+    int marked = 0, standing = 0, bestX = -1, bestY = -1, bestLogs = 0;
+    for (int v = 2; v < d; v++)
+        for (int u = 0; u < w; u++) {
+            if (!TownWoodlotSpot(L, u, v)) continue;
+            int x, y;
+            TownLotCell(L, u, v, &x, &y);
+            CellType c = GRID(x, y, L->z);
+            if (c == CELL_TREE_TRUNK) {
+                int logs = TownTrunkLogs(x, y, L->z);
+                if (HasChopDesignation(x, y, L->z)) { marked++; standing += logs; }
+                else if (!IsGrowingTreeCell(x, y, L->z + logs - 1) && logs > bestLogs) { bestLogs = logs; bestX = x; bestY = y; }
+            } else if (c == CELL_AIR && L->z > 0 && CellIsSolid(GRID(x, y, L->z - 1)) && !occupied[(y - L->y1) * TOWN_LOT_MAX + (x - L->x1)]
+                       && !TownMoverIn(x, y, x, y, L->z)) {
+                PlaceSapling(x, y, L->z, MAT_PINE);
+            }
+        }
+    if (marked == 0 && bestX >= 0 && TownStockAll(ITEM_LOG) + standing < townLogStock && DesignateChop(bestX, bestY, L->z)) marked++;
+    L->slack = marked == 0;
+}
+
+float TownTreeGrowth(int x, int y, int z) {
+    if (townLotHighWater == 0) return 1.0f;
+    for (int i = 0; i < townLotHighWater; i++) {
+        const TownLot* L = &townLots[i];
+        if (L->active && L->kind == LOT_WOODLOT && z >= L->z && x >= L->x1 && x <= L->x2 && y >= L->y1 && y <= L->y2)
+            return townWoodlotGrowth;
+    }
+    return 1.0f;
+}
+
+bool TownWoodlotFell(int x, int y, int z, int logs, int treeMat) {
+    if (townLotHighWater == 0) return false;
+    int lot = TownLotAt(x, y, z);
+    if (lot < 0 || townLots[lot].kind != LOT_WOODLOT) return false;
+    if (logs < 1) logs = 1;
+    int it = SpawnItemWithMaterial(x * CELL_SIZE + CELL_SIZE * 0.5f, y * CELL_SIZE + CELL_SIZE * 0.5f, (float)z, ITEM_LOG, (uint8_t)treeMat);
+    if (it >= 0) items[it].stackCount = logs;
+    townTreesFelled++;
+    townLogsFelled += logs;
+    EventLog("Town: woodlot %d felled a tree at %d,%d: %d logs", lot, x, y, logs);
+    return true;
+}
+
+int TownKegsInTown(void) {
+    return TownStockAll(ITEM_EMPTY_KEG) + TownStockAll(ITEM_BEER_KEG) + TownStockAll(ITEM_COLA_KEG);
+}
+
+int TownCupsInTown(void) {
+    int n = TownStockAll(ITEM_WOODEN_CUP) + TownStockAll(ITEM_DRAFT_BEER) + TownStockAll(ITEM_DRAFT_COLA);
+    for (int i = 0; i < moverCount; i++) n += movers[i].active && movers[i].heldTrash == ITEM_WOODEN_CUP;   // on the way to being set down
+    return n;
+}
+
+// A lot has a workshop of this type whose first bill's recipe makes this (ITEM_NONE: any)
+static bool TownLotHasMaker(const TownLot* L, WorkshopType type, ItemType out) {
+    for (int i = 0; i < L->wsCount; i++) {
+        const Workshop* w = &workshops[L->ws[i]];
+        if (!w->active || w->type != type) continue;
+        if (out == ITEM_NONE) return true;
+        int n = 0;
+        const Recipe* rec = GetRecipesForWorkshop(w->type, &n);
+        if (w->billCount > 0 && w->bills[0].recipeIdx >= 0 && w->bills[0].recipeIdx < n && rec[w->bills[0].recipeIdx].outputType == out) return true;
+    }
+    return false;
+}
+
+int TownKegBreweries(void) {
+    int n = 0;
+    for (int l = 0; l < townLotHighWater; l++)
+        n += townLots[l].active && townLots[l].kind == LOT_BREWERY && TownLotHasMaker(&townLots[l], WORKSHOP_BREWING_VAT, ITEM_BEER_KEG);
+    return n;
+}
+
+int TownTapDiners(void) {
+    int n = 0;
+    for (int l = 0; l < townLotHighWater; l++)
+        n += townLots[l].active && townLots[l].kind == LOT_DINER && TownLotHasMaker(&townLots[l], WORKSHOP_KEG_TAP, ITEM_NONE);
+    return n;
+}
+
+// What the bills of a kind of lot's workshops of a type made of an item so far
+static int TownLotsMade(LotKind kind, WorkshopType type, int itemType) {
+    int n = 0;
+    for (int l = 0; l < townLotHighWater; l++) {
+        const TownLot* L = &townLots[l];
+        if (!L->active || L->kind != kind) continue;
+        for (int i = 0; i < L->wsCount; i++) {
+            const Workshop* w = &workshops[L->ws[i]];
+            if (!w->active || w->type != type) continue;
+            int nr = 0;
+            const Recipe* rec = GetRecipesForWorkshop(w->type, &nr);
+            for (int b = 0; b < w->billCount; b++) {
+                int r = w->bills[b].recipeIdx;
+                if (r >= 0 && r < nr && rec[r].outputType == itemType) n += w->bills[b].completedCount * rec[r].outputCount;
+            }
+        }
+    }
+    return n;
+}
+
+int TownWoodMade(int itemType) {
+    return TownLotsMade(LOT_WOODSHOP, WORKSHOP_SAWMILL, itemType) + TownLotsMade(LOT_WOODSHOP, WORKSHOP_CARPENTER, itemType);
+}
+
+int TownKegsFilled(int itemType) { return TownLotsMade(LOT_BREWERY, WORKSHOP_BREWING_VAT, itemType); }
+
+// Woodshop: a sawmill and a carpenter's bench (the engine's 3x3 workshops, placed where they fit
+// like the glass kiln's kiln: a 9x7 lot holds both either side of the aisle), its bills in the order
+// the crafter tries them: Saw Planks (a log -> 4 planks, as many as the kegs and cups still need, up
+// to townPlankTarget), Carve Cups (a plank -> 4 cups, until the town has townCupsPerDiner a diner
+// with a keg tap), Make Keg (4 planks -> a keg, until it has townKegsPerBrewery a brewery that fills
+// kegs): TownTick sets the "until"s. The log store left of the door, the planks right of it (priority
+// 7). No keg or cup store: kegs go straight to a brewery's keg rack, cups to a diner's cup rack. One
+// worker, slack while nothing can be made.
+static void TownFurnishWoodshop(TownLot* L) {
+    int w, d;
+    TownInsideSize(L, &w, &d);
+    int doorU = w / 2;
+    if (!TownLotWorkshopBlock(L, WORKSHOP_SAWMILL)) return;   // TownAddLot refuses the lot
+    int saw = L->ws[L->wsCount - 1];
+    if (!TownLotWorkshopBlock(L, WORKSHOP_CARPENTER)) return;
+    int bench = L->ws[L->wsCount - 1];
+    int rSaw = TownRecipeIndex(WORKSHOP_SAWMILL, "Saw Planks");
+    int rCups = TownRecipeIndex(WORKSHOP_CARPENTER, "Carve Cups"), rKeg = TownRecipeIndex(WORKSHOP_CARPENTER, "Make Keg");
+    if (rSaw >= 0) AddBill(saw, rSaw, BILL_DO_UNTIL_X, 0);
+    if (rCups >= 0) AddBill(bench, rCups, BILL_DO_UNTIL_X, 0);
+    if (rKeg >= 0) AddBill(bench, rKeg, BILL_DO_UNTIL_X, 0);
+    L->beds = 1;
+    if (doorU - 1 >= 0) {
+        int before = L->storeCount;
+        TownLotStore(L, 0, 0, doorU - 1, 0, ITEM_LOG);
+        if (L->storeCount > before) SetStockpilePriority(L->stores[L->storeCount - 1], 7);
+    }
+    if (doorU + 1 < w) {
+        int before = L->storeCount;
+        TownLotStore(L, doorU + 1, 0, w - 1, 0, ITEM_PLANKS);
+        if (L->storeCount > before) SetStockpilePriority(L->stores[L->storeCount - 1], 7);
+    }
+    int u, v;
+    if (TownLotFreeInside(L, 1, &u, &v)) TownLotFurn(L, u, v, FURNITURE_TAP, MAT_GRANITE);   // the staff's, where there is room
+    L->fridge = -1;
+}
+
+// The woodshop's "until"s (kegs and cups: what is stored plus what the town is short of; planks:
+// what the kegs and cups still short need, at most townPlankTarget) and whether anything can be made
+static void TownWoodshopTick(TownLot* L) {
+    int kegsShort = TownTapDiners() > 0 ? townKegsPerBrewery * TownKegBreweries() - TownKegsInTown() : 0;
+    int cupsShort = TownKegBreweries() > 0 ? townCupsPerDiner * TownTapDiners() - TownCupsInTown() : 0;
+    if (kegsShort < 0) kegsShort = 0;
+    if (cupsShort < 0) cupsShort = 0;
+    int planks = 4 * kegsShort + (cupsShort + 3) / 4;
+    if (planks > townPlankTarget) planks = townPlankTarget;
+    bool work = false;
+    for (int i = 0; i < L->wsCount; i++) {
+        Workshop* w = &workshops[L->ws[i]];
+        if (!w->active || (w->type != WORKSHOP_SAWMILL && w->type != WORKSHOP_CARPENTER)) continue;
+        if (w->assignedCrafter >= 0) work = true;
+        int nr = 0;
+        const Recipe* rec = GetRecipesForWorkshop(w->type, &nr);
+        for (int b = 0; b < w->billCount; b++) {
+            Bill* bill = &w->bills[b];
+            if (bill->recipeIdx < 0 || bill->recipeIdx >= nr) continue;
+            const Recipe* r = &rec[bill->recipeIdx];
+            if (bill->mode == BILL_DO_UNTIL_X) {
+                if (r->outputType == ITEM_EMPTY_KEG) bill->targetCount = CountItemsInStockpiles(ITEM_EMPTY_KEG) + kegsShort;
+                else if (r->outputType == ITEM_WOODEN_CUP) bill->targetCount = CountItemsInStockpiles(ITEM_WOODEN_CUP) + cupsShort;
+                else if (r->outputType == ITEM_PLANKS) bill->targetCount = planks;
+            }
+            if (!bill->suspended && ShouldBillRun(w, bill) && TownUsableStock(r->inputType, r->inputCount) > 0) work = true;
+        }
+    }
+    L->slack = !work;
+}
+
 // Diner: counters along the back wall (Make Burger: a loaf and a cooked meat -> a burger, until
 // townBurgerTarget), the bread and meat store left of the door (priority 8: both come here first
 // from the bakery's shelf and the butcher's store), the burger shelf right of it on fridges (people
@@ -1659,6 +1944,75 @@ static void TownFurnishDiner(TownLot* L) {
         }
 }
 
+// The diner's draft (2026-12-26): a keg tap on the back wall past the drinks, then (after the tables)
+// a cell for each draft and a cup rack on cells left free inside (priority 8, no fridge: a cup is
+// poured to be drunk). Haulers bring a full keg from a brewery and eight cups from the rack to the
+// tap, it pours them (Tap Beer Keg / Tap Cola Keg, until fewer than townDraftRefill cups of that
+// draft are on the shelf; TownTick suspends a bill while the town has no keg of it) and the empty keg
+// goes back to a brewery (TownDinerBottleRank: its bottles then). A diner without the room keeps its
+// bottles only.
+static void TownDinerDraft(TownLot* L) {
+    int w, d;
+    TownInsideSize(L, &w, &d);
+    int doorU = w / 2, tapU = -1;
+    if (L->wsCount == 0) return;   // no counters
+    for (int u = w - 1; u >= 0 && tapU < 0; u--) {
+        int x, y;
+        TownLocalToWorld(L, u, d - 1, &x, &y);
+        if (u != doorU && TownInsideCellFree(L, x, y)) tapU = u;
+    }
+    if (tapU < 0) return;
+    int before = L->wsCount;
+    TownLotWorkshop(L, tapU, d - 1, WORKSHOP_KEG_TAP);
+    if (L->wsCount == before) return;
+    int tap = L->ws[L->wsCount - 1];
+    int cells[3][2], n = 0;
+    while (n < 3 && L->storeCount < TOWN_MAX_LOT_STORES) {
+        int u, v;
+        if (!TownLotFreeInside(L, 1, &u, &v)) break;
+        int x, y;
+        TownLocalToWorld(L, u, v, &x, &y);
+        bool dup = false;
+        for (int k = 0; k < n; k++) dup |= cells[k][0] == u && cells[k][1] == v;
+        if (dup) break;
+        cells[n][0] = u; cells[n][1] = v; n++;
+        // keep it from being found again: a store goes on it below, one at a time
+        if (n == 1) { TownLotStore(L, u, v, u, v, ITEM_WOODEN_CUP); SetStockpilePriority(L->stores[L->storeCount - 1], 8); }
+        else {
+            static const ItemType both[] = { ITEM_DRAFT_BEER, ITEM_DRAFT_COLA };
+            TownLotStoreTypes(L, u, v, u, v, n == 2 ? both : &both[1], n == 2 ? 2 : 1);
+            SetStockpilePriority(L->stores[L->storeCount - 1], 8);
+        }
+    }
+    if (n < 2) {   // no room for the cups and a draft cell: no tap
+        for (int k = 0; k < n; k++) { DeleteStockpile(L->stores[L->storeCount - 1]); L->storeCount--; }
+        DeleteWorkshop(tap);
+        townWsLot[tap] = -1;
+        L->wsCount--;
+        return;
+    }
+    if (n == 3) SetStockpileFilter(L->stores[L->storeCount - 2], ITEM_DRAFT_COLA, false);   // beer's cell and cola's
+    int rBeer = TownRecipeIndex(WORKSHOP_KEG_TAP, "Tap Beer Keg"), rCola = TownRecipeIndex(WORKSHOP_KEG_TAP, "Tap Cola Keg");
+    if (rBeer >= 0) AddBill(tap, rBeer, BILL_DO_UNTIL_X, townDraftRefill);
+    if (rCola >= 0) AddBill(tap, rCola, BILL_DO_UNTIL_X, townDraftRefill);
+}
+
+// A diner with a keg tap in a town that has kegs ranks its bottle cells under the supermarket's
+// shelf (6): the bottles go out through the supermarket, the diner keeps the overflow for when
+// nothing is on tap. Without kegs (no woodshop yet, or none at all) it is stocked first (8), as
+// before: a tap with nothing to pour mustn't empty the diner of bottles.
+static void TownDinerBottleRank(TownLot* L, bool kegs) {
+    bool tap = false;
+    for (int i = 0; i < L->wsCount; i++) tap |= workshops[L->ws[i]].active && workshops[L->ws[i]].type == WORKSHOP_KEG_TAP;
+    int want = tap && kegs ? 6 : 8;
+    for (int i = 0; i < L->storeCount; i++) {
+        int sp = L->stores[i];
+        if (!stockpiles[sp].active || stockpiles[sp].allowedTypes[ITEM_DRAFT_BEER] || stockpiles[sp].allowedTypes[ITEM_DRAFT_COLA]) continue;
+        if ((stockpiles[sp].allowedTypes[ITEM_BEER] || stockpiles[sp].allowedTypes[ITEM_COLA]) && stockpiles[sp].priority != want)
+            SetStockpilePriority(sp, want);
+    }
+}
+
 // The herd a pasture is culled down to: the player's keep, else a bit under what the spring grass
 // feeds (one head per ~45 grass cells; the grass feeds one per ~35 and the hay store is sized for
 // that), never under a bull and two cows. At the grass's own number the herd never got past it:
@@ -1786,7 +2140,7 @@ int TownAddLot(LotKind kind, int x1, int y1, int x2, int y2, int z, const char**
     memset(L, 0, sizeof(*L));
     *L = (TownLot){ .active = true, .kind = kind, .x1 = x1, .y1 = y1, .x2 = x2, .y2 = y2, .z = z, .front = best,
                     .fridge = -1, .stockpile = -1, .supplyItem = -1 };
-    if (!TownIsFarm(kind) && kind != LOT_PASTURE && !TownIsPit(kind)) TownStampShell(L);
+    if (!TownIsFarm(kind) && kind != LOT_PASTURE && !TownIsPit(kind) && kind != LOT_WOODLOT) TownStampShell(L);
     if (kind == LOT_HOME) { TownFurnishHome(L); TownHomePantry(L); }
     else if (kind == LOT_BARRACKS) { TownFurnishBarracks(L); TownHomePantry(L); }
     else if (kind == LOT_WORK) TownFurnishBakery(L);
@@ -1796,16 +2150,23 @@ int TownAddLot(LotKind kind, int x1, int y1, int x2, int y2, int z, const char**
     else if (kind == LOT_MARKET) TownFurnishMarket(L);
     else if (kind == LOT_PASTURE) TownFurnishPasture(L);
     else if (kind == LOT_BUTCHER) TownFurnishButcher(L);
-    else if (kind == LOT_DINER) TownFurnishDiner(L);
+    else if (kind == LOT_DINER) { TownFurnishDiner(L); TownDinerDraft(L); }
     else if (kind == LOT_DAIRY) TownFurnishDairy(L);
     else if (kind == LOT_TANNERY) TownFurnishTannery(L);
     else if (kind == LOT_BREWERY) TownFurnishBrewery(L);
     else if (TownIsPit(kind)) TownFurnishPit(L);
     else if (kind == LOT_GLASS_KILN) TownFurnishGlassKiln(L);
+    else if (kind == LOT_WOODLOT) TownFurnishWoodlot(L);
+    else if (kind == LOT_WOODSHOP) TownFurnishWoodshop(L);
     else TownFurnishFarm(L);
     if (kind == LOT_GLASS_KILN && L->wsCount == 0) {
         TownRemoveLot(slot);
         *why = "no room inside for the 3x3 kiln and a way to it (try 9x7)";
+        return -1;
+    }
+    if (kind == LOT_WOODSHOP && L->wsCount < 2) {
+        TownRemoveLot(slot);
+        *why = "no room inside for the 3x3 sawmill and bench either side of the aisle (try 9x7)";
         return -1;
     }
     return slot;
@@ -1837,6 +2198,26 @@ void TownRemoveLot(int lot) {
         for (int y = L->y1; y <= L->y2; y++)
             for (int x = L->x1; x <= L->x2; x++)
                 if (HasMineDesignation(x, y, z)) CancelDesignation(x, y, z);
+    if (L->kind == LOT_WOODLOT)   // the grove: felling orders, trunks, crowns (a cell past the lot too) and roots
+        for (int y = L->y1 - 2; y <= L->y2 + 2; y++)
+            for (int x = L->x1 - 2; x <= L->x2 + 2; x++) {
+                if (x < 0 || y < 0 || x >= gridWidth || y >= gridHeight) continue;
+                bool inside = x >= L->x1 && x <= L->x2 && y >= L->y1 && y <= L->y2;
+                if (inside && HasChopDesignation(x, y, z)) CancelDesignation(x, y, z);
+                for (int zz = z; zz < gridDepth; zz++) {
+                    CellType c = GRID(x, y, zz);
+                    bool tree = inside ? (c == CELL_SAPLING || c == CELL_TREE_TRUNK || c == CELL_TREE_BRANCH || c == CELL_TREE_LEAVES ||
+                                          c == CELL_TREE_FELLED || c == CELL_TREE_ROOT)
+                                       : (c == CELL_TREE_LEAVES && GetWallMaterial(x, y, zz) == MAT_PINE && zz > z);
+                    if (!tree) continue;
+                    GRID(x, y, zz) = CELL_AIR;
+                    SetWallMaterial(x, y, zz, MAT_NONE);
+                    MarkChunkDirty(x, y, zz);
+                }
+                if (inside && z > 0 && GRID(x, y, z - 1) == CELL_TREE_ROOT) {
+                    PlaceCellFull(x, y, z - 1, NaturalTerrainSpec(CELL_WALL, MAT_DIRT, SURFACE_BARE, true, true));
+                }
+            }
     if (TownIsFarm(L->kind))   // the field goes back to grass: no designations, no farm state
         for (int y = L->y1; y <= L->y2; y++)
             for (int x = L->x1; x <= L->x2; x++) {
@@ -2213,7 +2594,7 @@ bool TownMayEat(int itemIdx, int type) {
     int lot = TownLotAt((int)(it->x / CELL_SIZE), (int)(it->y / CELL_SIZE), (int)it->z);
     if (lot < 0) return true;
     if (townLots[lot].kind == LOT_BUTCHER) return false;
-    if (townLots[lot].kind == LOT_DINER) return type == ITEM_BURGER || type == ITEM_SANDWICH || ItemIsBottledDrink(type);
+    if (townLots[lot].kind == LOT_DINER) return type == ITEM_BURGER || type == ITEM_SANDWICH || ItemIsTreatDrink(type);
     if (townLots[lot].kind == LOT_BREWERY) return false;   // its bottles go on to the diners and supermarkets
     if (townLots[lot].kind == LOT_DAIRY) return type == ITEM_CHEESE;   // the pots' milk is the cheese's
     return true;
@@ -2239,6 +2620,10 @@ float TownFoodAppeal(int itemIdx) {
 bool TownWorkshopMayTake(int wsX, int wsY, int wsZ, int itemIdx) {
     if (townLotHighWater == 0 || itemIdx < 0 || itemIdx >= MAX_ITEMS || !items[itemIdx].active) return true;
     const Item* it = &items[itemIdx];
+    if (it->type == ITEM_PLANKS) {   // a woodshop's planks are its kegs and cups (a kiln burnt them)
+        int at = TownLotAt((int)(it->x / CELL_SIZE), (int)(it->y / CELL_SIZE), (int)it->z);
+        return at < 0 || townLots[at].kind != LOT_WOODSHOP || TownLotAt(wsX, wsY, wsZ) == at;
+    }
     // a carcass in the pasture goes to the butcher; its manure is its own muck heap's
     if (!ItemIsFodder(it->type) && it->type != ITEM_MANURE) return true;
     int lot = TownLotAt((int)(it->x / CELL_SIZE), (int)(it->y / CELL_SIZE), (int)it->z);
@@ -2352,7 +2737,13 @@ bool TownMayCraftAt(int workshopIdx, int moverIdx) {
     if (townLotHighWater == 0 || workshopIdx < 0 || workshopIdx >= MAX_WORKSHOPS) return true;
     int lot = townWsLot[workshopIdx];
     if (lot < 0) return true;   // not a town workplace: anyone, any time
-    return moverIdx >= 0 && moverIdx < MAX_MOVERS && townJob[moverIdx] == lot && TownLotOpen(lot);
+    if (moverIdx < 0 || moverIdx >= MAX_MOVERS || !TownLotOpen(lot)) return false;
+    if (townJob[moverIdx] == lot) return true;
+    // A workplace short of hands (more jobs than people: the last lot drawn got nobody) is helped
+    // out by someone without a job or whose own workplace has nothing to do (TownLot.slack)
+    int own = townJob[moverIdx];
+    if (moverIdx >= moverCount || !movers[moverIdx].active || townHome[moverIdx] < 0) return false;   // townspeople only
+    return (own < 0 || townLots[own].slack) && TownWorkers(lot) < townLots[lot].beds;
 }
 
 // Weeds on a town farm grow at townWeedRate of the pace: the farming system's weeds go heavy a
@@ -2509,6 +2900,7 @@ void TownTick(float dt) {
     // A supermarket takes all the bread: the pantries stop storing it (what they hold moves on
     // there), and people pick a loaf up at the shop. Without one, the haulers fill the pantries.
     bool market = TownLotCount(LOT_MARKET) > 0;
+    bool kegsInTown = TownKegsInTown() > 0;
     for (int l = 0; l < townLotHighWater; l++) {
         TownLot* L = &townLots[l];
         if (!L->active || L->stockpile < 0 || !stockpiles[L->stockpile].active) continue;
@@ -2534,7 +2926,8 @@ void TownTick(float dt) {
                 Workshop* w = &workshops[L->ws[i]];
                 if (!w->active || w->type != WORKSHOP_BREWING_VAT || w->billCount == 0 || w->bills[0].mode != BILL_DO_UNTIL_X) continue;
                 int r = w->bills[0].recipeIdx;
-                w->bills[0].targetCount = r >= 0 && brewingVatRecipes[r].outputType == ITEM_COLA ? townColaTarget : townBeerTarget;
+                ItemType out = r >= 0 && r < brewingVatRecipeCount ? brewingVatRecipes[r].outputType : ITEM_BEER;
+                w->bills[0].targetCount = out == ITEM_COLA ? townColaTarget : out == ITEM_BEER ? townBeerTarget : townFullKegTarget;
             }
         if (L->kind == LOT_DAIRY)
             for (int i = 0; i < L->wsCount; i++) {
@@ -2543,6 +2936,8 @@ void TownTick(float dt) {
             }
         if (TownIsPit(L->kind)) TownPitTick(L);
         if (L->kind == LOT_GLASS_KILN) TownGlassKilnTick(L);
+        if (L->kind == LOT_WOODLOT) TownWoodlotTick(L);
+        if (L->kind == LOT_WOODSHOP) TownWoodshopTick(L);
         // A butcher per pasture, up to two (2026-12-18): two pastures' culls were ~22 hours of a
         // butcher's work a cow and the raw meat rotted; with one pasture a second sat idle
         if (L->kind == LOT_BUTCHER && L->wsCount > 0) L->beds = TownLotCount(LOT_PASTURE) >= 2 ? 2 : 1;
@@ -2556,6 +2951,16 @@ void TownTick(float dt) {
         if (L->kind == LOT_DINER) {
             for (int i = 0; i < L->wsCount; i++) {
                 Workshop* w = &workshops[L->ws[i]];
+                if (w->active && w->type == WORKSHOP_KEG_TAP) {
+                    // A keg of each drink is tapped when its cups run low, while the town has a keg of it
+                    for (int b = 0; b < w->billCount; b++) {
+                        Bill* bill = &w->bills[b];
+                        if (bill->recipeIdx < 0 || bill->recipeIdx > 1) continue;
+                        if (bill->mode == BILL_DO_UNTIL_X) bill->targetCount = townDraftRefill;
+                        if (!bill->suspendedNoStorage) bill->suspended = TownStockAll(kegTapRecipes[bill->recipeIdx].inputType) == 0;
+                    }
+                    continue;
+                }
                 int nRec = 0;
                 const Recipe* rec = w->active ? GetRecipesForWorkshop(w->type, &nRec) : NULL;
                 for (int b = 0; w->active && b < w->billCount; b++) {
@@ -2565,6 +2970,7 @@ void TownTick(float dt) {
                     w->bills[b].targetCount = sandwich ? townSandwichTarget : townBurgerTarget;
                 }
             }
+            TownDinerBottleRank(L, kegsInTown);
             // The kitchen takes bread only while there is cooked meat to put in it: with none, its
             // loaves rotted waiting (138 wasted in a year) while the bakery sent more. Without
             // meat the bread goes back out to the shop. Cheese counts too (a cheese sandwich).

@@ -14,7 +14,7 @@
 #define MN IF_MATERIAL_NAME
 // GetItemHydration (item_defs.h) can't see the enum and uses these numbers
 _Static_assert(ITEM_WATER == 61 && ITEM_HERBAL_TEA == 62 && ITEM_BERRY_JUICE == 63 && ITEM_SODA == 73 && ITEM_MILK == 87 &&
-               ITEM_BEER == 95 && ITEM_COLA == 96,
+               ITEM_BEER == 95 && ITEM_COLA == 96 && ITEM_DRAFT_BEER == 102 && ITEM_DRAFT_COLA == 103,
                "update GetItemHydration in item_defs.h");
 _Static_assert(ITEM_GRASS_TUNIC == 57 && ITEM_LEATHER_COAT == 60 && ITEM_POCKET_JACKET == 78,
                "update GetClothingCoolingReduction in item_defs.h");
@@ -30,6 +30,8 @@ static const float itemVolumeL[ITEM_TYPE_COUNT] = {
     [ITEM_SHORT_STRING] = 0.2f, [ITEM_CORDAGE] = 0.5f, [ITEM_STICKS] = 1.5f,
     [ITEM_LEAVES] = 3.0f, [ITEM_GRASS] = 3.0f, [ITEM_DRIED_GRASS] = 3.0f, [ITEM_STRAW] = 3.0f,   // light but bulky
     [ITEM_MILK] = 0.5f, [ITEM_BEER] = 0.5f, [ITEM_COLA] = 0.5f, [ITEM_EMPTY_BOTTLE] = 0.5f,
+    [ITEM_EMPTY_KEG] = 40.0f, [ITEM_BEER_KEG] = 40.0f, [ITEM_COLA_KEG] = 40.0f,
+    [ITEM_WOODEN_CUP] = 0.4f, [ITEM_DRAFT_BEER] = 0.4f, [ITEM_DRAFT_COLA] = 0.4f,
 };
 
 // Price in whole coins at a shop (money.h; 0 = free). A first guess for the city goods; the
@@ -106,6 +108,13 @@ const ItemDef itemDefs[ITEM_TYPE_COUNT] = {
     [ITEM_BEER]         = { "Beer",         SPRITE_glass,        IF_STACKABLE | IF_DRINKABLE, 10, MAT_NONE, 0.8f, 0.0f, 0.0f },
     [ITEM_COLA]         = { "Cola",         SPRITE_glass,        IF_STACKABLE | IF_DRINKABLE, 10, MAT_NONE, 0.8f, 0.0f, 0.0f },
     [ITEM_EMPTY_BOTTLE] = { "Empty Bottle", SPRITE_glass,        IF_STACKABLE, 10, MAT_NONE, 0.4f, 0.0f, 0.0f },
+    // Wooden kegs and cups (a town woodshop's): a keg is 8 servings at a diner's tap, a cup goes back to its rack
+    [ITEM_EMPTY_KEG]    = { "Empty Keg",    SPRITE_block_wood,   IF_STACKABLE, 4, MAT_NONE, 8.0f, 0.0f, 0.0f },
+    [ITEM_BEER_KEG]     = { "Keg of Beer",  SPRITE_block_wood,   IF_STACKABLE, 4, MAT_NONE, 16.0f, 0.0f, 0.0f },
+    [ITEM_COLA_KEG]     = { "Keg of Cola",  SPRITE_block_wood,   IF_STACKABLE, 4, MAT_NONE, 16.0f, 0.0f, 0.0f },
+    [ITEM_WOODEN_CUP]   = { "Wooden Cup",   SPRITE_tree_planks_oak, IF_STACKABLE, 20, MAT_NONE, 0.2f, 0.0f, 0.0f },
+    [ITEM_DRAFT_BEER]   = { "Draft Beer",   SPRITE_tree_planks_oak, IF_STACKABLE | IF_DRINKABLE, 10, MAT_NONE, 0.6f, 0.0f, 0.0f },
+    [ITEM_DRAFT_COLA]   = { "Draft Cola",   SPRITE_tree_planks_oak, IF_STACKABLE | IF_DRINKABLE, 10, MAT_NONE, 0.6f, 0.0f, 0.0f },
     [ITEM_WHEAT_SEEDS]  = { "Wheat Seeds",  SPRITE_division,     IF_STACKABLE, 20, MAT_NONE, 0.1f, 0.0f, 0.0f },
     [ITEM_LENTIL_SEEDS] = { "Lentil Seeds", SPRITE_division,     IF_STACKABLE, 20, MAT_NONE, 0.1f, 0.0f, 0.0f },
     [ITEM_FLAX_SEEDS]   = { "Flax Seeds",   SPRITE_division,     IF_STACKABLE, 20, MAT_NONE, 0.1f, 0.0f, 0.0f },

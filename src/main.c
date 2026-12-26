@@ -1030,11 +1030,22 @@ static int RunHeadless(const char* loadFile, const char* scenarioName, const cha
 
     if (doDayBudget) DayBudgetBegin();
 
+    // --exec-at TICK "<console command>" (repeatable): run after that tick, e.g. a 28-day `town list`
+    // in a 56-day run (runs are deterministic: the same state a 28-day run ends in), with the ms/tick so far
+    int execAtTick[16], execAtArg[16], execAtCount = 0;
+    for (int i = 1; i + 2 < argc && execAtCount < 16; i++)
+        if (strcmp(argv[i], "--exec-at") == 0) { execAtTick[execAtCount] = atoi(argv[i + 1]); execAtArg[execAtCount++] = i + 2; i += 2; }
+
     // Run simulation
     clock_t startClock = clock();
     for (int t = 0; t < ticks; t++) {
         double tickStart = GetTime();
         SimStep(TICK_DT);   // the same tick the windowed game runs (src/core/sim_step.c)
+        for (int k = 0; k < execAtCount; k++) {
+            if (execAtTick[k] != t + 1) continue;
+            printf("=== at tick %d: %.2f ms/tick so far ===\n", t + 1, (double)(clock() - startClock) / CLOCKS_PER_SEC * 1000.0 / (t + 1));
+            consoleEcho = true; Console_Execute(argv[execAtArg[k]]); consoleEcho = false;
+        }
         if (validateEvery > 0 && (t + 1) % validateEvery == 0 && !ValidateSimActivityCounts()) {
             printf("  (counter drift after tick %d)\n", t + 1);
             counterDrifts++;

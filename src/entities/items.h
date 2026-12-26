@@ -106,6 +106,12 @@ typedef enum {
     ITEM_BEER,           // A bottle of beer (a town brewery: wheat, water); drunk, it leaves an empty bottle (bottles.h)
     ITEM_COLA,           // A bottle of cola (a town brewery: sugar beet syrup, water); leaves an empty bottle
     ITEM_EMPTY_BOTTLE,   // A reusable glass bottle: haulers take it back to a brewery's rack, washed and refilled
+    ITEM_EMPTY_KEG,      // A wooden keg (a carpenter's: 4 planks): a brewery fills it with 8 servings (bottles.h)
+    ITEM_BEER_KEG,       // A keg of beer, 8 servings: a diner's keg tap pours it into wooden cups
+    ITEM_COLA_KEG,       // A keg of cola, 8 servings
+    ITEM_WOODEN_CUP,     // A reusable wooden cup (a carpenter's: a plank makes 4): back to the diner's cup rack
+    ITEM_DRAFT_BEER,     // A cup of draft beer poured at a diner's keg tap; drunk, it leaves the cup
+    ITEM_DRAFT_COLA,     // A cup of draft cola
     ITEM_TYPE_COUNT    // Must be last - number of item types
 } ItemType;
 

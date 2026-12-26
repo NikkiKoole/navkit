@@ -69,7 +69,7 @@ float ItemVolume(int type);  // game seconds at the current dayLength (spoilageT
 // Hydration values for drinkable items (0.0 = not drinkable, 1.0 = full hydration)
 // Note: uses hardcoded enum values because item_defs.h cannot include items.h
 // ITEM_WATER=61, ITEM_HERBAL_TEA=62, ITEM_BERRY_JUICE=63, ITEM_SODA=73, ITEM_MILK=87, ITEM_BEER=95,
-// ITEM_COLA=96 (item_defs.c asserts these)
+// ITEM_COLA=96, ITEM_DRAFT_BEER=102, ITEM_DRAFT_COLA=103 (item_defs.c asserts these)
 static inline float GetItemHydration(int itemType) {
     switch (itemType) {
         case 61: return 0.3f;   // ITEM_WATER
@@ -79,6 +79,8 @@ static inline float GetItemHydration(int itemType) {
         case 87: return 0.5f;   // ITEM_MILK
         case 95: return 0.4f;   // ITEM_BEER
         case 96: return 0.4f;   // ITEM_COLA
+        case 102: return 0.4f;  // ITEM_DRAFT_BEER
+        case 103: return 0.4f;  // ITEM_DRAFT_COLA
         default: return 0.0f;
     }
 }

@@ -6,6 +6,7 @@
 #include "containers.h"
 #include "furniture.h"
 #include "town.h"
+#include "bottles.h"
 #include "../simulation/balance.h"
 #include "../world/grid.h"
 #include "../world/cell_defs.h"
@@ -179,6 +180,9 @@ Recipe carpenterRecipes[] = {
     { "Craft Stone Hammer", ITEM_ROCK, 1, ITEM_STICKS, 1, ITEM_CORDAGE, 1, ITEM_STONE_HAMMER, 1, ITEM_NONE, 0, 4.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, QUALITY_CUTTING, 1 },
     { "Craft Stone Axe",   ITEM_ROCK, 1, ITEM_STICKS, 1, ITEM_CORDAGE, 1, ITEM_STONE_AXE, 1, ITEM_NONE, 0, 4.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, QUALITY_CUTTING, 1 },
     { "Craft Stone Pick",  ITEM_ROCK, 1, ITEM_STICKS, 1, ITEM_CORDAGE, 1, ITEM_STONE_PICK, 1, ITEM_NONE, 0, 4.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, QUALITY_CUTTING, 1 },
+    // Appended (bills store the index): a brewery's kegs and a diner's cups (bottles.h)
+    { "Make Keg",          ITEM_PLANKS, 4, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_EMPTY_KEG, 1, ITEM_NONE, 0, 4.0f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0 },
+    { "Carve Cups",        ITEM_PLANKS, 1, ITEM_NONE, 0, ITEM_NONE, 0, ITEM_WOODEN_CUP, 4, ITEM_NONE, 0, 1.5f, 0, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0 },
 };
 int carpenterRecipeCount = sizeof(carpenterRecipes) / sizeof(carpenterRecipes[0]);
 
@@ -227,6 +231,18 @@ Recipe smokehouseRecipes[] = {
 Recipe brewingVatRecipes[] = {
     { "Brew Beer", ITEM_EMPTY_BOTTLE, 6, ITEM_WHEAT, 3, ITEM_NONE, 0, ITEM_BEER, 6, ITEM_NONE, 0, 0.5f, 12.0f, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, CAP_WATER_SOURCE, 3 },
     { "Brew Cola", ITEM_EMPTY_BOTTLE, 6, ITEM_SUGAR_BEET, 2, ITEM_NONE, 0, ITEM_COLA, 6, ITEM_NONE, 0, 0.5f, 4.0f, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, CAP_WATER_SOURCE, 3 },
+    // Appended: a wooden keg holds 8 servings (the bottles' half a wheat and a third of a beet each)
+    { "Fill Beer Keg", ITEM_EMPTY_KEG, 1, ITEM_WHEAT, 4, ITEM_NONE, 0, ITEM_BEER_KEG, 1, ITEM_NONE, 0, 0.5f, 12.0f, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, CAP_WATER_SOURCE, 3 },
+    { "Fill Cola Keg", ITEM_EMPTY_KEG, 1, ITEM_SUGAR_BEET, 3, ITEM_NONE, 0, ITEM_COLA_KEG, 1, ITEM_NONE, 0, 0.5f, 4.0f, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, CAP_WATER_SOURCE, 3 },
+};
+int brewingVatRecipeCount = sizeof(brewingVatRecipes) / sizeof(brewingVatRecipes[0]);
+
+// Keg tap recipes: 1x1, a town diner's (town.c). Passive, no crafter: haulers bring a full keg and
+// eight cups from the diner's rack, the tap pours the keg into them (KEG_SERVINGS cups of draft) and
+// the empty keg goes back to a brewery. Every input is used (passiveAllInputs).
+Recipe kegTapRecipes[] = {
+    { "Tap Beer Keg", ITEM_BEER_KEG, 1, ITEM_WOODEN_CUP, KEG_SERVINGS, ITEM_NONE, 0, ITEM_DRAFT_BEER, KEG_SERVINGS, ITEM_EMPTY_KEG, 1, 0.0f, 0.1f, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
+    { "Tap Cola Keg", ITEM_COLA_KEG, 1, ITEM_WOODEN_CUP, KEG_SERVINGS, ITEM_NONE, 0, ITEM_DRAFT_COLA, KEG_SERVINGS, ITEM_EMPTY_KEG, 1, 0.0f, 0.1f, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
 };
 
 // Workshop definitions table (consolidates templates, recipes, and metadata)
@@ -461,6 +477,18 @@ const WorkshopDef workshopDefs[WORKSHOP_TYPE_COUNT] = {
         .passive = true,   // semi-passive: started, then it brews by itself
         .passiveAllInputs = true
     },
+    [WORKSHOP_KEG_TAP] = {
+        .type = WORKSHOP_KEG_TAP,
+        .name = "KEG_TAP",
+        .displayName = "Keg Tap",
+        .width = 1,
+        .height = 1,
+        .template = "X",
+        .recipes = kegTapRecipes,
+        .recipeCount = sizeof(kegTapRecipes) / sizeof(kegTapRecipes[0]),
+        .passive = true,   // pours by itself once the keg and the cups are on it
+        .passiveAllInputs = true
+    },
     [WORKSHOP_COUNTER] = {
         .type = WORKSHOP_COUNTER,
         .name = "COUNTER",
@@ -541,6 +569,7 @@ bool WorkshopHasFuelForRecipe(Workshop* ws, int searchRadius) {
         if (item->unreachableCooldown > 0.0f) continue;
         int iz = (int)item->z;
         if (iz < ws->z - 1 || iz > ws->z + 1) continue;
+        if (!TownWorkshopMayTake(ws->x, ws->y, ws->z, i)) continue;   // town: a woodshop's planks are its kegs and cups
 
         int itemTileX = (int)(item->x / CELL_SIZE);
         int itemTileY = (int)(item->y / CELL_SIZE);
@@ -581,6 +610,7 @@ int FindNearestFuelItem(Workshop* ws, int searchRadius) {
         if (item->unreachableCooldown > 0.0f) continue;
         int iz = (int)item->z;
         if (iz < ws->z - 1 || iz > ws->z + 1) continue;
+        if (!TownWorkshopMayTake(ws->x, ws->y, ws->z, i)) continue;   // town: a woodshop's planks are its kegs and cups
 
         int itemTileX = (int)(item->x / CELL_SIZE);
         int itemTileY = (int)(item->y / CELL_SIZE);
@@ -1080,6 +1110,37 @@ bool IsPassiveWorkshopWorkTile(int tileX, int tileY, int z) {
     return false;
 }
 
+// An input of this bill's recipe (the slots the workshop takes: PassiveInputSlots)
+static bool PassiveBillTakes(const Workshop* ws, const Bill* bill, const Item* item) {
+    int rc;
+    const Recipe* recipes = GetRecipesForWorkshop(ws->type, &rc);
+    if (bill->recipeIdx < 0 || bill->recipeIdx >= rc) return false;
+    for (int slot = 0; slot < PassiveInputSlots(ws); slot++)
+        if (RecipeSlotMatches(&recipes[bill->recipeIdx], slot, item)) return true;
+    return false;
+}
+
+bool PassiveWorkshopHoldsItem(int itemIdx) {
+    if (itemIdx < 0 || itemIdx >= MAX_ITEMS || !items[itemIdx].active) return false;
+    const Item* item = &items[itemIdx];
+    int tx = (int)(item->x / CELL_SIZE), ty = (int)(item->y / CELL_SIZE), tz = (int)item->z;
+    for (int w = 0; w < MAX_WORKSHOPS; w++) {
+        const Workshop* ws = &workshops[w];
+        if (!ws->active || !workshopDefs[ws->type].passive) continue;
+        if (ws->z != tz || ws->workTileX != tx || ws->workTileY != ty) continue;
+        if (ws->passiveReady) {   // on the go: what its batch is made of
+            if (ws->passiveBillIdx < 0 || ws->passiveBillIdx >= ws->billCount) return true;
+            if (PassiveBillTakes(ws, &ws->bills[ws->passiveBillIdx], item)) return true;
+            continue;
+        }
+        for (int b = 0; b < ws->billCount; b++) {
+            const Bill* bill = &ws->bills[b];
+            if (!bill->suspended && ShouldBillRun((Workshop*)ws, (Bill*)bill) && PassiveBillTakes(ws, bill, item)) return true;
+        }
+    }
+    return false;
+}
+
 void PassiveWorkshopsTick(float dt) {
     for (int w = 0; w < MAX_WORKSHOPS; w++) {
         Workshop* ws = &workshops[w];
@@ -1250,7 +1311,7 @@ void PassiveWorkshopsTick(float dt) {
                     }
                 }
             }
-            if (recipe->outputType2 != ITEM_NONE) {
+            if (recipe->outputType2 != ITEM_NONE && !(recipe->outputType2 == ITEM_EMPTY_KEG && KegWearsOut())) {
                 uint8_t outMat2;
                 if (ItemTypeUsesMaterialName(recipe->outputType2) && inputMat != MAT_NONE) {
                     outMat2 = (uint8_t)inputMat;

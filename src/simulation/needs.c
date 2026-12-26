@@ -898,7 +898,7 @@ static void BinCandidate(int i, float distSq, void* user) {
 }
 
 int FindTrashBinFor(int moverIdx, ItemType trash) {
-    if (trash == ITEM_EMPTY_BOTTLE) return -1;   // reusable: set down for the haulers to take back (bottles.h)
+    if (trash == ITEM_EMPTY_BOTTLE || trash == ITEM_WOODEN_CUP) return -1;   // reusable: set down for the haulers to take back (bottles.h)
     const Mover* m = &movers[moverIdx];
     int radius = trashBinWalkCells;
     if (MoverHasTrait(m, TRAIT_TIDY)) radius *= 2;
@@ -934,6 +934,7 @@ static void LetGoOfTrash(Mover* m, int moverIdx, int bin) {
     int it = SpawnItem(m->x, m->y, m->z, t);
     if (it < 0) return;
     if (t == ITEM_EMPTY_BOTTLE) BottleNoteDropped();
+    else if (t == ITEM_WOODEN_CUP) CupNoteDropped();
     if (bin >= 0 && ContainerHasRoomFor(bin, t, items[it].material)) {
         PutItemInContainer(it, bin);
         EventLog("Mover %d put %s in bin %d", moverIdx, ItemName(t), bin);
@@ -979,6 +980,7 @@ static void TakeLeftover(Mover* m, int moverIdx, ItemType consumed) {
     ItemType left = ItemLeavesBehind(consumed);
     if (left == ITEM_NONE) return;
     if (left == ITEM_EMPTY_BOTTLE && BottleBreaks(moverIdx)) return;
+    if (left == ITEM_WOODEN_CUP && CupWearsOut(moverIdx)) return;
     if (m->heldTrash != ITEM_NONE) LetGoOfTrash(m, moverIdx, -1);
     m->heldTrash = left;
 }

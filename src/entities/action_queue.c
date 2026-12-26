@@ -121,13 +121,13 @@ void QueueEnd(int moverIdx) {
     WideRideCancel(moverIdx);   // out of a stop's line, or off a cart (widetrack.h)
     if (q->seat >= 0) ReleaseFurniture(q->seat, moverIdx);
     QReleaseQueueItems(moverIdx);
-    // A bottle it took for the table and never drank goes down here (nothing drinks from the hands:
-    // it would hold it for good); a hauler takes it back to a shelf
+    // A bottle or cup of draft it took for the table and never drank goes down here (nothing drinks
+    // from the hands: it would hold it for good); a hauler takes it back to a shelf
     for (int s = 0; s < q->count; s++) {
         if (q->steps[s].type != ACT_DRINK) continue;
         for (int h = 0; h < 2; h++) {
             int it = movers[moverIdx].hands[h];
-            if (it >= 0 && it < MAX_ITEMS && items[it].active && ItemIsBottledDrink(items[it].type)) MoverDropHand(moverIdx, h);
+            if (it >= 0 && it < MAX_ITEMS && items[it].active && ItemIsTreatDrink(items[it].type)) MoverDropHand(moverIdx, h);
         }
         break;
     }

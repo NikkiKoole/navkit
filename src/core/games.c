@@ -821,6 +821,8 @@ static const GameTool townTools[] = {
     {HUD_TAB_NATURE, "Peat Pit", ACTION_DRAW_LOT_PEAT_PIT, -1, NULL},
     {HUD_TAB_NATURE, "Sand Pit", ACTION_DRAW_LOT_SAND_PIT, -1, NULL},
     {HUD_TAB_BUILD, "Glass Kiln", ACTION_DRAW_LOT_GLASS_KILN, -1, NULL},
+    {HUD_TAB_NATURE, "Woodlot", ACTION_DRAW_LOT_WOODLOT, -1, NULL},
+    {HUD_TAB_BUILD, "Woodshop", ACTION_DRAW_LOT_WOODSHOP, -1, NULL},
 };
 #undef BASIC_TOOLS
 #define TOOLS(list) list, (int)(sizeof(list) / sizeof(list[0]))

@@ -1669,6 +1669,32 @@ const ActionDef ACTION_REGISTRY[] = {
         .canDrag = true,
         .canErase = true
     },
+    {
+        .action = ACTION_DRAW_LOT_WOODLOT,
+        .hints = { "L-drag a woodlot along a road: a grove of pines felled for logs while the town is short (7x7 is plenty)", "R-drag remove lots" },
+        .name = "WOODLOT",
+        .barDisplayText = "Woodlot",
+        .barKey = 'c',
+        .barUnderlinePos = -1,
+        .requiredMode = MODE_DRAW,
+        .requiredSubMode = SUBMODE_NONE,
+        .parentAction = ACTION_DRAW_TOWN,
+        .canDrag = true,
+        .canErase = true
+    },
+    {
+        .action = ACTION_DRAW_LOT_WOODSHOP,
+        .hints = { "L-drag a woodshop along a road: logs to planks, kegs for the brewery, wooden cups for the diner (9x7)", "R-drag remove lots" },
+        .name = "WOODSHOP",
+        .barDisplayText = "Woodshop",
+        .barKey = 'j',
+        .barUnderlinePos = -1,
+        .requiredMode = MODE_DRAW,
+        .requiredSubMode = SUBMODE_NONE,
+        .parentAction = ACTION_DRAW_TOWN,
+        .canDrag = true,
+        .canErase = true
+    },
 
 };
 
