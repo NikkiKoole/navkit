@@ -1096,6 +1096,267 @@ describe(town_brewery) {
     }
 }
 
+static int CountMineDesignationsIn(const TownLot* L) {
+    int n = 0;
+    for (int y = L->y1; y <= L->y2; y++)
+        for (int x = L->x1; x <= L->x2; x++) n += HasMineDesignation(x, y, L->z);
+    return n;
+}
+
+static int CountSeam(const TownLot* L, MaterialType mat) {
+    int n = 0;
+    for (int y = L->y1; y <= L->y2; y++)
+        for (int x = L->x1; x <= L->x2; x++)
+            n += GRID(x, y, L->z) == CELL_WALL && GetWallMaterial(x, y, L->z) == mat && IsWallNatural(x, y, L->z);
+    return n;
+}
+
+static int KilnOf(const TownLot* L) {
+    for (int i = 0; i < L->wsCount; i++)
+        if (workshops[L->ws[i]].active && workshops[L->ws[i]].type == WORKSHOP_KILN) return L->ws[i];
+    return -1;
+}
+
+static const Recipe* KilnRecipe(const char* name) {
+    for (int r = 0; r < kilnRecipeCount; r++) if (strcmp(kilnRecipes[r].name, name) == 0) return &kilnRecipes[r];
+    return NULL;
+}
+
+static void TownHousekeep(void) { TownTick(GameHoursToGameSeconds(0.2f)); }
+
+describe(town_glass_kiln) {
+    it("a peat pit is an open lot: a natural peat seam along the back, peat ground, a peat store in front, a digger") {
+        SetupTown();
+        gameMode = GAME_MODE_SANDBOX;
+        InitDesignations();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        int lot = TownAddLot(LOT_PEAT_PIT, 2, 13, 7, 17, 1, NULL);   // 6x5, the road on its north side
+        expect(lot >= 0 && TownIsPit(townLots[lot].kind) && TownIsWorkplace(townLots[lot].kind));
+        const TownLot* L = &townLots[lot];
+        expect(L->beds == 1);
+        for (int x = 2; x <= 7; x++) {
+            expect(GRID(x, 17, 1) == CELL_WALL && GetWallMaterial(x, 17, 1) == MAT_PEAT && IsWallNatural(x, 17, 1));
+            expect(GetWallMaterial(x, 15, 0) == MAT_PEAT);   // the pit's floor
+            expect(GRID(x, 14, 1) == CELL_AIR);              // no building
+        }
+        expect(CountSeam(L, MAT_PEAT) == 6);
+        int store = StoreAllowing(L, ITEM_PEAT);
+        expect(store >= 0 && stockpiles[store].y == 13 && stockpiles[store].width == 6 && !stockpiles[store].allowedTypes[ITEM_SAND]);
+        expect(stockpiles[store].priority == 3);
+        TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);
+        expect(GRID(2, 17, 1) == CELL_AIR && GetWallMaterial(2, 15, 0) == MAT_DIRT);   // gone again
+    }
+    it("a sand pit on sand ground keeps its sand; its seam is sand") {
+        SetupTown();
+        gameMode = GAME_MODE_SANDBOX;
+        InitDesignations();
+        for (int y = 13; y <= 17; y++) for (int x = 2; x <= 7; x++) SetWallMaterial(x, y, 0, MAT_SAND);
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        int lot = TownAddLot(LOT_SAND_PIT, 2, 13, 7, 17, 1, NULL);
+        expect(lot >= 0 && CountSeam(&townLots[lot], MAT_SAND) == 6 && CountSeam(&townLots[lot], MAT_PEAT) == 0);
+        expect(GetWallMaterial(4, 15, 0) == MAT_SAND && StoreAllowing(&townLots[lot], ITEM_SAND) >= 0);
+        TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);
+    }
+    it("a pit marks as much seam to dig as it is short, mined cells give its soil, and the seam grows back once clear") {
+        SetupTown();
+        gameMode = GAME_MODE_SANDBOX;
+        InitDesignations();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        int lot = TownAddLot(LOT_SAND_PIT, 2, 13, 7, 17, 1, NULL);
+        const TownLot* L = &townLots[lot];
+        int keep = townPitStock;
+        townPitStock = 4;
+        TownHousekeep();
+        expect(CountMineDesignationsIn(L) == 4 && !L->slack);
+        int x = -1;
+        for (int cx = 2; cx <= 7 && x < 0; cx++) if (HasMineDesignation(cx, 17, 1)) x = cx;
+        CompleteMineDesignation(x, 17, 1);
+        TownNoteDug(x, 17, 1);
+        expect(GRID(x, 17, 1) == CELL_AIR && CountItems(ITEM_SAND) == 1 && townSandDug == 1);
+        TownHousekeep();
+        expect(GRID(x, 17, 1) == CELL_AIR);   // the sand still lies there
+        expect(CountMineDesignationsIn(L) == 3);   // 4 short of 4, less the dug one lying in the pit
+        for (int i = 0; i < itemHighWaterMark; i++) if (items[i].active && items[i].type == ITEM_SAND) DeleteItem(i);
+        TownHousekeep();
+        expect(GRID(x, 17, 1) == CELL_WALL && GetWallMaterial(x, 17, 1) == MAT_SAND && IsWallNatural(x, 17, 1));
+        expect(CountMineDesignationsIn(L) == 4);
+        DropOn(3, 13, ITEM_SAND, 4);   // the store holds enough: no more digging, the digger is free
+        TownHousekeep();
+        expect(CountMineDesignationsIn(L) == 0 && L->slack);
+        townPitStock = keep;
+        TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);
+        expect(CountMineDesignationsIn(L) == 0);
+    }
+    it("a pit's digger works only the pit on shift, anywhere once the pit has enough") {
+        SetupTown();
+        gameMode = GAME_MODE_SANDBOX;
+        InitDesignations();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        TownAddLot(LOT_HOME, 20, 13, 26, 18, 1, NULL);
+        int lot = TownAddLot(LOT_PEAT_PIT, 2, 13, 7, 17, 1, NULL);
+        InitMover(&movers[0], 22.5f * CELL_SIZE, 11.5f * CELL_SIZE, 1.0f, (Point){22, 11, 1}, 200.0f);
+        moverCount = 1;
+        TownHousekeep();
+        expect(TownJobOf(0) == lot);
+        expect(TownJobAllowed(0, 4, 16, 1) && !TownJobAllowed(0, 30, 11, 1));
+        DropOn(3, 13, ITEM_PEAT, townPitStock);
+        TownHousekeep();
+        expect(townLots[lot].slack && TownJobAllowed(0, 30, 11, 1));
+        TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);
+    }
+    it("a glass kiln gets a 3x3 kiln off the aisle with a way in, its bills (burn peat, blow bottles, make glass), fuel, sand and glass stores, a worker") {
+        SetupTown();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        int lot = TownAddLot(LOT_GLASS_KILN, 2, 13, 10, 19, 1, NULL);   // 9x7
+        expect(lot >= 0 && TownIsWorkplace(townLots[lot].kind));
+        const TownLot* L = &townLots[lot];
+        int k = KilnOf(L);
+        expect(k >= 0 && workshops[k].width == 3 && workshops[k].height == 3);
+        expect(workshops[k].x + 2 < L->doorX || workshops[k].x > L->doorX);   // not across the door's aisle
+        const Workshop* w = &workshops[k];
+        expect(w->billCount == 3);
+        expect(strcmp(kilnRecipes[w->bills[0].recipeIdx].name, "Burn Peat") == 0);
+        expect(strcmp(kilnRecipes[w->bills[1].recipeIdx].name, "Blow Bottles") == 0);
+        expect(strcmp(kilnRecipes[w->bills[2].recipeIdx].name, "Make Glass") == 0);
+        expect(w->bills[0].mode == BILL_DO_UNTIL_X && w->bills[0].targetCount == townCharcoalTarget);
+        expect(w->bills[2].targetCount == townGlassTarget);
+        int fuel = StoreAllowing(L, ITEM_PEAT), sand = StoreAllowing(L, ITEM_SAND), glass = StoreAllowing(L, ITEM_GLASS);
+        expect(fuel >= 0 && stockpiles[fuel].allowedTypes[ITEM_CHARCOAL] && sand >= 0 && sand != fuel && glass >= 0);
+        expect(StoreAllowing(L, ITEM_EMPTY_BOTTLE) < 0);   // bottles go to a brewery's rack
+        expect(stockpiles[fuel].priority > 3 && stockpiles[sand].priority > 3);   // above a pit's store
+        expect(L->beds == 1);
+        int pathLen = 0;
+        Point path[MAX_PATH];
+        BuildEntrances(); BuildGraph();
+        pathLen = FindPath(moverPathAlgorithm, (Point){L->doorX, L->doorY - 1, 1}, (Point){w->workTileX, w->workTileY, 1}, path, MAX_PATH);
+        expect(pathLen > 0);   // the kiln can be worked from the door
+        TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);
+    }
+    it("a glass kiln too small for its kiln is refused") {
+        SetupTown();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        const char* why = NULL;
+        expect(TownAddLot(LOT_GLASS_KILN, 2, 13, 6, 17, 1, &why) < 0 && why != NULL);
+        expect(TownLotAt(3, 15, 1) < 0 && GRID(2, 14, 1) == CELL_AIR);   // nothing left standing
+    }
+    it("the kiln's recipes: burn peat (no fuel) to 3 charcoal, 3 sand and a fuel to a glass, a glass and a fuel to 4 bottles") {
+        const Recipe* burn = KilnRecipe("Burn Peat");
+        const Recipe* melt = KilnRecipe("Make Glass");
+        const Recipe* blow = KilnRecipe("Blow Bottles");
+        expect(burn && melt && blow);
+        expect(burn->inputType == ITEM_PEAT && burn->inputCount == 1 && burn->fuelRequired == 0 && burn->outputType == ITEM_CHARCOAL && burn->outputCount == 3);
+        expect(melt->inputType == ITEM_SAND && melt->inputCount == 3 && melt->fuelRequired == 1 && melt->outputType == ITEM_GLASS && melt->outputCount == 1);
+        expect(blow->inputType == ITEM_GLASS && blow->inputCount == 1 && blow->fuelRequired == 1 && blow->outputType == ITEM_EMPTY_BOTTLE && blow->outputCount == 4);
+        expect(blow == &kilnRecipes[kilnRecipeCount - 1]);   // appended: bills store the index
+        expect(ItemIsFuel(ITEM_PEAT) && ItemIsFuel(ITEM_CHARCOAL));
+    }
+    it("a glass kiln blows bottles while the town has fewer than townBottleTarget a brewery") {
+        SetupTown();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        int kiln = TownAddLot(LOT_GLASS_KILN, 2, 13, 10, 19, 1, NULL);
+        const Workshop* w = &workshops[KilnOf(&townLots[kiln])];
+        TownHousekeep();
+        expect(w->bills[1].targetCount == 0);   // no brewery: no bottles wanted
+        int brew = TownAddLot(LOT_BREWERY, 12, 13, 20, 19, 1, NULL);
+        expect(brew >= 0 && TownBottlesInTown() == townBottleCrate);
+        TownHousekeep();
+        expect(w->bills[1].targetCount == CountItemsInStockpiles(ITEM_EMPTY_BOTTLE) + townBottleTarget - townBottleCrate);
+        DropOn(25, 11, ITEM_COLA, townBottleTarget);   // full bottles count too
+        TownHousekeep();
+        expect(w->bills[1].targetCount == CountItemsInStockpiles(ITEM_EMPTY_BOTTLE));
+        TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);
+    }
+    it("a glass kiln burns its charcoal first, though peat lies nearer; elsewhere the nearest fuel") {
+        SetupTown();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        int kiln = TownAddLot(LOT_GLASS_KILN, 2, 13, 10, 19, 1, NULL);
+        Workshop* w = &workshops[KilnOf(&townLots[kiln])];
+        expect(TownPreferredFuel(w->x, w->y, 1) == ITEM_CHARCOAL && TownPreferredFuel(30, 20, 1) == ITEM_NONE);
+        DropOn(w->x, w->y - 1 >= 13 ? w->y - 1 : w->y + 3, ITEM_PEAT, 2);
+        DropOn(25, 25, ITEM_CHARCOAL, 2);
+        int f = FindNearestFuelItem(w, 0);
+        expect(f >= 0 && items[f].type == ITEM_CHARCOAL);
+        for (int i = 0; i < itemHighWaterMark; i++) if (items[i].active && items[i].type == ITEM_CHARCOAL) DeleteItem(i);
+        f = FindNearestFuelItem(w, 0);
+        expect(f >= 0 && items[f].type == ITEM_PEAT);   // out of charcoal: peat
+        TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);
+    }
+    it("one bottle in fifty breaks when drunk: no empty is left") {
+        SetupTown();
+        BottlesResetAll();
+        InitBalance();
+        float keep = bottleBreakRate;
+        bottleBreakRate = 0.02f;
+        Mover* m = &movers[0];
+        InitMover(m, 15.5f * CELL_SIZE, 15.5f * CELL_SIZE, 1.0f, (Point){15, 15, 1}, 200.0f);
+        moverCount = 1;
+        for (int k = 0; k < 100; k++) {
+            DropOn(15, 15, ITEM_COLA, 1);
+            int cola = -1;
+            for (int i = 0; i < itemHighWaterMark; i++) if (items[i].active && items[i].type == ITEM_COLA) cola = i;
+            m->thirst = 0.2f;
+            MoverDrinkItem(m, 0, cola);
+        }
+        expect(bottlesBroken == 2 && bottlesDropped == 98 && CountItems(ITEM_EMPTY_BOTTLE) == 98);
+        bottleBreakRate = 0.0f;
+        BottlesResetAll();
+        DropOn(15, 15, ITEM_BEER, 1);
+        int beer = -1;
+        for (int i = 0; i < itemHighWaterMark; i++) if (items[i].active && items[i].type == ITEM_BEER) beer = i;
+        MoverDrinkItem(m, 0, beer);
+        expect(bottlesBroken == 0 && bottlesDropped == 1);
+        expect(!BottleBreaks(0));
+        bottleBreakRate = keep;
+    }
+    it("a craft called away part done keeps its progress on the workshop for the next crafter of that bill") {
+        SetupTown();
+        int ws = CreateWorkshop(5, 5, 1, WORKSHOP_KILN);
+        int r = (int)(KilnRecipe("Make Glass") - kilnRecipes);
+        AddBill(ws, 0, BILL_DO_FOREVER, 0);
+        AddBill(ws, r, BILL_DO_FOREVER, 0);
+        WorkshopKeepPartialCraft(ws, 1, r, 0.6f);
+        expect(WorkshopTakePartialCraft(ws, 0, 0) == 0.0f);   // another bill: nothing
+        expect(fabsf(WorkshopTakePartialCraft(ws, 1, r) - 0.6f) < 1e-6f);
+        expect(WorkshopTakePartialCraft(ws, 1, r) == 0.0f);   // taken up once
+        WorkshopKeepPartialCraft(ws, 1, r, 0.5f);
+        RemoveBill(ws, 0);   // the bill moves: forgotten
+        expect(WorkshopTakePartialCraft(ws, 0, r) == 0.0f && WorkshopTakePartialCraft(ws, 1, r) == 0.0f);
+        WorkshopKeepPartialCraft(ws, 0, r, 0.5f);
+        DeleteWorkshop(ws);
+        ws = CreateWorkshop(5, 5, 1, WORKSHOP_KILN);
+        expect(WorkshopTakePartialCraft(ws, 0, r) == 0.0f);
+    }
+    it("pits and a glass kiln survive a save and load (v144)") {
+        SetupTown();
+        gameMode = GAME_MODE_SANDBOX;
+        InitDesignations();
+        TownAddRoad(0, 10, 39, 12, 1, NULL);
+        int kiln = TownAddLot(LOT_GLASS_KILN, 2, 13, 10, 19, 1, NULL);
+        int peat = TownAddLot(LOT_PEAT_PIT, 12, 13, 17, 17, 1, NULL);
+        int sand = TownAddLot(LOT_SAND_PIT, 18, 13, 23, 17, 1, NULL);
+        int brew = TownAddLot(LOT_BREWERY, 24, 13, 32, 19, 1, NULL);
+        expect(kiln >= 0 && peat >= 0 && sand >= 0 && brew >= 0);
+        TownHousekeep();
+        int marked = CountMineDesignationsIn(&townLots[peat]);
+        expect(marked > 0);
+        int stores = townLots[kiln].storeCount;
+        expect(SaveWorld("/tmp/test_town_kiln.bin"));
+        ClearItems(); ClearStockpiles(); ClearWorkshops(); ClearTown();
+        expect(LoadWorld("/tmp/test_town_kiln.bin"));
+        expect(townLots[kiln].kind == LOT_GLASS_KILN && townLots[peat].kind == LOT_PEAT_PIT && townLots[sand].kind == LOT_SAND_PIT);
+        expect(townLots[kiln].storeCount == stores && townLots[kiln].beds == 1 && townLots[peat].beds == 1);
+        int k = KilnOf(&townLots[kiln]);
+        expect(k >= 0 && workshops[k].billCount == 3 && strcmp(kilnRecipes[workshops[k].bills[1].recipeIdx].name, "Blow Bottles") == 0);
+        expect(CountSeam(&townLots[peat], MAT_PEAT) == 6 && CountSeam(&townLots[sand], MAT_SAND) == 6);
+        expect(CountMineDesignationsIn(&townLots[peat]) == marked);
+        expect(StoreAllowing(&townLots[peat], ITEM_PEAT) >= 0 && StoreAllowing(&townLots[sand], ITEM_SAND) >= 0);
+        expect(TownLotStock(brew, ITEM_EMPTY_BOTTLE) == townBottleCrate);
+        TownHousekeep();
+        expect(!townLots[peat].slack && workshops[k].bills[1].targetCount == CountItemsInStockpiles(ITEM_EMPTY_BOTTLE) + townBottleTarget - townBottleCrate);
+        TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);
+    }
+}
+
 int main(int argc, char* argv[]) {
     test_verbose = c89spec_parse_args(argc, argv);
     if (!test_verbose) SetTraceLogLevel(LOG_NONE);
@@ -1112,5 +1373,6 @@ int main(int argc, char* argv[]) {
     test(town_amenities);
     test(town_shoes);
     test(town_brewery);
+    test(town_glass_kiln);
     return summary();
 }
