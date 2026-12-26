@@ -20,6 +20,7 @@
 #include <string.h>
 #include "animals.h"
 #include "../simulation/needs.h"
+#include "bottles.h"
 
 TownRoad townRoads[TOWN_MAX_ROADS];
 int townRoadCount = 0;
@@ -71,6 +72,8 @@ const char* TownLotKindName(LotKind k) {
         case LOT_DINER: return "Diner";
         case LOT_DAIRY: return "Dairy";
         case LOT_TANNERY: return "Tannery";
+        case LOT_BREWERY: return "Brewery";
+        case LOT_BEET_FARM: return "Beet Farm";
         default: return "?";
     }
 }
@@ -93,6 +96,7 @@ void ClearTown(void) {
     townRotLogCount = 0;
     townSeedKept = 0;
     townComposted = 0;
+    townBeetHarvests = 0;
 }
 
 static void TownNormRect(int* x1, int* y1, int* x2, int* y2) {
@@ -484,21 +488,26 @@ static void TownFurnishToilets(TownLot* L) {
 // Priority 7, like the pantries: bread moves on from the bakery's shelf (3) to here. While a
 // town has a supermarket the pantries take no bread (TownTick), so every loaf ends up here and
 // people come to pick theirs up (free for now: no till).
+static void TownLotDrinkShelf(TownLot* L, int u1, int v1, int u2, int v2, int priority);
 static void TownFurnishMarket(TownLot* L) {
     int w, d;
     TownInsideSize(L, &w, &d);
     int doorU = w / 2, v1 = d >= 3 ? 1 : 0;
     int sides[2][2] = { {0, doorU - 1}, {doorU + 1, w - 1} };
+    // The chilled drink shelf: the back row right of the aisle (beer and cola from a brewery,
+    // bottles.h), when the right side has a row to spare
+    bool drinks = doorU + 1 <= w - 1 && d - 1 > v1;
     for (int k = 0; k < 2; k++) {
         if (sides[k][0] > sides[k][1]) continue;
         int before = L->storeCount;
-        TownLotStore(L, sides[k][0], v1, sides[k][1], d - 1, ITEM_BREAD);
+        TownLotStore(L, sides[k][0], v1, sides[k][1], k == 1 && drinks ? d - 2 : d - 1, ITEM_BREAD);
         if (L->storeCount > before) SetStockpilePriority(L->stores[L->storeCount - 1], 7);
         // Chilled shelves (fridges, as the pantries): on open shelves a tenth of the bread rotted
         // in a week. A huge market runs out of furniture slots: its last shelves stay unchilled.
         for (int v = v1; v <= d - 1; v++)
             for (int u = sides[k][0]; u <= sides[k][1]; u++) TownLotFurn(L, u, v, FURNITURE_FRIDGE, MAT_IRON);
     }
+    if (drinks) TownLotDrinkShelf(L, doorU + 1, d - 1, w - 1, d - 1, 7);
     L->fridge = -1;   // not a pantry
     L->beds = 0;   // no jobs: the haulers stock it
 }
@@ -563,7 +572,7 @@ int TownLotStoreRoom(int lot) {
 
 TownFarmStats TownFarmStatsOf(int lot) {
     TownFarmStats st = {0};
-    if (lot < 0 || lot >= townLotHighWater || !townLots[lot].active || townLots[lot].kind != LOT_FARM) return st;
+    if (lot < 0 || lot >= townLotHighWater || !townLots[lot].active || !TownIsFarm(townLots[lot].kind)) return st;
     const TownLot* L = &townLots[lot];
     for (int y = L->y1; y <= L->y2; y++)
         for (int x = L->x1; x <= L->x2; x++) {
@@ -708,16 +717,30 @@ static void TownFarmCompost(TownLot* L, int cx, int cy) {
     L->stores[L->storeCount++] = sp;
 }
 
-// Farm: a wheat field (the farming designations: till, plant, tend, harvest) behind a barn row
-// along the road, a seed store in the front corner with a seed per field cell to start with, a
-// compost corner at the back of the field
+int townBeetHarvests = 0;
+
+int TownFarmCrop(int lot) {
+    if (lot < 0 || lot >= townLotHighWater || !townLots[lot].active) return CROP_NONE;
+    if (townLots[lot].kind == LOT_FARM) return CROP_WHEAT;
+    if (townLots[lot].kind == LOT_BEET_FARM) return CROP_SUGAR_BEET;
+    return CROP_NONE;
+}
+
+// What a town farm's barn keeps: its crop's harvest
+static ItemType TownFarmHarvestItem(CropType crop) { return crop == CROP_SUGAR_BEET ? ITEM_SUGAR_BEET : ITEM_WHEAT; }
+
+// Farm: a field (the farming designations: till, plant, tend, harvest) of wheat, or sugar beet on a
+// beet farm, behind a barn row along the road, a seed store in the front corner with a seed per
+// field cell to start with, a compost corner at the back of the field
 static void TownFurnishFarm(TownLot* L) {
     int sx, sy, fields = 0;
+    CropType crop = (CropType)TownFarmCrop((int)(L - townLots));
+    ItemType seed = (ItemType)SeedTypeForCrop(crop), harvest = TownFarmHarvestItem(crop);
     TownFarmCorner(L, &sx, &sy);
     L->doorX = sx; L->doorY = sy;
     int sp = CreateStockpile(sx, sy, L->z, 1, 1);
     if (sp >= 0) {
-        for (int t = 0; t < ITEM_TYPE_COUNT; t++) SetStockpileFilter(sp, (ItemType)t, t == ITEM_WHEAT_SEEDS);
+        for (int t = 0; t < ITEM_TYPE_COUNT; t++) SetStockpileFilter(sp, (ItemType)t, t == (int)seed);
         L->stores[L->storeCount++] = sp;
     }
     // The barn: the rest of the road-side row stores the harvest. A quern grinds from a stack
@@ -734,7 +757,7 @@ static void TownFurnishFarm(TownLot* L) {
     if (frontNS) bx2 -= 1; else by2 -= 1;
     int barn = CreateStockpile(bx1, by1, L->z, bx2 - bx1 + 1, by2 - by1 + 1);
     if (barn >= 0) {
-        for (int t = 0; t < ITEM_TYPE_COUNT; t++) SetStockpileFilter(barn, (ItemType)t, t == ITEM_WHEAT);
+        for (int t = 0; t < ITEM_TYPE_COUNT; t++) SetStockpileFilter(barn, (ItemType)t, t == (int)harvest);
         SetStockpilePriority(barn, 4);   // below the mill's granary
         L->stores[L->storeCount++] = barn;
     }
@@ -749,15 +772,15 @@ static void TownFurnishFarm(TownLot* L) {
             if ((y == cy && (x == cx || x == cx + 1)) || (x == cx + 1 && y == cy + 1)) continue;   // compost pile, store
             if (!DesignateFarm(x, y, L->z)) continue;
             FarmCell* fc = GetFarmCell(x, y, L->z);
-            if (fc) fc->desiredCropType = CROP_WHEAT;
+            if (fc) fc->desiredCropType = (uint8_t)crop;
             fields++;
         }
     // Farmhands: on shift they work the field (tend, sow, harvest); off shift anyone idle helps
     L->beds = (fields + TOWN_FARM_CELLS_PER_HAND - 1) / TOWN_FARM_CELLS_PER_HAND;
     if (L->beds < 1) L->beds = 1;
-    for (int left = fields; left > 0; left -= ItemMaxStack(ITEM_WHEAT_SEEDS)) {
-        int idx = SpawnItem(sx * CELL_SIZE + CELL_SIZE * 0.5f, sy * CELL_SIZE + CELL_SIZE * 0.5f, (float)L->z, ITEM_WHEAT_SEEDS);
-        if (idx >= 0) items[idx].stackCount = left < ItemMaxStack(ITEM_WHEAT_SEEDS) ? left : ItemMaxStack(ITEM_WHEAT_SEEDS);
+    for (int left = fields; left > 0; left -= ItemMaxStack(seed)) {
+        int idx = SpawnItem(sx * CELL_SIZE + CELL_SIZE * 0.5f, sy * CELL_SIZE + CELL_SIZE * 0.5f, (float)L->z, seed);
+        if (idx >= 0) items[idx].stackCount = left < ItemMaxStack(seed) ? left : ItemMaxStack(seed);
     }
 }
 
@@ -1101,6 +1124,72 @@ static void TownFurnishTannery(TownLot* L) {
     TownStaffAmenities(L);
 }
 
+// A shelf of beer and cola over local cells (u1,v1)-(u2,v2), on fridges (a cold drink)
+static void TownLotDrinkShelf(TownLot* L, int u1, int v1, int u2, int v2, int priority) {
+    static const ItemType drinks[] = { ITEM_BEER, ITEM_COLA };
+    int before = L->storeCount;
+    TownLotStoreTypes(L, u1, v1, u2, v2, drinks, 2);
+    if (L->storeCount == before) return;
+    SetStockpilePriority(L->stores[L->storeCount - 1], priority);
+    for (int v = v1; v <= v2; v++)
+        for (int u = u1; u <= u2; u++) TownLotFurn(L, u, v, FURNITURE_FRIDGE, MAT_IRON);
+}
+
+// Brewery (2026-12-26): two brewing vats on the back wall with a tap between them (the water), the
+// empties rack left of the door (a starter crate of townBottleCrate bottles on it: the loop runs
+// before any glass is made), the drinks right of it (priority 3: they move on to the diners' and
+// supermarkets' drink shelves). One worker: washes the bottles and starts a batch (half an hour),
+// the vat brews by itself (beer 12 h, cola 4 h). Haulers bring bottles, wheat and beets to the
+// vats and the drunk bottles back to the rack (bottles.h).
+int townBeerTarget = 12;
+int townColaTarget = 12;
+static void TownFurnishBrewery(TownLot* L) {
+    int w, d;
+    TownInsideSize(L, &w, &d);
+    int doorU = w / 2, vats = 0, k = 0;
+    int rBeer = TownRecipeIndex(WORKSHOP_BREWING_VAT, "Brew Beer");
+    int rCola = TownRecipeIndex(WORKSHOP_BREWING_VAT, "Brew Cola");
+    for (int u = 0; u < w && k < 3; u++) {   // beer vat, tap, cola vat
+        if (u == doorU) continue;
+        if (k == 1) { TownLotFurn(L, u, d - 1, FURNITURE_TAP, MAT_GRANITE); k++; continue; }
+        int before = L->wsCount;
+        TownLotWorkshop(L, u, d - 1, WORKSHOP_BREWING_VAT);
+        if (L->wsCount == before) continue;
+        bool beer = k == 0;
+        int r = beer ? rBeer : rCola;
+        if (r >= 0) AddBill(L->ws[L->wsCount - 1], r, BILL_DO_UNTIL_X, beer ? townBeerTarget : townColaTarget);
+        vats++; k++;
+    }
+    L->beds = vats > 0 ? 1 : 0;
+    if (doorU - 1 >= 0) {   // the rack: the front row, and the row behind it where there is one
+        int before = L->storeCount;
+        TownLotStore(L, 0, 0, doorU - 1, d >= 4 ? 1 : 0, ITEM_EMPTY_BOTTLE);
+        if (L->storeCount > before) {
+            int rack = L->stores[L->storeCount - 1];
+            SetStockpilePriority(rack, 7);
+            int left = townBottleCrate;
+            for (int u = 0; u <= doorU - 1 && left > 0; u++)
+                for (int v = 0; v <= (d >= 4 ? 1 : 0) && left > 0; v++) {
+                    int x, y;
+                    TownLocalToWorld(L, u, v, &x, &y);
+                    int b = SpawnItem(x * CELL_SIZE + CELL_SIZE * 0.5f, y * CELL_SIZE + CELL_SIZE * 0.5f, (float)L->z, ITEM_EMPTY_BOTTLE);
+                    if (b < 0) break;
+                    int n = left < ItemMaxStack(ITEM_EMPTY_BOTTLE) ? left : ItemMaxStack(ITEM_EMPTY_BOTTLE);
+                    items[b].stackCount = n;
+                    left -= n;
+                }
+        }
+    }
+    if (doorU + 1 < w) {
+        static const ItemType drinks[] = { ITEM_BEER, ITEM_COLA };
+        int before = L->storeCount;
+        TownLotStoreTypes(L, doorU + 1, 0, w - 1, 0, drinks, 2);
+        if (L->storeCount > before) SetStockpilePriority(L->stores[L->storeCount - 1], 3);
+    }
+    L->fridge = -1;   // not a pantry
+    TownStaffAmenities(L);
+}
+
 // Diner: counters along the back wall (Make Burger: a loaf and a cooked meat -> a burger, until
 // townBurgerTarget), the bread and meat store left of the door (priority 8: both come here first
 // from the bakery's shelf and the butcher's store), the burger shelf right of it on fridges (people
@@ -1175,6 +1264,22 @@ static void TownFurnishDiner(TownLot* L) {
         TownLotFurn(L, cheeseU, d - 1, FURNITURE_FRIDGE, MAT_IRON);
         break;
     }
+    // The drinks (2026-12-26): the next back-wall cells, a chilled cell of beer and one of cola
+    // (bottles.h), ranked above the supermarket's shelf: people eating here take one to the table.
+    // Stacks of 5 were tried: a hauled stack bigger than the room left the rest on the floor
+    static const ItemType drinkCells[2] = { ITEM_BEER, ITEM_COLA };
+    for (int k = 0; k < 2 && counters > 0; k++)
+        for (cheeseU++; cheeseU < w; cheeseU++) {
+            int x, y;
+            TownLocalToWorld(L, cheeseU, d - 1, &x, &y);
+            if (cheeseU == doorU || GetFurnitureAt(x, y, L->z) >= 0) continue;
+            int before = L->storeCount;
+            TownLotStore(L, cheeseU, d - 1, cheeseU, d - 1, drinkCells[k]);
+            if (L->storeCount == before) break;
+            SetStockpilePriority(L->stores[L->storeCount - 1], 8);
+            TownLotFurn(L, cheeseU, d - 1, FURNITURE_FRIDGE, MAT_IRON);
+            break;
+        }
     L->fridge = -1;   // not a pantry
     TownStaffAmenities(L);
     // Shared tables, one in each block 3 wide either side of the door's aisle, chairs round it
@@ -1328,7 +1433,7 @@ int TownAddLot(LotKind kind, int x1, int y1, int x2, int y2, int z, const char**
             if (TownIsRoad(x, y, z)) { *why = "a road is in the way"; return -1; }
             if (TownLotAt(x, y, z) >= 0) { *why = "another lot is in the way"; return -1; }
             if (!TownGroundOk(x, y, z)) { *why = "not flat open ground"; return -1; }
-            if (kind == LOT_FARM && !IsFarmableSoil(x, y, z)) { *why = "not farmable soil"; return -1; }
+            if (TownIsFarm(kind) && !IsFarmableSoil(x, y, z)) { *why = "not farmable soil"; return -1; }
         }
     if (kind == LOT_PASTURE && (w < 7 || h < 7)) { *why = "a pasture is at least 7x7"; return -1; }
     if (TownMoverIn(x1, y1, x2, y2, z)) { *why = "someone is standing there"; return -1; }
@@ -1350,7 +1455,7 @@ int TownAddLot(LotKind kind, int x1, int y1, int x2, int y2, int z, const char**
     memset(L, 0, sizeof(*L));
     *L = (TownLot){ .active = true, .kind = kind, .x1 = x1, .y1 = y1, .x2 = x2, .y2 = y2, .z = z, .front = best,
                     .fridge = -1, .stockpile = -1, .supplyItem = -1 };
-    if (kind != LOT_FARM && kind != LOT_PASTURE) TownStampShell(L);
+    if (!TownIsFarm(kind) && kind != LOT_PASTURE) TownStampShell(L);
     if (kind == LOT_HOME) { TownFurnishHome(L); TownHomePantry(L); }
     else if (kind == LOT_BARRACKS) { TownFurnishBarracks(L); TownHomePantry(L); }
     else if (kind == LOT_WORK) TownFurnishBakery(L);
@@ -1363,6 +1468,7 @@ int TownAddLot(LotKind kind, int x1, int y1, int x2, int y2, int z, const char**
     else if (kind == LOT_DINER) TownFurnishDiner(L);
     else if (kind == LOT_DAIRY) TownFurnishDairy(L);
     else if (kind == LOT_TANNERY) TownFurnishTannery(L);
+    else if (kind == LOT_BREWERY) TownFurnishBrewery(L);
     else TownFurnishFarm(L);
     return slot;
 }
@@ -1389,7 +1495,7 @@ void TownRemoveLot(int lot) {
     for (int i = 0; i < L->storeCount; i++)
         if (stockpiles[L->stores[i]].active) DeleteStockpile(L->stores[i]);
     int z = L->z;
-    if (L->kind == LOT_FARM)   // the field goes back to grass: no designations, no farm state
+    if (TownIsFarm(L->kind))   // the field goes back to grass: no designations, no farm state
         for (int y = L->y1; y <= L->y2; y++)
             for (int x = L->x1; x <= L->x2; x++) {
                 if (HasFarmDesignation(x, y, z)) CancelDesignation(x, y, z);
@@ -1577,7 +1683,9 @@ static int TownUsableStock(ItemType type, int minStack) {
 static void TownKeepSeed(void) {
     for (int l = 0; l < townLotHighWater; l++) {
         TownLot* L = &townLots[l];
-        if (!L->active || L->kind != LOT_FARM || L->storeCount == 0) continue;
+        if (!L->active || !TownIsFarm(L->kind) || L->storeCount == 0) continue;
+        CropType crop = (CropType)TownFarmCrop(l);
+        ItemType seed = (ItemType)SeedTypeForCrop(crop), harvest = TownFarmHarvestItem(crop);
         int waiting = 0;
         for (int y = L->y1; y <= L->y2; y++)
             for (int x = L->x1; x <= L->x2; x++) {
@@ -1586,18 +1694,18 @@ static void TownKeepSeed(void) {
             }
         int seeds = 0;
         for (int i = 0; i < itemHighWaterMark; i++)
-            if (items[i].active && items[i].type == ITEM_WHEAT_SEEDS) seeds += items[i].stackCount;
+            if (items[i].active && items[i].type == seed) seeds += items[i].stackCount;
         int want = waiting - seeds;
         if (want <= 0) continue;
-        if (want > ItemMaxStack(ITEM_WHEAT_SEEDS)) want = ItemMaxStack(ITEM_WHEAT_SEEDS);
-        // Take it from a stored, unreserved wheat stack
+        if (want > ItemMaxStack(seed)) want = ItemMaxStack(seed);
+        // Take it from a stored, unreserved stack of the harvest (wheat; beets stand in for beet seed)
         for (int i = 0; i < itemHighWaterMark && want > 0; i++) {
             Item* it = &items[i];
-            if (!it->active || it->type != ITEM_WHEAT || it->reservedBy >= 0 || it->state != ITEM_IN_STOCKPILE) continue;
+            if (!it->active || it->type != harvest || it->reservedBy >= 0 || it->state != ITEM_IN_STOCKPILE) continue;
             int take = it->stackCount < want ? it->stackCount : want;
             const Stockpile* seedStore = &stockpiles[L->stores[0]];
             int si = SpawnItem(seedStore->x * CELL_SIZE + CELL_SIZE * 0.5f, seedStore->y * CELL_SIZE + CELL_SIZE * 0.5f,
-                               (float)L->z, ITEM_WHEAT_SEEDS);
+                               (float)L->z, seed);
             if (si < 0) return;
             items[si].stackCount = take;
             townSeedKept += take;
@@ -1763,7 +1871,8 @@ bool TownMayEat(int itemIdx, int type) {
     int lot = TownLotAt((int)(it->x / CELL_SIZE), (int)(it->y / CELL_SIZE), (int)it->z);
     if (lot < 0) return true;
     if (townLots[lot].kind == LOT_BUTCHER) return false;
-    if (townLots[lot].kind == LOT_DINER) return type == ITEM_BURGER || type == ITEM_SANDWICH;
+    if (townLots[lot].kind == LOT_DINER) return type == ITEM_BURGER || type == ITEM_SANDWICH || ItemIsBottledDrink(type);
+    if (townLots[lot].kind == LOT_BREWERY) return false;   // its bottles go on to the diners and supermarkets
     if (townLots[lot].kind == LOT_DAIRY) return type == ITEM_CHEESE;   // the pots' milk is the cheese's
     return true;
 }
@@ -1827,6 +1936,7 @@ int TownHayGrass(int x, int y, int z) {
 
 void TownNoteHarvest(int x, int y, int z) {
     int lot = TownLotAt(x, y, z);
+    if (lot >= 0 && townLots[lot].kind == LOT_BEET_FARM) { townBeetHarvests++; return; }   // no straw from beets
     if (lot < 0 || townLots[lot].kind != LOT_FARM) return;
     townHarvests++;
     // The wheat's stalks: one stack per harvest, for the farm's compost pile
@@ -1850,13 +1960,13 @@ void TownNoteHarvest(int x, int y, int z) {
 int TownFertilizeBelow(int x, int y, int z) {
     if (townLotHighWater == 0) return FERTILITY_LOW;
     int lot = TownLotAt(x, y, z);
-    return (lot >= 0 && townLots[lot].kind == LOT_FARM) ? 255 - FERTILIZE_AMOUNT + 1 : FERTILITY_LOW;
+    return (lot >= 0 && TownIsFarm(townLots[lot].kind)) ? 255 - FERTILIZE_AMOUNT + 1 : FERTILITY_LOW;
 }
 
 void TownNoteCompost(int x, int y, int z) {
     if (townLotHighWater == 0) return;
     int lot = TownLotAt(x, y, z);
-    if (lot >= 0 && townLots[lot].kind == LOT_FARM) townComposted++;
+    if (lot >= 0 && TownIsFarm(townLots[lot].kind)) townComposted++;
 }
 
 // ---------------------------------------------------------------------------
@@ -1909,7 +2019,7 @@ bool TownMayCraftAt(int workshopIdx, int moverIdx) {
 float TownWeedFactor(int x, int y, int z) {
     if (townLotHighWater == 0) return 1.0f;
     int lot = TownLotAt(x, y, z);
-    return (lot >= 0 && townLots[lot].kind == LOT_FARM) ? townWeedRate : 1.0f;
+    return (lot >= 0 && TownIsFarm(townLots[lot].kind)) ? townWeedRate : 1.0f;
 }
 
 float TownMeetingPlace(int moverIdx, int x, int y, int z) {
@@ -2069,6 +2179,13 @@ void TownTick(float dt) {
                 if (w->active && w->type == WORKSHOP_TAILOR && w->billCount > 0 && w->bills[0].mode == BILL_DO_UNTIL_X)
                     w->bills[0].targetCount = townShoesTarget;
             }
+        if (L->kind == LOT_BREWERY)
+            for (int i = 0; i < L->wsCount; i++) {
+                Workshop* w = &workshops[L->ws[i]];
+                if (!w->active || w->type != WORKSHOP_BREWING_VAT || w->billCount == 0 || w->bills[0].mode != BILL_DO_UNTIL_X) continue;
+                int r = w->bills[0].recipeIdx;
+                w->bills[0].targetCount = r >= 0 && brewingVatRecipes[r].outputType == ITEM_COLA ? townColaTarget : townBeerTarget;
+            }
         if (L->kind == LOT_DAIRY)
             for (int i = 0; i < L->wsCount; i++) {
                 Workshop* w = &workshops[L->ws[i]];
@@ -2105,7 +2222,7 @@ void TownTick(float dt) {
                 stockpiles[sp].allowedTypes[ITEM_BREAD] != meatAround)
                 SetStockpileFilter(sp, ITEM_BREAD, meatAround);
         }
-        if (L->kind == LOT_FARM && townIrrigation)
+        if (TownIsFarm(L->kind) && townIrrigation)
             for (int y = L->y1; y <= L->y2; y++)
                 for (int x = L->x1; x <= L->x2; x++)
                     if (FARM(x, y, L->z).tilled && L->z > 0) SoilWetAtLeast(x, y, L->z - 1, WATER_POUR_MOISTURE);   // the soil below the farm cell

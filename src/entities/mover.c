@@ -4,6 +4,7 @@
 #include "money.h"
 #include "social.h"
 #include "shoes.h"
+#include "bottles.h"
 #include "inventory.h"
 #include "trains.h"
 #include "elevators.h"
@@ -1276,6 +1277,7 @@ void ClearMovers(void) {
     SocialResetAll();
     MealMemoryResetAll();
     ShoesResetAll();
+    BottlesResetAll();
     ClearNotices();
     ClearTalks();
     ClearRelations();

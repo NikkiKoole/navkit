@@ -44,6 +44,8 @@ typedef enum {            // append only: saves store the number
                           // sits at it, up to duration; alone it leaves after SOCIALISE_ALONE_GH;
                           // put aside for any need a free mover would see to, then taken up again
     ACT_PUT_ON_SHOES,     // the pair this queue picked up goes on the mover's feet (shoes.h)
+    ACT_DRINK,            // the drink in hand (a bottle this queue picked up), drinkingDurationGH,
+                          // where the mover is; its empty bottle is set down (bottles.h)
     ACT_TYPE_COUNT
 } ActionType;
 
@@ -124,6 +126,9 @@ static inline MoverAction ActSit(int f, bool optional) {
 }
 static inline MoverAction ActEatHeld(void) {
     return (MoverAction){ .type = ACT_EAT, .targetKind = ATGT_NONE, .target = -1 };
+}
+static inline MoverAction ActDrinkHeld(void) {
+    return (MoverAction){ .type = ACT_DRINK, .targetKind = ATGT_NONE, .target = -1, .optional = 1 };
 }
 static inline MoverAction ActLinger(float maxGameSeconds) {
     return (MoverAction){ .type = ACT_LINGER, .duration = maxGameSeconds, .target = -1, .optional = 1 };

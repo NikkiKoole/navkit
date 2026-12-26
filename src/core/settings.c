@@ -28,6 +28,7 @@
 #include "../entities/elevators.h"
 #include "../entities/ladders.h"
 #include "../entities/tool_quality.h"
+#include "../entities/bottles.h"
 #include "../world/pathfinding.h"
 #include "../world/biome.h"
 #include "../simulation/trees.h"
@@ -843,6 +844,16 @@ static const Setting settings[] = {
       "Town: diners make burgers (a loaf and a cooked meat each) until this many are in stores. Burgers keep two days on the diner's chilled shelf.", NULL),
     SET_FLOAT("sameMealFarther", "Fancy something else", "Entities/Movers/Needs", sameMealFarther, 0.1f, 1.0f, 5.0f,
       "Food a person ate the last two meals counts this many times farther in their food search: they take something else when there is something else. 1 = off. (The third meal of the same food running is a mood: 'Same food again'.)", NULL),
+    SET_INT("townBeerTarget", "Beer in stores", "Town", townBeerTarget, 1.0f, 0, 200,
+      "Town: a brewery's beer vat brews (6 empty bottles, 3 wheat and the tap's water: 12 h) until this many bottles of beer are in stores. People drink beer after dark.", NULL),
+    SET_INT("townColaTarget", "Cola in stores", "Town", townColaTarget, 1.0f, 0, 200,
+      "Town: a brewery's cola vat brews (6 empty bottles, 2 sugar beet and the tap's water: 4 h) until this many bottles of cola are in stores. People drink cola while it's light.", NULL),
+    SET_INT("townBottleCrate", "Starter crate of bottles", "Town", townBottleCrate, 1.0f, 0, 60,
+      "Town: empty glass bottles a new brewery starts with. They go round: drunk, set down, carried back to the rack, refilled.", NULL),
+    SET_FLOAT("bottleTreatGap", "Hours between bottles", "Town", bottleTreatGapGH, 0.5f, 0.0f, 48.0f,
+      "Town: a person takes a beer or cola at most once in this many game hours (a treat, not their water).", NULL),
+    SET_INT("bottleWalk", "Walk to a bottle (cells)", "Town", bottleWalkCells, 1.0f, 0, 64,
+      "Town: a thirsty person takes a beer or cola from a shelf within this many cells instead of the tap (at the diner they take one with a meal anyway).", NULL),
     SET_INT("townShoesTarget", "Shoes on the shelf", "Town", townShoesTarget, 1.0f, 0, 100,
       "Town: a tannery's cobbler makes shoes (a leather, two pairs) until this many pairs are in stores.", NULL),
     SET_FLOAT("shoeLife", "Shoe life (cells)", "Town", shoeLifeCells, 1000.0f, 1000.0f, 200000.0f,

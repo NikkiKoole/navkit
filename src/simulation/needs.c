@@ -38,6 +38,7 @@
 #include "../world/designations.h"
 #include "../core/time.h"
 #include "../entities/town.h"
+#include "../entities/bottles.h"
 #include "../world/pipes.h"
 #include <math.h>
 #include <limits.h>
@@ -591,6 +592,7 @@ static int FindBestDrinkableItem(int moverIdx, float x, float y, int z) {
         if (!NeedItemReachable(i)) continue;
         if (!MoverCanAfford(moverIdx, i)) continue;
         if (!NeedMayTakeItem(moverIdx, i)) continue;   // someone else's (places.h)
+        if (!BottleDrinkOk(moverIdx, i, true)) continue;   // a town's beer and cola: a treat now and then, near by
 
         float hydration = GetItemHydration(items[i].type);
         float dx = items[i].x - x;
@@ -896,6 +898,7 @@ static void BinCandidate(int i, float distSq, void* user) {
 }
 
 int FindTrashBinFor(int moverIdx, ItemType trash) {
+    if (trash == ITEM_EMPTY_BOTTLE) return -1;   // reusable: set down for the haulers to take back (bottles.h)
     const Mover* m = &movers[moverIdx];
     int radius = trashBinWalkCells;
     if (MoverHasTrait(m, TRAIT_TIDY)) radius *= 2;
@@ -930,6 +933,7 @@ static void LetGoOfTrash(Mover* m, int moverIdx, int bin) {
     if (t <= ITEM_NONE || t >= ITEM_TYPE_COUNT) return;
     int it = SpawnItem(m->x, m->y, m->z, t);
     if (it < 0) return;
+    if (t == ITEM_EMPTY_BOTTLE) BottleNoteDropped();
     if (bin >= 0 && ContainerHasRoomFor(bin, t, items[it].material)) {
         PutItemInContainer(it, bin);
         EventLog("Mover %d put %s in bin %d", moverIdx, ItemName(t), bin);
@@ -1193,6 +1197,29 @@ void MoverEatItem(Mover* m, int moverIdx, int ti) {
 
     TakeLeftover(m, moverIdx, foodType);
     LeaveLeftovers(m, moverIdx, foodType, need);
+    GetRidOfTrash(m, moverIdx);
+}
+
+// Drink one unit of item ti where it is: thirst, mood (a good drink, a hot one, a bottle's own:
+// bottles.h), what it leaves (a can, an empty bottle), trash
+void MoverDrinkItem(Mover* m, int moverIdx, int ti) {
+    float hydration = GetItemHydration(items[ti].type);
+    m->thirst += hydration;
+    if (m->thirst > 1.0f) m->thirst = 1.0f;
+    EventLog("Mover %d drank item %d (%s), thirst=%.0f%%", moverIdx, ti, ItemName(items[ti].type), m->thirst * 100.0f);
+    // Mood: drink quality moodlet
+    if (IsGoodDrink(items[ti].type)) AddMoodlet(m, MOODLET_DRANK_GOOD);
+    if (items[ti].temperature >= 40.0f) AddMoodlet(m, MOODLET_HOT_MEAL);
+    ItemType drinkType = items[ti].type;
+    BottleDrunk(moverIdx, drinkType);
+    if (items[ti].stackCount > 1) {
+        items[ti].stackCount--;
+        ReleaseItemReservation(ti);  // rest of the stack is free again (see eating)
+    } else {
+        DeleteItem(ti);
+    }
+
+    TakeLeftover(m, moverIdx, drinkType);
     GetRidOfTrash(m, moverIdx);
 }
 
@@ -1719,26 +1746,7 @@ static void ProcessFreetimeState(Mover* m, int moverIdx) {
             m->timeWithoutProgress = 0.0f;
 
             m->needProgress += gameDeltaTime;
-            if (m->needProgress >= GameHoursToGameSeconds(balance.drinkingDurationGH)) {
-                // Consume drink: restore thirst, delete item
-                float hydration = GetItemHydration(items[ti].type);
-                m->thirst += hydration;
-                if (m->thirst > 1.0f) m->thirst = 1.0f;
-                EventLog("Mover %d drank item %d (%s), thirst=%.0f%%", moverIdx, ti, ItemName(items[ti].type), m->thirst * 100.0f);
-                // Mood: drink quality moodlet
-                if (IsGoodDrink(items[ti].type)) AddMoodlet(m, MOODLET_DRANK_GOOD);
-                if (items[ti].temperature >= 40.0f) AddMoodlet(m, MOODLET_HOT_MEAL);
-                ItemType drinkType = items[ti].type;
-                if (items[ti].stackCount > 1) {
-                    items[ti].stackCount--;
-                    ReleaseItemReservation(ti);  // rest of the stack is free again (see eating)
-                } else {
-                    DeleteItem(ti);
-                }
-
-                TakeLeftover(m, moverIdx, drinkType);
-                GetRidOfTrash(m, moverIdx);
-            }
+            if (m->needProgress >= GameHoursToGameSeconds(balance.drinkingDurationGH)) MoverDrinkItem(m, moverIdx, ti);
             break;
         }
 

@@ -29,6 +29,7 @@
 #include <stdarg.h>
 #include "../simulation/floordirt.h"
 #include "shoes.h"
+#include "bottles.h"
 
 MoverQueue moverQueues[MAX_MOVERS];
 bool sitToEat = true;
@@ -120,6 +121,16 @@ void QueueEnd(int moverIdx) {
     WideRideCancel(moverIdx);   // out of a stop's line, or off a cart (widetrack.h)
     if (q->seat >= 0) ReleaseFurniture(q->seat, moverIdx);
     QReleaseQueueItems(moverIdx);
+    // A bottle it took for the table and never drank goes down here (nothing drinks from the hands:
+    // it would hold it for good); a hauler takes it back to a shelf
+    for (int s = 0; s < q->count; s++) {
+        if (q->steps[s].type != ACT_DRINK) continue;
+        for (int h = 0; h < 2; h++) {
+            int it = movers[moverIdx].hands[h];
+            if (it >= 0 && it < MAX_ITEMS && items[it].active && ItemIsBottledDrink(items[it].type)) MoverDropHand(moverIdx, h);
+        }
+        break;
+    }
     Mover* m = &movers[moverIdx];
     if (m->freetimeState == FREETIME_QUEUE) m->freetimeState = FREETIME_NONE;
     m->needTarget = -1;
@@ -243,10 +254,37 @@ static void QLetGoOfHeld(int moverIdx, int it) {
     MoverRecalcCarried(moverIdx);
 }
 
+// The first thing in the mover's hands that is food (edible) or a drink, -1 none
+static int QHeldOfKind(int moverIdx, bool food) {
+    for (int h = 0; h < 2; h++) {
+        int it = movers[moverIdx].hands[h];
+        if (!QItemValid(it)) continue;
+        if (food ? ItemIsEdible(items[it].type) : (ItemIsDrinkable(items[it].type) != 0)) return it;
+    }
+    return -1;
+}
+
+// What eating or drinking left (a wrapper, a can, an empty bottle) goes away next, as steps of this
+// queue (a follow-up, as a sim puts its plate away): after lingering at the table, before what was
+// queued after. No room in the queue: dropped here.
+static void QTrashFollowUp(int moverIdx) {
+    MoverQueue* q = &moverQueues[moverIdx];
+    if (!MoverHasTrash(moverIdx)) return;
+    int pos = q->current + 1;
+    while (pos < q->count && q->steps[pos].type == ACT_LINGER) pos++;
+    int bin = FindTrashBinFor(moverIdx, MoverTrashType(moverIdx));
+    MoverAction follow[2];
+    int n = 0;
+    if (bin >= 0) { follow[n++] = ActWalkToItem(bin, true); follow[n++] = ActPutTrashIn(bin); }
+    else follow[n++] = ActDropTrash();
+    if (!QueueInsert(moverIdx, pos, follow, n)) MoverThrowTrash(moverIdx, -1);   // queue full: drop it
+}
+
 static StepResult QStepEat(int moverIdx, MoverAction* a) {
     MoverQueue* q = &moverQueues[moverIdx];
     Mover* m = &movers[moverIdx];
     int it = a->target >= 0 ? a->target : q->heldItem;
+    if (QItemValid(it) && a->target < 0 && !ItemIsEdible(items[it].type)) it = QHeldOfKind(moverIdx, true);   // picked up a drink after the food
     if (!QItemValid(it)) return STEP_FAILED;
     m->timeWithoutProgress = 0.0f;   // still on purpose
     a->progress += gameDeltaTime;
@@ -260,18 +298,26 @@ static StepResult QStepEat(int moverIdx, MoverAction* a) {
     m->needTarget = -1;
     QStopWalking(m);
     if (q->heldItem == it) q->heldItem = -1;
-    // What it left (a wrapper, a can) goes away next, as steps of this queue (a follow-up, as a
-    // sim puts its plate away): after lingering at the table, before what was queued after
-    if (MoverHasTrash(moverIdx)) {
-        int pos = q->current + 1;
-        while (pos < q->count && q->steps[pos].type == ACT_LINGER) pos++;
-        int bin = FindTrashBinFor(moverIdx, MoverTrashType(moverIdx));
-        MoverAction follow[2];
-        int n = 0;
-        if (bin >= 0) { follow[n++] = ActWalkToItem(bin, true); follow[n++] = ActPutTrashIn(bin); }
-        else follow[n++] = ActDropTrash();
-        if (!QueueInsert(moverIdx, pos, follow, n)) MoverThrowTrash(moverIdx, -1);   // queue full: drop it
-    }
+    QTrashFollowUp(moverIdx);
+    return STEP_DONE;
+}
+
+static StepResult QStepDrink(int moverIdx, MoverAction* a) {
+    MoverQueue* q = &moverQueues[moverIdx];
+    Mover* m = &movers[moverIdx];
+    int it = QHeldOfKind(moverIdx, false);
+    if (it < 0) return STEP_FAILED;
+    m->timeWithoutProgress = 0.0f;   // still on purpose
+    a->progress += gameDeltaTime;
+    if (a->progress < GameHoursToGameSeconds(balance.drinkingDurationGH)) return STEP_RUNNING;
+    QLetGoOfHeld(moverIdx, it);
+    if (q->heldItem == it) q->heldItem = -1;
+    MoverDrinkItem(m, moverIdx, it);
+    // As eating: drinking ends with "get rid of the trash", which sets the freetime state
+    m->freetimeState = FREETIME_QUEUE;
+    m->needTarget = -1;
+    QStopWalking(m);
+    QTrashFollowUp(moverIdx);
     return STEP_DONE;
 }
 
@@ -543,7 +589,7 @@ void QueueResume(int moverIdx) {
     // A meal put aside (toilet, ...): back to the seat first, then eat / linger on
     if (q->seat >= 0 && q->current < q->count && QFurnitureValid(q->seat) &&
         (q->steps[q->current].type == ACT_EAT || q->steps[q->current].type == ACT_LINGER ||
-         q->steps[q->current].type == ACT_SOCIALISE) &&
+         q->steps[q->current].type == ACT_SOCIALISE || q->steps[q->current].type == ACT_DRINK) &&
         !QAtCell(&movers[moverIdx], furniture[q->seat].x, furniture[q->seat].y, furniture[q->seat].z)) {
         MoverAction back[2] = { ActWalkToFurniture(q->seat, true), ActSit(q->seat, true) };
         QueueInsert(moverIdx, q->current, back, 2);
@@ -594,6 +640,7 @@ void QueueTick(int moverIdx) {
             case ACT_TIDY:         r = QStepTidy(moverIdx, a); break;
             case ACT_RIDE_WIDE:    r = QStepRideWide(moverIdx, a); break;
             case ACT_PUT_ON_SHOES: r = QStepPutOnShoes(moverIdx, a); break;
+            case ACT_DRINK:        r = QStepDrink(moverIdx, a); break;
             default: break;
         }
         if (r == STEP_RUNNING) return;
@@ -629,6 +676,7 @@ const char* QueueStepName(int moverIdx) {
         case ACT_CASH_IN:      return "Cashing in cans";
         case ACT_TIDY:         return "Tidying up";
         case ACT_PUT_ON_SHOES: return "Putting on new shoes";
+        case ACT_DRINK:        return "Drinking";
         case ACT_USE_FURNITURE: return TextFormat("Going to the %s", what);
         case ACT_RIDE_WIDE:
             switch (WideRideState(moverIdx)) {
@@ -665,6 +713,7 @@ static const char* StepLabel(const MoverAction* a) {
         case ACT_CASH_IN:      return "Cash in";
         case ACT_TIDY:         return "Tidy";
         case ACT_PUT_ON_SHOES: return "Shoes";
+        case ACT_DRINK:        return "Drink";
         case ACT_RIDE_WIDE:    return TextFormat("Ride %d>%d", a->target, a->pad);
         case ACT_USE_FURNITURE: return a->pad == NEED_USE_SLEEP ? "Sleep" : a->pad == NEED_USE_TOILET ? "Toilet" : "Drink";
         default:          return "?";
@@ -973,14 +1022,24 @@ bool QueueSitThenEat(int moverIdx, int foodItem) {
     int seat = QFindSeatNear(m);
     if (seat < 0) return false;
     QueueDrop(moverIdx);
+    bool meeting = TownMeetingPlace(moverIdx, furniture[seat].x, furniture[seat].y, furniture[seat].z) > 0.0f;
+    // A meal at the diner: a bottle from its drink shelf to the table too, in the other hand (bottles.h)
+    int drink = meeting && MoverFreeHands(moverIdx) >= 2
+              ? BottleForTable(moverIdx, TownLotAt(furniture[seat].x, furniture[seat].y, furniture[seat].z)) : -1;
     QueuePush(moverIdx, ActPickUp(foodItem, false));
+    if (drink >= 0) {
+        QueuePush(moverIdx, ActWalkToItem(drink, true));
+        QueuePush(moverIdx, ActPickUp(drink, true));
+        ReserveItem(drink, moverIdx);
+    }
     QueuePush(moverIdx, ActWalkToFurniture(seat, true));   // can't get there: eat where it stands
     QueuePush(moverIdx, ActSit(seat, true));
     QueuePush(moverIdx, ActEatHeld());
+    if (drink >= 0) QueuePush(moverIdx, ActDrinkHeld());
     // At a meeting place (a town's diner) it stays on a while after the meal: a quarter hour alone,
     // up to an hour in company. Lingering only while someone at its table still ate, the diner's
     // eaters sat alone: burgers go quickly and 10-18 a day seldom overlap (0.16 h of company a day)
-    if (dinerStay && TownMeetingPlace(moverIdx, furniture[seat].x, furniture[seat].y, furniture[seat].z) > 0.0f)
+    if (dinerStay && meeting)
         QueuePush(moverIdx, ActSocialiseAlone(GameHoursToGameSeconds(DINER_STAY_GH), DINER_STAY_ALONE_MIN));
     else
         QueuePush(moverIdx, ActLinger(GameHoursToGameSeconds(LINGER_MAX_GH)));   // company at the table

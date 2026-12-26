@@ -101,6 +101,11 @@ typedef enum {
     ITEM_CHEESE,         // A wedge of cheese from a pot's milk (a town dairy): keeps two months (milk 2 days)
     ITEM_MANURE,         // A cow pat: tame livestock drop one every livestockDungBites bites (animals.c); compostable
     ITEM_SHOES,          // A pair of leather shoes (a town tannery): put on, they are a number on the mover (shoes.h)
+    ITEM_BEET_SEEDS,     // Sugar beet seed (plantable; a town beet farm's)
+    ITEM_SUGAR_BEET,     // A lifted sugar beet: the brewery boils it into cola syrup
+    ITEM_BEER,           // A bottle of beer (a town brewery: wheat, water); drunk, it leaves an empty bottle (bottles.h)
+    ITEM_COLA,           // A bottle of cola (a town brewery: sugar beet syrup, water); leaves an empty bottle
+    ITEM_EMPTY_BOTTLE,   // A reusable glass bottle: haulers take it back to a brewery's rack, washed and refilled
     ITEM_TYPE_COUNT    // Must be last - number of item types
 } ItemType;
 

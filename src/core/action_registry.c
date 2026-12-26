@@ -1592,6 +1592,32 @@ const ActionDef ACTION_REGISTRY[] = {
         .canErase = true
     },
     {
+        .action = ACTION_DRAW_LOT_BREWERY,
+        .hints = { "L-drag a brewery along a road: beer and cola in reusable bottles (a crate to start), for the diner and supermarket", "R-drag remove lots" },
+        .name = "BREWERY",
+        .barDisplayText = "Brewery",
+        .barKey = 'w',
+        .barUnderlinePos = 3,
+        .requiredMode = MODE_DRAW,
+        .requiredSubMode = SUBMODE_NONE,
+        .parentAction = ACTION_DRAW_TOWN,
+        .canDrag = true,
+        .canErase = true
+    },
+    {
+        .action = ACTION_DRAW_LOT_BEET_FARM,
+        .hints = { "L-drag a sugar beet farm along a road: beets for the brewery's cola", "R-drag remove lots" },
+        .name = "BEET_FARM",
+        .barDisplayText = "Beet Farm",
+        .barKey = 'e',
+        .barUnderlinePos = 1,
+        .requiredMode = MODE_DRAW,
+        .requiredSubMode = SUBMODE_NONE,
+        .parentAction = ACTION_DRAW_TOWN,
+        .canDrag = true,
+        .canErase = true
+    },
+    {
         .action = ACTION_DRAW_LOT_BUTCHER,
         .hints = { "L-drag a butcher along a road: the town culls its pastures past their keep, for meat", "R-drag remove lots" },
         .name = "BUTCHER",

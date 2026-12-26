@@ -28,6 +28,7 @@ bool MoverLyingIn(int moverIdx);   // resting, rested, staying in bed until it g
 // and the action queue's eat step (action_queue.c). The caller let go of it if it was held.
 struct Mover;
 void MoverEatItem(struct Mover* m, int moverIdx, int ti);
+void MoverDrinkItem(struct Mover* m, int moverIdx, int ti);   // one unit, where it is (the queue's ACT_DRINK too)
 // After eating or drinking: what was left (a wrapper, a can) to a bin, or dropped. Sets the
 // freetime state (NONE, or SEEKING_BIN): the action queue calls it when the queue is done.
 void MoverGetRidOfTrash(struct Mover* m, int moverIdx);

@@ -1082,6 +1082,22 @@ const ConstructionRecipe constructionRecipes[CONSTRUCTION_RECIPE_COUNT] = {
         .materialFromStage = -1,
         .materialFromSlot = -1,
     },
+    [CONSTRUCTION_WORKSHOP_BREWING_VAT] = {
+        .name = "Brewing Vat",
+        .buildCategory = BUILD_WORKSHOP,
+        .stageCount = 1,
+        .stages = {{
+            .inputs = {
+                { .alternatives = {{ .itemType = ITEM_PLANKS }}, .altCount = 1, .count = 4, .anyBuildingMat = false },
+                { .alternatives = {{ .itemType = ITEM_CORDAGE }}, .altCount = 1, .count = 1, .anyBuildingMat = false },
+            },
+            .inputCount = 2,
+            .buildTime = 4.0f,
+        }},
+        .resultMaterial = MAT_NONE,
+        .materialFromStage = -1,
+        .materialFromSlot = -1,
+    },
     [CONSTRUCTION_WORKSHOP_COUNTER] = {
         .name = "Counter",
         .buildCategory = BUILD_WORKSHOP,
@@ -1391,6 +1407,7 @@ int GetConstructionRecipeForWorkshopType(int workshopType) {
         case WORKSHOP_STOVE:       return CONSTRUCTION_WORKSHOP_STOVE;
         case WORKSHOP_COUNTER:     return CONSTRUCTION_WORKSHOP_COUNTER;
         case WORKSHOP_SMOKEHOUSE:  return CONSTRUCTION_WORKSHOP_SMOKEHOUSE;
+        case WORKSHOP_BREWING_VAT: return CONSTRUCTION_WORKSHOP_BREWING_VAT;
         default: return -1;
     }
 }

@@ -13,7 +13,8 @@
 // Use IF_MATERIAL_NAME for items that display their material (e.g. "Oak Log")
 #define MN IF_MATERIAL_NAME
 // GetItemHydration (item_defs.h) can't see the enum and uses these numbers
-_Static_assert(ITEM_WATER == 61 && ITEM_HERBAL_TEA == 62 && ITEM_BERRY_JUICE == 63 && ITEM_SODA == 73 && ITEM_MILK == 87,
+_Static_assert(ITEM_WATER == 61 && ITEM_HERBAL_TEA == 62 && ITEM_BERRY_JUICE == 63 && ITEM_SODA == 73 && ITEM_MILK == 87 &&
+               ITEM_BEER == 95 && ITEM_COLA == 96,
                "update GetItemHydration in item_defs.h");
 _Static_assert(ITEM_GRASS_TUNIC == 57 && ITEM_LEATHER_COAT == 60 && ITEM_POCKET_JACKET == 78,
                "update GetClothingCoolingReduction in item_defs.h");
@@ -28,7 +29,7 @@ static const float itemVolumeL[ITEM_TYPE_COUNT] = {
     [ITEM_SANDWICH] = 0.4f, [ITEM_BREAD] = 1.0f, [ITEM_SHARP_STONE] = 0.3f,
     [ITEM_SHORT_STRING] = 0.2f, [ITEM_CORDAGE] = 0.5f, [ITEM_STICKS] = 1.5f,
     [ITEM_LEAVES] = 3.0f, [ITEM_GRASS] = 3.0f, [ITEM_DRIED_GRASS] = 3.0f, [ITEM_STRAW] = 3.0f,   // light but bulky
-    [ITEM_MILK] = 0.5f,
+    [ITEM_MILK] = 0.5f, [ITEM_BEER] = 0.5f, [ITEM_COLA] = 0.5f, [ITEM_EMPTY_BOTTLE] = 0.5f,
 };
 
 // Price in whole coins at a shop (money.h; 0 = free). A first guess for the city goods; the
@@ -99,6 +100,12 @@ const ItemDef itemDefs[ITEM_TYPE_COUNT] = {
     [ITEM_COMPOST]      = { "Compost",      SPRITE_finish_messy, IF_STACKABLE, 10, MAT_NONE, 1.0f, 0.0f, 0.0f },
     [ITEM_MANURE]       = { "Manure",       SPRITE_dirt,         IF_STACKABLE, 10, MAT_NONE, 2.0f, 0.0f, 0.0f },
     [ITEM_SHOES]        = { "Shoes",        SPRITE_grass_trampled, IF_STACKABLE, 10, MAT_NONE, 0.8f, 0.0f, 0.0f },
+    [ITEM_BEET_SEEDS]   = { "Beet Seeds",   SPRITE_division,     IF_STACKABLE, 20, MAT_NONE, 0.1f, 0.0f, 0.0f },
+    [ITEM_SUGAR_BEET]   = { "Sugar Beet",   SPRITE_loose_rock,   IF_STACKABLE, 20, MAT_NONE, 1.0f, 0.0f, 0.0f },
+    // Bottled: they keep
+    [ITEM_BEER]         = { "Beer",         SPRITE_glass,        IF_STACKABLE | IF_DRINKABLE, 10, MAT_NONE, 0.8f, 0.0f, 0.0f },
+    [ITEM_COLA]         = { "Cola",         SPRITE_glass,        IF_STACKABLE | IF_DRINKABLE, 10, MAT_NONE, 0.8f, 0.0f, 0.0f },
+    [ITEM_EMPTY_BOTTLE] = { "Empty Bottle", SPRITE_glass,        IF_STACKABLE, 10, MAT_NONE, 0.4f, 0.0f, 0.0f },
     [ITEM_WHEAT_SEEDS]  = { "Wheat Seeds",  SPRITE_division,     IF_STACKABLE, 20, MAT_NONE, 0.1f, 0.0f, 0.0f },
     [ITEM_LENTIL_SEEDS] = { "Lentil Seeds", SPRITE_division,     IF_STACKABLE, 20, MAT_NONE, 0.1f, 0.0f, 0.0f },
     [ITEM_FLAX_SEEDS]   = { "Flax Seeds",   SPRITE_division,     IF_STACKABLE, 20, MAT_NONE, 0.1f, 0.0f, 0.0f },

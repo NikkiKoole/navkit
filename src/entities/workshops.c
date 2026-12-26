@@ -216,6 +216,15 @@ Recipe smokehouseRecipes[] = {
     { "Smoke Meat Batch", ITEM_RAW_MEAT, 12, ITEM_STRAW, 2, ITEM_NONE, 0, ITEM_SMOKED_MEAT, 12, ITEM_NONE, 0, 0.25f, 6.0f, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, 0, 0 },
 };
 
+// Brewing vat recipes: 1x1, a town brewery's (town.c). Semi-passive like the smokehouse: the brewer
+// washes the returned bottles and starts the batch (half an hour), then it brews by itself. Every
+// input is used (passiveAllInputs): the bottles first (a batch waits for them), the grain or beets
+// second; the water from a tap beside the vat.
+Recipe brewingVatRecipes[] = {
+    { "Brew Beer", ITEM_EMPTY_BOTTLE, 6, ITEM_WHEAT, 3, ITEM_NONE, 0, ITEM_BEER, 6, ITEM_NONE, 0, 0.5f, 12.0f, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, CAP_WATER_SOURCE, 3 },
+    { "Brew Cola", ITEM_EMPTY_BOTTLE, 6, ITEM_SUGAR_BEET, 2, ITEM_NONE, 0, ITEM_COLA, 6, ITEM_NONE, 0, 0.5f, 4.0f, MAT_MATCH_ANY, MAT_NONE, 0, ITEM_MATCH_EXACT, 0, 0, CAP_WATER_SOURCE, 3 },
+};
+
 // Workshop definitions table (consolidates templates, recipes, and metadata)
 const WorkshopDef workshopDefs[WORKSHOP_TYPE_COUNT] = {
     [WORKSHOP_STONECUTTER] = {
@@ -436,6 +445,18 @@ const WorkshopDef workshopDefs[WORKSHOP_TYPE_COUNT] = {
         .recipeCount = sizeof(smokehouseRecipes) / sizeof(smokehouseRecipes[0]),
         .passive = true   // semi-passive: lit, then it smokes by itself
     },
+    [WORKSHOP_BREWING_VAT] = {
+        .type = WORKSHOP_BREWING_VAT,
+        .name = "BREWING_VAT",
+        .displayName = "Brewing Vat",
+        .width = 1,
+        .height = 1,
+        .template = "X",
+        .recipes = brewingVatRecipes,
+        .recipeCount = sizeof(brewingVatRecipes) / sizeof(brewingVatRecipes[0]),
+        .passive = true,   // semi-passive: started, then it brews by itself
+        .passiveAllInputs = true
+    },
     [WORKSHOP_COUNTER] = {
         .type = WORKSHOP_COUNTER,
         .name = "COUNTER",
@@ -634,6 +655,41 @@ bool RecipeInputMatches(const Recipe* recipe, const Item* item) {
         default:
             return true;
     }
+}
+
+int PassiveInputSlots(const Workshop* ws) {
+    return workshopDefs[ws->type].passiveAllInputs ? 3 : 1;
+}
+
+int RecipeSlotCount(const Recipe* recipe, int slot) {
+    if (slot == 0) return recipe->inputCount;
+    if (slot == 1) return recipe->inputType2 != ITEM_NONE ? recipe->inputCount2 : 0;
+    return recipe->inputType3 != ITEM_NONE ? recipe->inputCount3 : 0;
+}
+
+bool RecipeSlotMatches(const Recipe* recipe, int slot, const Item* item) {
+    if (slot == 0) return RecipeInputMatches(recipe, item);
+    ItemType t = slot == 1 ? recipe->inputType2 : recipe->inputType3;
+    return t != ITEM_NONE && item->type == t;
+}
+
+int WorkshopSlotUnitsOnTile(const Workshop* ws, const Recipe* recipe, int slot) {
+    int n = 0;
+    for (int i = 0; i < itemHighWaterMark; i++) {
+        const Item* item = &items[i];
+        if (!item->active || item->state != ITEM_ON_GROUND || (int)item->z != ws->z) continue;
+        if ((int)(item->x / CELL_SIZE) != ws->workTileX || (int)(item->y / CELL_SIZE) != ws->workTileY) continue;
+        if (RecipeSlotMatches(recipe, slot, item)) n += item->stackCount;
+    }
+    return n;
+}
+
+bool WorkshopHasPassiveInputs(const Workshop* ws, const Recipe* recipe) {
+    for (int slot = 0; slot < PassiveInputSlots(ws); slot++) {
+        int want = RecipeSlotCount(recipe, slot);
+        if (want > 0 && WorkshopSlotUnitsOnTile(ws, recipe, slot) < want) return false;
+    }
+    return true;
 }
 
 void ClearWorkshops(void) {
@@ -1055,6 +1111,8 @@ void PassiveWorkshopsTick(float dt) {
             inputCount += item->stackCount;
             if (inputCount >= recipe->inputCount) break;
         }
+        if (inputCount >= recipe->inputCount && PassiveInputSlots(ws) > 1 && !WorkshopHasPassiveInputs(ws, recipe))
+            inputCount = 0;   // the second or third input isn't all there yet
 
         if (inputCount < recipe->inputCount) {
             // Not enough input — stall (don't reset progress)
@@ -1113,6 +1171,17 @@ void PassiveWorkshopsTick(float dt) {
                     SplitStack(i, item->stackCount - remaining);
                     remaining = 0;
                     DeleteItem(i);
+                }
+            }
+            for (int slot = 1; slot < PassiveInputSlots(ws); slot++) {
+                int left = RecipeSlotCount(recipe, slot);
+                for (int i = 0; i < itemHighWaterMark && left > 0; i++) {
+                    Item* item = &items[i];
+                    if (!item->active || item->state != ITEM_ON_GROUND || (int)item->z != ws->z) continue;
+                    if ((int)(item->x / CELL_SIZE) != ws->workTileX || (int)(item->y / CELL_SIZE) != ws->workTileY) continue;
+                    if (!RecipeSlotMatches(recipe, slot, item)) continue;
+                    if (item->stackCount <= left) { left -= item->stackCount; DeleteItem(i); }
+                    else { SplitStack(i, item->stackCount - left); left = 0; DeleteItem(i); }
                 }
             }
 

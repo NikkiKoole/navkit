@@ -12,6 +12,7 @@ typedef enum {
     CROP_WHEAT,
     CROP_LENTILS,
     CROP_FLAX,
+    CROP_SUGAR_BEET,   // appended (farm cells store the number): a town beet farm's, for the brewery's cola
     CROP_TYPE_COUNT
 } CropType;
 
@@ -76,6 +77,7 @@ extern int farmActiveCells;  // count of tilled cells (for sim tick skipping)
 #define WHEAT_GROWTH_GH     72.0f
 #define LENTIL_GROWTH_GH    48.0f
 #define FLAX_GROWTH_GH      60.0f
+#define SUGAR_BEET_GROWTH_GH 84.0f
 
 // Temperature thresholds (Celsius)
 #define CROP_FREEZE_TEMP    0.0f
@@ -88,6 +90,7 @@ extern int farmActiveCells;  // count of tilled cells (for sim tick skipping)
 #define WHEAT_FERTILITY_DELTA   -20
 #define LENTIL_FERTILITY_DELTA   60
 #define FLAX_FERTILITY_DELTA    -15
+#define SUGAR_BEET_FERTILITY_DELTA -25   // a hungry root crop
 
 // Initialize / clear
 void InitFarming(void);

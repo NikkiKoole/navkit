@@ -38,6 +38,7 @@
 #include "../entities/chase.h"
 #include "../entities/activity.h"
 #include "../entities/town.h"
+#include "../entities/bottles.h"
 #include "../entities/action_queue.h"
 #include "../entities/throwing.h"
 #include "../entities/places.h"
@@ -67,6 +68,8 @@ typedef struct {
     bool burgerWrappers;   // items.h: the town game turns it off
     bool tempSpoilage;     // items.h: the town game turns it on
     int townMeatTarget, townBurgerTarget, townSmokedTarget, townCheeseTarget, townSandwichTarget, townShoesTarget;   // town.c: town scenarios set them
+    int townBeerTarget, townColaTarget, townBottleCrate, bottleWalkCells;   // town.c, bottles.c
+    float bottleTreatGapGH;
 } ScenarioSettings;
 
 static ScenarioSettings savedSettings;
@@ -96,7 +99,8 @@ static void SnapshotOrRestoreSettings(void) {
                                            animalRespawnEnabled,
                                            baseSurfaceTemp, seasonalAmplitude, diurnalAmplitude, ambientSurfaceTemp, cloudRain, weatherEnabled,
                                            visitsPerDay, visitStayMinHours, visitStayMaxHours, burgerWrappers, tempSpoilage,
-                                           townMeatTarget, townBurgerTarget, townSmokedTarget, townCheeseTarget, townSandwichTarget, townShoesTarget};
+                                           townMeatTarget, townBurgerTarget, townSmokedTarget, townCheeseTarget, townSandwichTarget, townShoesTarget,
+                                           townBeerTarget, townColaTarget, townBottleCrate, bottleWalkCells, bottleTreatGapGH};
         haveSavedSettings = true;
         return;
     }
@@ -140,6 +144,11 @@ static void SnapshotOrRestoreSettings(void) {
     townCheeseTarget = savedSettings.townCheeseTarget;
     townSandwichTarget = savedSettings.townSandwichTarget;
     townShoesTarget = savedSettings.townShoesTarget;
+    townBeerTarget = savedSettings.townBeerTarget;
+    townColaTarget = savedSettings.townColaTarget;
+    townBottleCrate = savedSettings.townBottleCrate;
+    bottleWalkCells = savedSettings.bottleWalkCells;
+    bottleTreatGapGH = savedSettings.bottleTreatGapGH;
 }
 
 // The startup map: 32x32x16, z=0 natural dirt with tall grass, air above (walk on z=1).
@@ -5726,6 +5735,140 @@ static bool TownDairyCheck(char* why, int whyLen) {
     return true;
 }
 
+// townbrewery: the brewery, the beet farm and the bottle loop (gameplay/autarky-chains.md "Brewery,
+// sugar beet and the bottle loop"). A row along the road: a supermarket between two homes, a diner,
+// a brewery, a beet farm with ripe beets, two homes. The brewery's rack is empty (no starter crate)
+// and its beer vat half way through a batch; the diner has burgers, and both shops colas on their
+// drink shelves. Eight hungry, thirsty people, a morning start: colas are drunk at the diner with a
+// meal and picked up at the supermarket, the empties are set down and carried back to the rack,
+// beets are lifted and go to the cola vat, and the cola vat brews from the bottles that came back.
+static int townBrewLot = -1, townBrewFarm = -1, townBrewDiner = -1, townBrewMarket = -1;
+static int TownBrewMade(ItemType type) {
+    if (townBrewLot < 0) return 0;
+    const TownLot* L = &townLots[townBrewLot];
+    int n = 0;
+    for (int i = 0; i < L->wsCount; i++) {
+        const Workshop* w = &workshops[L->ws[i]];
+        if (!w->active || w->type != WORKSHOP_BREWING_VAT || w->billCount == 0) continue;
+        const Recipe* r = &brewingVatRecipes[w->bills[0].recipeIdx];
+        if (r->outputType == type) n += w->bills[0].completedCount * r->outputCount;
+    }
+    return n;
+}
+static void TownBrewStock(int lot, ItemType type, int count) {
+    if (lot < 0) return;
+    const TownLot* L = &townLots[lot];
+    int cx = (L->x1 + L->x2) / 2, cy = (L->y1 + L->y2) / 2;   // dropped off in the middle: the haulers shelve it
+    int it = SpawnItem((cx + 0.5f) * CELL_SIZE, (cy + 0.5f) * CELL_SIZE, 1.0f, type);
+    if (it >= 0) items[it].stackCount = count;
+}
+static void SetupTownBrewery(void) {
+    hungerEnabled = thirstEnabled = true;
+    energyEnabled = bladderEnabled = false;
+    animalRespawnEnabled = false;
+    endlessMoverMode = false;
+    weatherEnabled = false;
+    burgerWrappers = false;
+    seasonalAmplitude = 0;
+    dayLength = 45.0f;                 // 3000 ticks are 27 game hours: a brew from returned bottles fits
+    dayNumber = 1;
+    timeOfDay = 6.0f;                  // a morning: colas by day
+    townBurgerTarget = 0;              // the diner's burgers are the ones it was given
+    townBeerTarget = 6;                // one batch (it is on the go): the bottles that come back are the cola's
+    townColaTarget = 30;               // more than the shelves hold: the cola vat brews whenever it has bottles
+    townBottleCrate = 0;               // every bottle the cola vat fills came back from a drinker
+    bottleTreatGapGH = 2.0f;           // a short day: more rounds
+    bottleWalkCells = 24;
+    TownAddRoad(0, 1, gridWidth - 1, 3, 1, NULL);
+    // Homes are handed out in lot order and jobs in mover order: the first two homes (east, by the
+    // brewery) house the workers, the last two (either side of the supermarket) the jobless
+    TownAddLot(LOT_HOME, 48, 4, 54, 9, 1, NULL);
+    TownAddLot(LOT_HOME, 55, 4, 61, 9, 1, NULL);
+    TownAddLot(LOT_HOME, 1, 4, 7, 9, 1, NULL);
+    TownAddLot(LOT_HOME, 15, 4, 21, 9, 1, NULL);
+    townBrewMarket = TownAddLot(LOT_MARKET, 8, 4, 14, 10, 1, NULL);
+    townBrewDiner = TownAddLot(LOT_DINER, 23, 4, 31, 11, 1, NULL);
+    townBrewLot = TownAddLot(LOT_BREWERY, 32, 4, 40, 10, 1, NULL);
+    townBrewFarm = TownAddLot(LOT_BEET_FARM, 41, 4, 46, 8, 1, NULL);   // a small field: one farmhand
+    if (townBrewMarket < 0 || townBrewDiner < 0 || townBrewLot < 0 || townBrewFarm < 0) return;
+    const TownLot* F = &townLots[townBrewFarm];
+    for (int y = F->y1; y <= F->y2; y++)
+        for (int x = F->x1; x <= F->x2; x++) {
+            if (!HasFarmDesignation(x, y, 1)) continue;
+            CancelDesignation(x, y, 1);   // tilled and grown already
+            FarmCell* fc = &FARM_MUT(x, y, 1);
+            fc->tilled = 1;
+            fc->fertility = 200;
+            fc->weedLevel = 0;
+            fc->desiredCropType = CROP_SUGAR_BEET;
+            fc->cropType = CROP_SUGAR_BEET;
+            fc->growthStage = CROP_STAGE_RIPE;
+            farmActiveCells++;
+        }
+    const TownLot* B = &townLots[townBrewLot];
+    for (int i = 0; i < B->wsCount; i++) {   // the beer vat: a batch half brewed
+        Workshop* w = &workshops[B->ws[i]];
+        if (!w->active || w->type != WORKSHOP_BREWING_VAT || w->billCount == 0) continue;
+        const Recipe* r = &brewingVatRecipes[w->bills[0].recipeIdx];
+        if (r->outputType != ITEM_BEER) continue;
+        float wx = (w->workTileX + 0.5f) * CELL_SIZE, wy = (w->workTileY + 0.5f) * CELL_SIZE;
+        int b = SpawnItem(wx, wy, 1.0f, ITEM_EMPTY_BOTTLE), g = SpawnItem(wx, wy, 1.0f, ITEM_WHEAT);
+        if (b >= 0) items[b].stackCount = r->inputCount;
+        if (g >= 0) items[g].stackCount = r->inputCount2;
+        w->passiveReady = true;
+        w->passiveBillIdx = 0;
+        w->passiveProgress = 0.5f;
+    }
+    TownBrewStock(townBrewDiner, ITEM_BURGER, 8);
+    TownBrewStock(townBrewDiner, ITEM_COLA, 10);   // its cola cell full: the supermarket keeps its own
+    TownBrewStock(townBrewMarket, ITEM_COLA, 10);
+    BuildEntrances();
+    BuildGraph();
+    InvalidateLighting(); InvalidateRooms();
+    for (int i = 0; i < 8; i++) {
+        SpawnMoverAt(3 + i * 7, 2, 1);
+        movers[moverCount - 1].hunger = 0.4f + 0.05f * (i % 3);
+        movers[moverCount - 1].thirst = 0.55f + 0.05f * (i % 4);
+    }
+    currentViewZ = 1;
+    AddMessage("Town brewery: a brewery with an empty rack, a beet farm, a diner and a supermarket with colas; bottles go round", GREEN);
+}
+
+static long TownBrewDrunk(BottlePlace at) { return bottlesDrunk[0][at] + bottlesDrunk[1][at]; }
+
+static void TownBrewPrintStats(void) {
+    if (townBrewLot < 0) { printf("Town brewery: a lot was refused\n"); return; }
+    printf("Town brewery: day %d %.1f h, %d beet harvests (%d beets), brewed %d beer + %d cola; drunk at the diner %ld, supermarket %ld, elsewhere %ld; empties %ld set down, %ld returned, %d out, %d at the brewery\n",
+           dayNumber, timeOfDay, townBeetHarvests, TownTotalStock(ITEM_SUGAR_BEET), TownBrewMade(ITEM_BEER), TownBrewMade(ITEM_COLA),
+           TownBrewDrunk(BOTTLE_AT_DINER), TownBrewDrunk(BOTTLE_AT_MARKET), TownBrewDrunk(BOTTLE_ELSEWHERE),
+           bottlesDropped, TownBottlesReturned(), TownBottlesOut(), TownLotStock(townBrewLot, ITEM_EMPTY_BOTTLE));
+    const TownLot* L = &townLots[townBrewLot];
+    for (int i = 0; i < L->wsCount; i++) {
+        const Workshop* w = &workshops[L->ws[i]];
+        if (!w->active || w->type != WORKSHOP_BREWING_VAT || w->billCount == 0) continue;
+        const Recipe* r = &brewingVatRecipes[w->bills[0].recipeIdx];
+        printf("  %s (stored %d, in town %d): bottles %d/%d, %s %d/%d, %s %.0f%%, batches %d%s\n", r->name,
+               CountItemsInStockpiles(r->outputType), TownTotalStock(r->outputType), WorkshopSlotUnitsOnTile(w, r, 0), r->inputCount,
+               ItemName(r->inputType2), WorkshopSlotUnitsOnTile(w, r, 1), r->inputCount2, w->passiveReady ? "brewing" : "not started",
+               w->passiveProgress * 100.0f, w->bills[0].completedCount, ShouldBillRun((Workshop*)w, (Bill*)&w->bills[0]) ? "" : " (bill won't run)");
+    }
+}
+
+static bool TownBrewCheck(char* why, int whyLen) {
+    if (townBrewLot < 0 || townBrewFarm < 0) { snprintf(why, (size_t)whyLen, "a lot was refused"); return false; }
+    if (townBeetHarvests < 1) { snprintf(why, (size_t)whyLen, "no sugar beet lifted"); return false; }
+    if (TownBrewDrunk(BOTTLE_AT_DINER) < 1) { snprintf(why, (size_t)whyLen, "nothing drunk at the diner"); return false; }
+    // (Supermarket drinks aren't required here: the diner's shelf ranks higher and pulls the colas
+    // over as it empties; test_town "town_brewery" picks one up at a supermarket)
+    if (TownBottlesReturned() < 6) { snprintf(why, (size_t)whyLen, "%ld bottles returned (want a batch's 6)", TownBottlesReturned()); return false; }
+    if (TownBrewMade(ITEM_BEER) < 6) { snprintf(why, (size_t)whyLen, "%d beer brewed (the batch on the go)", TownBrewMade(ITEM_BEER)); return false; }
+    // The rack started empty: every cola is a returned bottle refilled
+    if (TownBrewMade(ITEM_COLA) < 6) { snprintf(why, (size_t)whyLen, "%d cola brewed: no returned bottle refilled", TownBrewMade(ITEM_COLA)); return false; }
+    int v = RunStateAudit(false);
+    if (v != 0) { RunStateAudit(true); snprintf(why, (size_t)whyLen, "state audit: %d violations", v); return false; }
+    return true;
+}
+
 // ---------------------------------------------------------------------------
 // field: the field game's map (field_gen.c) as a scenario, for checks: settings fieldRelief and
 // fieldWater pick the kind. Prints the soils, plants, trees, water and walkable areas; the check
@@ -8441,6 +8584,8 @@ static const Scenario scenarios[] = {
                    NULL,        SetupTownSmoke, NULL, TownSmokePrintStats, TownSmokeCheck, 40, 24},
     {"towndairy", "Town: a pasture with cows giving milk and a dairy: its worker milks them into pots, cheese is made and eaten, nobody drinks the pots' milk (gameplay/autarky-chains.md)",
                    NULL,        SetupTownDairy, NULL, TownDairyPrintStats, TownDairyCheck, 44, 24},
+    {"townbrewery", "Town: a brewery with a crate of six bottles, a beet farm with ripe beets, a diner and a supermarket: colas drunk at both, empties carried back and refilled, beer and cola brewed (gameplay/autarky-chains.md)",
+                   NULL,        SetupTownBrewery, NULL, TownBrewPrintStats, TownBrewCheck, 64, 24},
     {"townbutcher", "Town: a pasture 3 head past its keep, a butcher and two homes: the town culls spare bulls then the oldest cow, while it wants meat (gameplay/autarky-chains.md)",
                    NULL,        SetupTownButcher, TownButcherTickStats, TownButcherPrintStats, TownButcherCheck, 44, 24},
     {"townhay", "Town: mid-autumn, a grazed-down pasture and a farm with ripe wheat: harvest straw goes to the pasture's hay store, the trough is filled from it (gameplay/autarky-chains.md)",

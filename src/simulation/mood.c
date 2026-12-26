@@ -61,6 +61,9 @@ const MoodletDef moodletDefs[MOODLET_TYPE_COUNT] = {
     [MOODLET_WORN_SHOES]        = { "Worn shoes",         -0.5f,  0.5f },  // refreshed while worn
     [MOODLET_BAREFOOT]          = { "Barefoot",           -1.5f,  0.5f },  // refreshed while barefoot
     [MOODLET_NEW_SHOES]         = { "New shoes",           1.0f, 48.0f },
+    [MOODLET_COLA]              = { "Had a cola",          1.0f,  4.0f },
+    [MOODLET_BEER]              = { "A beer after work",   1.0f,  6.0f },
+    [MOODLET_BEER_IN_COMPANY]   = { "A beer with company", 2.0f,  6.0f },
 };
 
 // --- Trait definitions ---

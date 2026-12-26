@@ -24,7 +24,7 @@
 typedef struct { int x1, y1, x2, y2, z; } TownRoad;   // z = the walking level on it
 
 // Saved as a number: append only. LOT_WORK is the bakery.
-typedef enum { LOT_HOME, LOT_WORK, LOT_MILL, LOT_FARM, LOT_GRANARY, LOT_BARRACKS, LOT_TOILETS, LOT_MARKET, LOT_PASTURE, LOT_BUTCHER, LOT_DINER, LOT_DAIRY, LOT_TANNERY, LOT_KIND_COUNT } LotKind;
+typedef enum { LOT_HOME, LOT_WORK, LOT_MILL, LOT_FARM, LOT_GRANARY, LOT_BARRACKS, LOT_TOILETS, LOT_MARKET, LOT_PASTURE, LOT_BUTCHER, LOT_DINER, LOT_DAIRY, LOT_TANNERY, LOT_BREWERY, LOT_BEET_FARM, LOT_KIND_COUNT } LotKind;
 // LOT_TOILETS: a public toilet building (workplaces have none: their staff walk there).
 // LOT_MARKET: a supermarket: bread shelves; while a town has one, every loaf goes there (home
 // fridges stop storing bread) and people pick theirs up there (free for now)
@@ -41,10 +41,16 @@ typedef enum { LOT_HOME, LOT_WORK, LOT_MILL, LOT_FARM, LOT_GRANARY, LOT_BARRACKS
 // LOT_TANNERY: tanning racks tan the butcher's hides into leather (a hide store left of the door),
 // a cobbler's bench makes shoes from it until townShoesTarget, a shoe shelf right of the door:
 // people whose shoes wear through come and take a pair (shoes.h).
+// LOT_BREWERY: brewing vats on the back wall either side of a tap (beer: bottles + wheat, until
+// townBeerTarget; cola: bottles + sugar beet, until townColaTarget), the empties rack left of the
+// door (starts with townBottleCrate bottles; drunk ones come back here), the drinks right of it,
+// on their way to the diners' and supermarkets' drink shelves (bottles.h).
+// LOT_BEET_FARM: a farm as LOT_FARM, sugar beet instead of wheat (its barn and seed store too).
 // LOT_DAIRY: clay pots on a chilled shelf left of the door; its worker takes one to a pasture's cow
 // that gives milk (after a calf) and brings it back full; counters along the back wall make cheese
 // from the milk until townCheeseTarget, a chilled cheese shelf right of the door (people pick it up).
-#define TownIsWorkplace(k) ((k) == LOT_WORK || (k) == LOT_MILL || (k) == LOT_FARM || (k) == LOT_PASTURE || (k) == LOT_BUTCHER || (k) == LOT_DINER || (k) == LOT_DAIRY || (k) == LOT_TANNERY)   // jobs, opening hours
+#define TownIsFarm(k) ((k) == LOT_FARM || (k) == LOT_BEET_FARM)   // a field: farm designations, a barn, seed, compost
+#define TownIsWorkplace(k) ((k) == LOT_WORK || (k) == LOT_MILL || TownIsFarm(k) || (k) == LOT_PASTURE || (k) == LOT_BUTCHER || (k) == LOT_DINER || (k) == LOT_DAIRY || (k) == LOT_TANNERY || (k) == LOT_BREWERY)   // jobs, opening hours
 #define TOWN_FARM_CELLS_PER_HAND 16   // a farmhand per 16 cells: at 24 (4 hands for a 93-cell field) the compost waited, spreading is the last farm job
 typedef enum { SIDE_N, SIDE_E, SIDE_S, SIDE_W } TownSide;
 
@@ -156,6 +162,10 @@ bool TownMakesFlour(void);                        // a town mill has ground flou
 bool TownMakesWheat(void);                        // a town farm has harvested
 extern int townImported[];                        // emergency imports per item type (not saved)
 extern int townShoesTarget;                       // setting: pairs of shoes a tannery makes up to
+extern int townBeerTarget;                        // setting: bottles of beer a brewery brews up to
+extern int townColaTarget;                        // setting: bottles of cola a brewery brews up to
+extern int townBeetHarvests;                      // sugar beet harvests on town beet farms (not saved)
+int TownFarmCrop(int lot);                        // the crop a town farm grows (CropType), CROP_NONE: not a farm
 extern int townCheeseTarget;                      // setting: cheese a dairy makes up to
 extern int townSmokedTarget;                      // setting: smoked meat the smokehouse makes up to
 extern int townBreadDays;                         // setting: days of bread the bakeries keep in stock

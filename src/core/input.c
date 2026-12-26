@@ -1042,10 +1042,11 @@ static void ExecuteCancelDigRoots(int x1, int y1, int x2, int y2, int z) {
 }
 
 static void ExecuteDesignateFarm(int x1, int y1, int x2, int y2, int z) {
-    // Map selectedMaterial to CropType (1=wheat, 2=lentils, 3=flax)
+    // Map selectedMaterial to CropType (1=wheat, 2=lentils, 3=flax, 4=sugar beet)
     CropType cropType = CROP_WHEAT;  // default
     if (selectedMaterial == 2) cropType = CROP_LENTILS;
     else if (selectedMaterial == 3) cropType = CROP_FLAX;
+    else if (selectedMaterial == 4) cropType = CROP_SUGAR_BEET;
 
     int count = 0;
     for (int dy = y1; dy <= y2; dy++) {
@@ -1065,7 +1066,7 @@ static void ExecuteDesignateFarm(int x1, int y1, int x2, int y2, int z) {
             }
         }
     }
-    static const char* cropNames[] = {"None", "Wheat", "Lentils", "Flax"};
+    static const char* cropNames[] = {"None", "Wheat", "Lentils", "Flax", "Sugar Beet"};
     if (count > 0) {
         AddMessage(TextFormat("Designated %d cell%s for %s", count, count > 1 ? "s" : "", cropNames[cropType]), GREEN);
     }
@@ -2345,6 +2346,8 @@ static const ToolHandler toolHandlers[] = {
     [ACTION_DRAW_LOT_DINER]     = {Tool_TownLot, Tool_TownRemoveLot, LOT_DINER, NULL},
     [ACTION_DRAW_LOT_DAIRY]     = {Tool_TownLot, Tool_TownRemoveLot, LOT_DAIRY, NULL},
     [ACTION_DRAW_LOT_TANNERY]   = {Tool_TownLot, Tool_TownRemoveLot, LOT_TANNERY, NULL},
+    [ACTION_DRAW_LOT_BREWERY]   = {Tool_TownLot, Tool_TownRemoveLot, LOT_BREWERY, NULL},
+    [ACTION_DRAW_LOT_BEET_FARM] = {Tool_TownLot, Tool_TownRemoveLot, LOT_BEET_FARM, NULL},
 
     // Work: designations and blueprints the movers carry out
     [ACTION_WORK_MINE]          = PAIR(ExecuteDesignateMine, ExecuteCancelMine),
@@ -2456,9 +2459,9 @@ static const ActionOption optMaterial = { .label = "Material", .style = OPT_NUMB
     .count = OptMaterialCount, .nameAt = OptMaterialName, .get = OptMaterialGet, .set = OptMaterialSet,
     .materialAt = OptMaterialAt };
 
-// Farm crop, keys 1-3 (selectedMaterial: 1 wheat, 2 lentils, 3 flax)
-static const char* const cropNames[] = { "Wheat", "Lentils", "Flax" };
-static int OptCropCount(int ctx) { (void)ctx; return 3; }
+// Farm crop, keys 1-4 (selectedMaterial: 1 wheat, 2 lentils, 3 flax, 4 sugar beet)
+static const char* const cropNames[] = { "Wheat", "Lentils", "Flax", "Sugar Beet" };
+static int OptCropCount(int ctx) { (void)ctx; return 4; }
 static const char* OptCropName(int ctx, int i) { (void)ctx; return cropNames[i]; }
 static const ActionOption optCrop = { .label = "Crop", .style = OPT_NUMBERED,
     .count = OptCropCount, .nameAt = OptCropName, .get = OptMaterialGet, .set = OptMaterialSet };

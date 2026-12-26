@@ -844,6 +844,7 @@ static void DrawCellGrid(void) {
                         case CROP_WHEAT:   cropTint = (Color){220, 190, 80, 200}; break;
                         case CROP_LENTILS: cropTint = (Color){60, 140, 60, 200}; break;
                         case CROP_FLAX:    cropTint = (Color){140, 180, 220, 200}; break;
+                        case CROP_SUGAR_BEET: cropTint = (Color){120, 170, 90, 200}; break;
                         default: break;
                     }
                     // Too dry or too wet for a while (stress): toward withered brown
@@ -1222,7 +1223,7 @@ static bool GroundMoistureColor(int x, int y, int zSoil, Color* out) {
 // Farm view: picking a farm tool colours the soil by how fertile it is (its mix's fertility):
 // poor rust, fair straw, good green, rich deep green. Tilled plots are left alone (their crops).
 static bool FarmSoilViewOn(void) {
-    return inputAction == ACTION_WORK_FARM || inputAction == ACTION_DRAW_LOT_FARM;
+    return inputAction == ACTION_WORK_FARM || inputAction == ACTION_DRAW_LOT_FARM || inputAction == ACTION_DRAW_LOT_BEET_FARM;
 }
 
 static Color FertilityColor(int f) {

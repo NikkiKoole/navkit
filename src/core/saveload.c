@@ -14,6 +14,7 @@ void RebuildPostLoadState(void);
 #include "../entities/town.h"
 #include "../entities/social.h"
 #include "../entities/shoes.h"
+#include "../entities/bottles.h"
 #include "../entities/places.h"
 #include "../world/mechanisms.h"
 #include "../entities/elevators.h"
@@ -885,7 +886,8 @@ void StockpilesLoad(FILE* f, int version, Stockpile* dst, bool* forSale, int* ti
                 sp->freeSlotCount = old.freeSlotCount; \
                 sp->rejectsRotten = old.rejectsRotten; \
             } while (0)
-            if (version >= V142_SHOES) fread(sp, sizeof(Stockpile), 1, f);
+            if (version >= V143_BREWERY) fread(sp, sizeof(Stockpile), 1, f);
+            else if (version >= V142_SHOES) STOCKPILE_FROM_OLD_HEADER(StockpileV142);   // v142
             else if (version >= V141_MANURE) STOCKPILE_FROM_OLD_HEADER(StockpileV141);   // v141
             else if (version >= V140_DAIRY) STOCKPILE_FROM_OLD_HEADER(StockpileV140);   // v140
             else if (version >= V139_SMOKEHOUSE) STOCKPILE_FROM_OLD_HEADER(StockpileV139);   // v139
@@ -1616,6 +1618,7 @@ bool LoadWorld(const char* filename) {
     if (version >= V120_SOCIAL) fread(moverSocial, sizeof(float), moverCount, f);
     // Shoe wear (v142+), after the social need; older saves: new shoes
     ShoesResetAll();
+    BottlesResetAll();   // treat clocks and drink counts aren't saved (bottles.h)
     if (version >= V142_SHOES) fread(moverShoes, sizeof(float), moverCount, f);
     // Groups, places and memberships (v122+), after the social need; older saves: none
     if (version >= V122_PLACES) PlacesLoad(f, moverCount);

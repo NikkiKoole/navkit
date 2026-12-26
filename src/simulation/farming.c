@@ -81,6 +81,7 @@ int SeedTypeForCrop(CropType crop) {
         case CROP_WHEAT:   return ITEM_WHEAT_SEEDS;
         case CROP_LENTILS: return ITEM_LENTIL_SEEDS;
         case CROP_FLAX:    return ITEM_FLAX_SEEDS;
+        case CROP_SUGAR_BEET: return ITEM_BEET_SEEDS;
         default: return ITEM_NONE;
     }
 }
@@ -90,6 +91,7 @@ CropType CropTypeForSeed(int seedType) {
         case ITEM_WHEAT_SEEDS:  return CROP_WHEAT;
         case ITEM_LENTIL_SEEDS: return CROP_LENTILS;
         case ITEM_FLAX_SEEDS:   return CROP_FLAX;
+        case ITEM_BEET_SEEDS:   return CROP_SUGAR_BEET;
         default: return CROP_NONE;
     }
 }
@@ -113,6 +115,7 @@ float CropGrowthTimeGH(CropType crop) {
         case CROP_WHEAT:   return WHEAT_GROWTH_GH;
         case CROP_LENTILS: return LENTIL_GROWTH_GH;
         case CROP_FLAX:    return FLAX_GROWTH_GH;
+        case CROP_SUGAR_BEET: return SUGAR_BEET_GROWTH_GH;
         default: return 72.0f;
     }
 }
@@ -123,11 +126,13 @@ float CropSeasonModifier(CropType crop, int season) {
     // Wheat:       1.0     1.5     0.8     0.0
     // Lentils:     1.2     1.0     0.0     0.0
     // Flax:        1.0     1.2     0.0     0.0
+    // Sugar beet:  0.9     1.3     1.0     0.0   (sown in spring, lifted into autumn)
     static const float table[CROP_TYPE_COUNT][4] = {
         [CROP_NONE]    = {0.0f, 0.0f, 0.0f, 0.0f},
         [CROP_WHEAT]   = {1.0f, 1.5f, 0.8f, 0.0f},
         [CROP_LENTILS] = {1.2f, 1.0f, 0.0f, 0.0f},
         [CROP_FLAX]    = {1.0f, 1.2f, 0.0f, 0.0f},
+        [CROP_SUGAR_BEET] = {0.9f, 1.3f, 1.0f, 0.0f},
     };
     if (crop <= CROP_NONE || crop >= CROP_TYPE_COUNT) return 0.0f;
     if (season < 0 || season > 3) return 0.0f;
@@ -161,6 +166,7 @@ static const CropWater cropWater[CROP_TYPE_COUNT] = {
     [CROP_WHEAT]   = { 90, 200, 30, 240 },
     [CROP_LENTILS] = { 60, 170, 15, 230 },
     [CROP_FLAX]    = {120, 235, 45, 256 },
+    [CROP_SUGAR_BEET] = {100, 210, 35, 245 },
 };
 
 const CropWater* CropWaterFor(CropType crop) {

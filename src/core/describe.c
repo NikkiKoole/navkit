@@ -43,6 +43,7 @@
 #include <math.h>
 #include "../entities/social.h"
 #include "../entities/shoes.h"
+#include "../entities/bottles.h"
 #include "../entities/places.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -1612,7 +1613,9 @@ void DescribeLot(int lot, DescLines* out) {
             }
             break;
         }
-        case LOT_FARM: {
+        case LOT_FARM:
+        case LOT_BEET_FARM: {
+            CropType crop = (CropType)TownFarmCrop(lot);
             bool open = TownLotOpen(lot);
             if (townOpenHour == 0 && townCloseHour == 24) DescAdd(out, DESC_GOOD, "Open round the clock");
             else DescAdd(out, open ? DESC_GOOD : DESC_MUTED, "%s, %d-%d h", open ? "Open" : "Closed", townOpenHour, townCloseHour);
@@ -1630,9 +1633,12 @@ void DescribeLot(int lot, DescLines* out) {
                 DescAdd(out, fert < FERTILITY_LOW ? DESC_WARN : DESC_NORMAL, "Fertility: %d/255", fert);
             }
             if (st.heavyWeeds > 0) DescAdd(out, DESC_WARN, "Heavy weeds: %d cells", st.heavyWeeds);
-            if (CropSeasonModifier(CROP_WHEAT, (int)GetCurrentSeason()) <= 0.0f) DescAdd(out, DESC_COLD, "Winter: nothing grows");
-            else if (!CropWorthPlantingNow(CROP_WHEAT)) DescAdd(out, DESC_INFO, "Too late to sow before winter");
-            DescAdd(out, DESC_NORMAL, "Seed: %d, barn: %d wheat", TownLotStock(lot, ITEM_WHEAT_SEEDS), TownLotStock(lot, ITEM_WHEAT));
+            if (CropSeasonModifier(crop, (int)GetCurrentSeason()) <= 0.0f) DescAdd(out, DESC_COLD, "Winter: nothing grows");
+            else if (!CropWorthPlantingNow(crop)) DescAdd(out, DESC_INFO, "Too late to sow before winter");
+            if (crop == CROP_SUGAR_BEET)
+                DescAdd(out, DESC_NORMAL, "Seed: %d, barn: %d sugar beet", TownLotStock(lot, ITEM_BEET_SEEDS), TownLotStock(lot, ITEM_SUGAR_BEET));
+            else
+                DescAdd(out, DESC_NORMAL, "Seed: %d, barn: %d wheat", TownLotStock(lot, ITEM_WHEAT_SEEDS), TownLotStock(lot, ITEM_WHEAT));
             for (int i = 0; i < L->wsCount; i++) {
                 const Workshop* w = &workshops[L->ws[i]];
                 if (!w->active || w->type != WORKSHOP_COMPOST_PILE) continue;
@@ -1706,7 +1712,27 @@ void DescribeLot(int lot, DescLines* out) {
             DescAdd(out, bread == 0 || meat + smoked == 0 ? DESC_SOFT_WARN : DESC_NORMAL, "In the kitchen: %d bread, %d cooked meat, %d smoked", bread, meat, smoked);
             if (meat + smoked == 0 && TownTotalStock(ITEM_COOKED_MEAT) + TownTotalStock(ITEM_SMOKED_MEAT) == 0)
                 DescAdd(out, DESC_MUTED, "No meat in town: a butcher and a pasture make it");
+            if (TownLotCount(LOT_BREWERY) > 0)
+                DescAdd(out, DESC_NORMAL, "Drinks shelf: %d beer, %d cola", TownLotStock(lot, ITEM_BEER), TownLotStock(lot, ITEM_COLA));
             DescAdd(out, DESC_MUTED, "Free: people take a burger when hungry");
+            break;
+        }
+        case LOT_BREWERY: {
+            for (int i = 0; i < townLots[lot].wsCount; i++) {
+                const Workshop* w = &workshops[townLots[lot].ws[i]];
+                if (!w->active || w->type != WORKSHOP_BREWING_VAT || w->billCount == 0) continue;
+                const Recipe* r = &brewingVatRecipes[w->bills[0].recipeIdx];
+                bool cola = r->outputType == ITEM_COLA;
+                const char* state = w->passiveReady ? "brewing" : WorkshopHasPassiveInputs(w, r) ? "ready to start" : "waiting for bottles and ingredients";
+                DescAdd(out, DESC_NORMAL, "%s vat: %s (%d batches, until %d)", cola ? "Cola" : "Beer", state,
+                        w->bills[0].completedCount, cola ? townColaTarget : townBeerTarget);
+            }
+            int empties = TownLotStock(lot, ITEM_EMPTY_BOTTLE), out2 = TownBottlesOut();
+            DescAdd(out, empties == 0 ? DESC_WARN : DESC_NORMAL, "Empty bottles here: %d (%d out in town)", empties, out2);
+            DescAdd(out, DESC_NORMAL, "Beer: %d, cola: %d here; in town %d beer, %d cola", TownLotStock(lot, ITEM_BEER),
+                    TownLotStock(lot, ITEM_COLA), TownTotalStock(ITEM_BEER), TownTotalStock(ITEM_COLA));
+            if (TownTotalStock(ITEM_SUGAR_BEET) == 0 && TownLotCount(LOT_BEET_FARM) == 0) DescAdd(out, DESC_MUTED, "No beet farm: cola needs sugar beet");
+            DescAdd(out, DESC_MUTED, "Bottles returned so far: %ld", TownBottlesReturned());
             break;
         }
         case LOT_TANNERY: {
@@ -1770,6 +1796,8 @@ void DescribeLot(int lot, DescLines* out) {
             char meter[48];
             DescFillMeter(meter, sizeof(meter), room > 0 ? (float)bread / room : 0.0f, 10);
             DescAdd(out, DESC_NORMAL, "Full: %s (%d of %d)", meter, bread, room);
+            if (TownLotCount(LOT_BREWERY) > 0)
+                DescAdd(out, DESC_NORMAL, "Drinks shelf: %d beer, %d cola", TownLotStock(lot, ITEM_BEER), TownLotStock(lot, ITEM_COLA));
             DescAdd(out, DESC_MUTED, "Free: people take a loaf when hungry");
             break;
         }

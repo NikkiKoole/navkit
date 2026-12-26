@@ -41,6 +41,7 @@ typedef enum {
     WORKSHOP_STOVE,
     WORKSHOP_COUNTER,
     WORKSHOP_SMOKEHOUSE,   // appended (saves store the type): raw meat smoked over straw
+    WORKSHOP_BREWING_VAT,  // appended: a town brewery's (bottles + wheat or sugar beet, the tap's water)
     WORKSHOP_TYPE_COUNT,
 } WorkshopType;
 
@@ -103,6 +104,8 @@ typedef struct {
     const Recipe* recipes;
     int recipeCount;
     bool passive;           // Auto-converts items without crafter (timer-based)
+    bool passiveAllInputs;  // passive: its second and third inputs are delivered and used up too (the
+                            // others count only the first: the smokehouse's straw is never taken)
     uint16_t capabilities;  // CapabilityBits (CapabilityFlag bitmask) — written to capabilityGrid on create
 } WorkshopDef;
 
@@ -207,6 +210,7 @@ extern Recipe stoveRecipes[];
 extern int stoveRecipeCount;
 extern Recipe counterRecipes[];
 extern int counterRecipeCount;
+extern Recipe brewingVatRecipes[];
 
 // Core functions
 void ClearWorkshops(void);
@@ -218,6 +222,13 @@ void PassiveWorkshopsTick(float dt);
 // Recipe lookup
 const Recipe* GetRecipesForWorkshop(WorkshopType type, int* outCount);
 bool RecipeInputMatches(const Recipe* recipe, const Item* item);
+// A passive workshop's inputs, by slot (0 = the first input, as RecipeInputMatches; 1 and 2 the
+// second and third, exact type). Slots it delivers and uses up: 1, or 3 with passiveAllInputs.
+int  PassiveInputSlots(const Workshop* ws);
+int  RecipeSlotCount(const Recipe* recipe, int slot);
+bool RecipeSlotMatches(const Recipe* recipe, int slot, const Item* item);
+int  WorkshopSlotUnitsOnTile(const Workshop* ws, const Recipe* recipe, int slot);
+bool WorkshopHasPassiveInputs(const Workshop* ws, const Recipe* recipe);   // every slot's units on the work tile
 // Linked input stockpiles: a workshop with links takes recipe inputs only from them (the item,
 // or the container it is in, lies in a linked stockpile). No links: anything (true). Fuel is
 // not restricted.

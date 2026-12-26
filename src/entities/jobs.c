@@ -2600,9 +2600,18 @@ JobRunResult RunJob_DeliverToWorkshop(Job* job, void* moverPtr, float dt) {
         }
 
         if (distSq < PICKUP_RADIUS * PICKUP_RADIUS) {
-            // Take 1 unit (splits stack if necessary)
-            itemIdx = TakeFromStockpileSlot(itemIdx, 1);
+            // Take 1 unit (splits stack if necessary); a batch delivery its units (targetAdjX)
+            int units = job->targetAdjX > 0 ? job->targetAdjX : 1;
+            itemIdx = TakeFromStockpileSlot(itemIdx, units);
             if (itemIdx < 0) return JOBRUN_FAIL;
+            if (job->targetAdjX > 0 && items[itemIdx].state == ITEM_ON_GROUND && items[itemIdx].stackCount > units) {
+                int rest = itemIdx;   // a ground stack: the units go, the rest stays
+                itemIdx = SplitStack(rest, units);
+                if (itemIdx < 0) return JOBRUN_FAIL;
+                items[itemIdx].state = ITEM_ON_GROUND;
+                items[itemIdx].reservedBy = items[rest].reservedBy;
+                items[rest].reservedBy = -1;
+            }
             item = &items[itemIdx];
 
             // Extract from container if needed
@@ -3515,6 +3524,7 @@ JobRunResult RunJob_HarvestCrop(Job* job, void* moverPtr, float dt) {
             //   Wheat:   4/2 ITEM_WHEAT + 1 seed
             //   Lentils: 3/1 ITEM_LENTILS + 1 seed
             //   Flax:    2/1 ITEM_FLAX_FIBER + 1 seed
+            //   Sugar beet: 3/1 ITEM_SUGAR_BEET + 1 seed
             int yieldType = ITEM_NONE;
             int seedType = ITEM_NONE;
             int yieldCount = 0;
@@ -3538,6 +3548,12 @@ JobRunResult RunJob_HarvestCrop(Job* job, void* moverPtr, float dt) {
                     seedType = ITEM_FLAX_SEEDS;
                     yieldCount = frost ? 1 : 2;
                     fertDelta = FLAX_FERTILITY_DELTA;
+                    break;
+                case CROP_SUGAR_BEET:
+                    yieldType = ITEM_SUGAR_BEET;
+                    seedType = ITEM_BEET_SEEDS;
+                    yieldCount = frost ? 1 : 3;
+                    fertDelta = SUGAR_BEET_FERTILITY_DELTA;
                     break;
                 default:
                     break;
@@ -6772,6 +6788,24 @@ int WorkGiver_DeconstructWorkshop(int moverIdx) {
     return jobId;
 }
 
+// Every input of a batch is on the work tile or could be fetched (lying, stored, being carried here)
+static bool PassiveInputsObtainable(const Workshop* ws, const Recipe* recipe) {
+    for (int slot = 0; slot < PassiveInputSlots(ws); slot++) {
+        int want = RecipeSlotCount(recipe, slot), have = 0;
+        for (int j = 0; j < itemHighWaterMark && have < want; j++) {
+            const Item* item = &items[j];
+            if (!item->active || !RecipeSlotMatches(recipe, slot, item)) continue;
+            if (item->state != ITEM_ON_GROUND && item->state != ITEM_IN_STOCKPILE && item->state != ITEM_CARRIED) continue;
+            if (item->state != ITEM_CARRIED && !WorkshopTakesInputFrom(ws, j)) continue;
+            if (item->state == ITEM_ON_GROUND && (int)item->z == ws->z && (int)(item->x / CELL_SIZE) != ws->workTileX
+                && IsPassiveWorkshopWorkTile((int)(item->x / CELL_SIZE), (int)(item->y / CELL_SIZE), (int)item->z)) continue;   // another vat's
+            have += item->stackCount;
+        }
+        if (have < want) return false;
+    }
+    return true;
+}
+
 // WorkGiver_DeliverToPassiveWorkshop: Find passive workshop needing input items
 // Returns job ID if successful, -1 if no job available
 int WorkGiver_DeliverToPassiveWorkshop(int moverIdx) {
@@ -6803,79 +6837,87 @@ int WorkGiver_DeliverToPassiveWorkshop(int moverIdx) {
 
         const Recipe* recipe = &workshopDefs[ws->type].recipes[ws->bills[billIdx].recipeIdx];
 
-        // Count units already on work tile + reserved for delivery to this workshop
-        int inputOnTile = 0;
-        for (int j = 0; j < itemHighWaterMark; j++) {
-            Item* item = &items[j];
-            if (!item->active) continue;
-            if (!RecipeInputMatches(recipe, item)) continue;
+        // A batch that can't be made (no wheat in town) doesn't get the rest: its bottles would sit
+        // in the vat while the other vat waits for them
+        if (PassiveInputSlots(ws) > 1 && !PassiveInputsObtainable(ws, recipe)) continue;
 
-            // Item already on work tile — count stackCount
-            int ix = (int)(item->x / CELL_SIZE);
-            int iy = (int)(item->y / CELL_SIZE);
-            if (ix == ws->workTileX && iy == ws->workTileY && (int)item->z == ws->z &&
-                item->state == ITEM_ON_GROUND) {
-                inputOnTile += item->stackCount;
-            }
+        // An input slot still short that has something to fetch (most passive workshops have one
+        // slot; a brewing vat delivers every input, passiveAllInputs): units on the work tile and on
+        // their way
+        int shortBy = 0, bestItemIdx = -1;
+        for (int sl = 0; sl < PassiveInputSlots(ws) && bestItemIdx < 0; sl++) {
+            int want = RecipeSlotCount(recipe, sl);
+            if (want <= 0) continue;
+            int inputOnTile = 0;
+            for (int j = 0; j < itemHighWaterMark; j++) {
+                Item* item = &items[j];
+                if (!item->active) continue;
+                if (!RecipeSlotMatches(recipe, sl, item)) continue;
 
-            // Item reserved for delivery to this workshop (being fetched or carried)
-            // Count as 1 unit per delivery job (movers carry 1 at a time)
-            if (item->reservedBy >= 0 && item->reservedBy < moverCount) {
-                Mover* carrier = &movers[item->reservedBy];
-                if (carrier->currentJobId >= 0) {
-                    Job* cjob = GetJob(carrier->currentJobId);
-                    if (cjob && cjob->type == JOBTYPE_DELIVER_TO_WORKSHOP &&
-                        cjob->targetWorkshop == w) {
-                        inputOnTile++;
+                // Item already on work tile — count stackCount
+                int ix = (int)(item->x / CELL_SIZE);
+                int iy = (int)(item->y / CELL_SIZE);
+                if (ix == ws->workTileX && iy == ws->workTileY && (int)item->z == ws->z &&
+                    item->state == ITEM_ON_GROUND) {
+                    inputOnTile += item->stackCount;
+                }
+
+                // Item reserved for delivery to this workshop (being fetched or carried): one unit
+                // per job, or the units a batch delivery takes (targetAdjX, passiveAllInputs)
+                if (item->reservedBy >= 0 && item->reservedBy < moverCount) {
+                    Mover* carrier = &movers[item->reservedBy];
+                    if (carrier->currentJobId >= 0) {
+                        Job* cjob = GetJob(carrier->currentJobId);
+                        if (cjob && cjob->type == JOBTYPE_DELIVER_TO_WORKSHOP &&
+                            cjob->targetWorkshop == w) {
+                            inputOnTile += cjob->targetAdjX > 0 ? cjob->targetAdjX : 1;
+                        }
                     }
                 }
             }
-        }
+            if (inputOnTile >= want) continue;  // Already have enough
 
-        if (inputOnTile >= recipe->inputCount) continue;  // Already have enough
+            // Find nearest matching unreserved item
+            float bestDistSq = 1e30f;
+            for (int j = 0; j < itemHighWaterMark; j++) {
+                Item* item = &items[j];
+                if (!item->active) continue;
+                if (item->reservedBy != -1) continue;
+                if (item->state != ITEM_ON_GROUND && item->state != ITEM_IN_STOCKPILE) continue;
+                if (item->unreachableCooldown > 0.0f) continue;
+                if (!RecipeSlotMatches(recipe, sl, item)) continue;
+                if (!WorkshopTakesInputFrom(ws, j)) continue;
 
+                int cellX = (int)(item->x / CELL_SIZE);
+                int cellY = (int)(item->y / CELL_SIZE);
+                if (!IsCellWalkableAt((int)item->z, cellY, cellX)) continue;
+                if (!IsExplored(cellX, cellY, (int)item->z)) continue;
 
-        // Find nearest matching unreserved item
-        int bestItemIdx = -1;
-        float bestDistSq = 1e30f;
+                // Skip items on passive workshop work tiles (they're in use or waiting for ignition)
+                if (IsPassiveWorkshopWorkTile(cellX, cellY, (int)item->z)) continue;
 
-        for (int j = 0; j < itemHighWaterMark; j++) {
-            Item* item = &items[j];
-            if (!item->active) continue;
-            if (item->reservedBy != -1) continue;
-            if (item->state != ITEM_ON_GROUND && item->state != ITEM_IN_STOCKPILE) continue;
-            if (item->unreachableCooldown > 0.0f) continue;
-            if (!RecipeInputMatches(recipe, item)) continue;
-            if (!WorkshopTakesInputFrom(ws, j)) continue;
+                // Skip items already on the work tile — they're already delivered
+                if (cellX == ws->workTileX && cellY == ws->workTileY && (int)item->z == ws->z) continue;
 
-            int cellX = (int)(item->x / CELL_SIZE);
-            int cellY = (int)(item->y / CELL_SIZE);
-            if (!IsCellWalkableAt((int)item->z, cellY, cellX)) continue;
-            if (!IsExplored(cellX, cellY, (int)item->z)) continue;
-
-            // Skip items on passive workshop work tiles (they're in use or waiting for ignition)
-            if (IsPassiveWorkshopWorkTile(cellX, cellY, (int)item->z)) continue;
-
-            // Skip items already on the work tile — they're already delivered
-            if (cellX == ws->workTileX && cellY == ws->workTileY && (int)item->z == ws->z) continue;
-
-            float dx = item->x - m->x;
-            float dy = item->y - m->y;
-            float distSq = dx * dx + dy * dy;
-            if (distSq < bestDistSq) {
-                bestDistSq = distSq;
-                bestItemIdx = j;
+                float dx = item->x - m->x;
+                float dy = item->y - m->y;
+                float distSq = dx * dx + dy * dy;
+                if (distSq < bestDistSq) {
+                    bestDistSq = distSq;
+                    bestItemIdx = j;
+                }
             }
-        }
 
-        // Fallback: search inside containers
-        if (bestItemIdx < 0 && recipe->inputItemMatch != ITEM_MATCH_ANY_FUEL) {
-            int containerIdx = -1;
-            int moverTileX = (int)(m->x / CELL_SIZE);
-            int moverTileY = (int)(m->y / CELL_SIZE);
-            bestItemIdx = FindItemInContainers(recipe->inputType, moverZ, moverTileX, moverTileY,
-                                               100, -1, NULL, NULL, &containerIdx);
-            if (bestItemIdx >= 0 && !WorkshopTakesInputFrom(ws, bestItemIdx)) bestItemIdx = -1;
+            // Fallback: search inside containers
+            if (bestItemIdx < 0 && sl == 0 && recipe->inputItemMatch != ITEM_MATCH_ANY_FUEL) {
+                int containerIdx = -1;
+                int moverTileX = (int)(m->x / CELL_SIZE);
+                int moverTileY = (int)(m->y / CELL_SIZE);
+                bestItemIdx = FindItemInContainers(recipe->inputType, moverZ, moverTileX, moverTileY,
+                                                   100, -1, NULL, NULL, &containerIdx);
+                if (bestItemIdx >= 0 && !WorkshopTakesInputFrom(ws, bestItemIdx)) bestItemIdx = -1;
+            }
+            if (bestItemIdx >= 0) shortBy = want - inputOnTile;
         }
 
         if (bestItemIdx < 0) continue;
@@ -6907,6 +6949,11 @@ int WorkGiver_DeliverToPassiveWorkshop(int moverIdx) {
         job->targetWorkshop = w;
         job->targetBillIdx = billIdx;
         job->step = STEP_MOVING_TO_PICKUP;
+        // A batch workshop gets what it is short of in one trip (six bottles, not six trips)
+        if (workshopDefs[ws->type].passiveAllInputs) {
+            int units = items[bestItemIdx].stackCount < shortBy ? items[bestItemIdx].stackCount : shortBy;
+            job->targetAdjX = units > 0 ? units : 1;
+        }
 
         m->currentJobId = jobId;
         m->goal = itemCell;
@@ -6965,6 +7012,7 @@ int WorkGiver_IgniteWorkshop(int moverIdx) {
             if (inputCount >= recipe->inputCount) break;
         }
         if (inputCount < recipe->inputCount) continue;
+        if (PassiveInputSlots(ws) > 1 && !WorkshopHasPassiveInputs(ws, recipe)) continue;
 
         // Check reachability
         Point moverCell = { (int)(m->x / CELL_SIZE), (int)(m->y / CELL_SIZE), moverZ };

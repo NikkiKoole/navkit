@@ -152,6 +152,8 @@ done <<'EOF'
 0   | 0 | --scenario townsocial
 # towndairy: a pasture with cows giving milk and a dairy; the check: milked into pots, cheese made and eaten, nobody drinks the pots' milk
 0   | 0 | --scenario towndairy
+# townbrewery: a brewery with an empty rack and a beer batch on the go, a beet farm, a diner and a supermarket with colas; the check: beets lifted, drinks at the diner, six empties returned, the beer brewed and a cola batch brewed from returned bottles
+0   | 0 | --scenario townbrewery
 # field (field_gen.c): no movers; the check: the map as generated is one walkable piece
 0   | 0 | --set fieldRelief 1 --set fieldWater 2 --scenario field
 0   | 0 | --set fieldRelief 0 --set fieldWater 1 --scenario field
