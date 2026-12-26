@@ -782,7 +782,8 @@ static void TownFurnishFarm(TownLot* L) {
             fields++;
         }
     // Farmhands: on shift they work the field (tend, sow, harvest); off shift anyone idle helps
-    L->beds = (fields + TOWN_FARM_CELLS_PER_HAND - 1) / TOWN_FARM_CELLS_PER_HAND;
+    int perHand = crop == CROP_SUGAR_BEET ? TOWN_BEET_CELLS_PER_HAND : TOWN_FARM_CELLS_PER_HAND;
+    L->beds = (fields + perHand - 1) / perHand;
     if (L->beds < 1) L->beds = 1;
     for (int left = fields; left > 0; left -= ItemMaxStack(seed)) {
         int idx = SpawnItem(sx * CELL_SIZE + CELL_SIZE * 0.5f, sy * CELL_SIZE + CELL_SIZE * 0.5f, (float)L->z, seed);

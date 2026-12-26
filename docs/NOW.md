@@ -72,8 +72,9 @@ with two pastures, quick burgers and an unburdened butcher the town eats 10-18 a
 Drinks (v143, 2026-12-26): a Brewery lot brews beer (wheat) and cola (sugar beet from a Beet Farm
 lot) into reusable glass bottles (a starter crate of 32); the diner and supermarket shelve them,
 people take one as a treat (cola by day, beer after dark, with a meal at the diner), drop the
-empty where they drank, haulers bring it back to be refilled. 28 days: ~330 bottles drunk, 97-100%
-of the empties back; mood unchanged (the brewer and beet farmhands are three haulers fewer).
+empty where they drank, haulers bring it back to be refilled. 28 days: ~300-400 bottles drunk,
+98-100% of the empties back; after tuning (one beet farmhand, drink moodlets +2 / +3 in company)
+mood 48.9 -> 49.3% over the run, harvests -12%.
 **Next for the chain: the Glass Kiln** (bottles blown from sand, so the town isn't held to its
 starter crate). Where we are: `todo/gameplay/autarky-chains.md`.
 

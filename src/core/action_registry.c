@@ -1606,7 +1606,7 @@ const ActionDef ACTION_REGISTRY[] = {
     },
     {
         .action = ACTION_DRAW_LOT_BEET_FARM,
-        .hints = { "L-drag a sugar beet farm along a road: beets for the brewery's cola", "R-drag remove lots" },
+        .hints = { "L-drag a sugar beet farm along a road: beets for the brewery's cola (6x5 is one farmhand and plenty)", "R-drag remove lots" },
         .name = "BEET_FARM",
         .barDisplayText = "Beet Farm",
         .barKey = 'e',

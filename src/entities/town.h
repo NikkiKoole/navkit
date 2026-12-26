@@ -52,6 +52,9 @@ typedef enum { LOT_HOME, LOT_WORK, LOT_MILL, LOT_FARM, LOT_GRANARY, LOT_BARRACKS
 #define TownIsFarm(k) ((k) == LOT_FARM || (k) == LOT_BEET_FARM)   // a field: farm designations, a barn, seed, compost
 #define TownIsWorkplace(k) ((k) == LOT_WORK || (k) == LOT_MILL || TownIsFarm(k) || (k) == LOT_PASTURE || (k) == LOT_BUTCHER || (k) == LOT_DINER || (k) == LOT_DAIRY || (k) == LOT_TANNERY || (k) == LOT_BREWERY)   // jobs, opening hours
 #define TOWN_FARM_CELLS_PER_HAND 16   // a farmhand per 16 cells: at 24 (4 hands for a 93-cell field) the compost waited, spreading is the last farm job
+// A beet farm: a farmhand per 24 cells. At 16 the smallest lot (5x5, 17 cells) took two, and a
+// 32-cell field grew twice the beets the cola used (2026-12-26): a 6x5 lot (22 cells) is one hand
+#define TOWN_BEET_CELLS_PER_HAND 24
 typedef enum { SIDE_N, SIDE_E, SIDE_S, SIDE_W } TownSide;
 
 typedef struct {

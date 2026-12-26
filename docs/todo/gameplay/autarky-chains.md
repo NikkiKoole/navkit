@@ -646,8 +646,9 @@ chilled shelves at the diner and the supermarket, and a reason to drink them ove
   choice 4 sows it anywhere.
 - **Beet Farm lot** (`LOT_BEET_FARM`, tool Beet Farm in the nature group, key e; console `town
   beetfarm x1 y1 x2 y2`): the wheat farm's layout and rules (`TownIsFarm`: field designations,
-  seed store with a seed a cell, barn, compost corner, irrigation, slow weeds, a farmhand per 16
-  cells, seed set aside from the stored harvest), sugar beet instead of wheat. Beet harvests leave
+  seed store with a seed a cell, barn, compost corner, irrigation, slow weeds, seed set aside from
+  the stored harvest), sugar beet instead of wheat, and a farmhand per 24 cells, not 16
+  (`TOWN_BEET_CELLS_PER_HAND`, tuning below: a 6x5 lot is one hand). Beet harvests leave
   no straw and don't end the town's wheat imports (`townBeetHarvests`, not `townHarvests`).
 - **Brewery lot** (`LOT_BREWERY`, tool Brewery, key w; console `town brewery`): two brewing vats on
   the back wall with a tap between them, the empties rack left of the door (priority 7; a new
@@ -676,9 +677,9 @@ chilled shelves at the diner and the supermarket, and a reason to drink them ove
   (`TownMayEat`). Tried and dropped: stacks of 5 on the diner's cells (a hauled stack bigger than
   the room was left on the floor).
 - **Why drink one** (`BottleDrinkOk`, `BottleDrunk`): a treat, not anyone's water: a cola while
-  it's light ("Had a cola" +1 for 4 h and `colaEnergy` 0.1 energy), a beer once the sky is dark
-  (`IsSkyDark`: off work; "A beer after work" +1 for 6 h, with company "A beer with company" +2
-  and +0.1 social), at most one each `bottleTreatGap` (6) game hours.
+  it's light ("Had a cola" +2 for 4 h and `colaEnergy` 0.1 energy), a beer once the sky is dark
+  (`IsSkyDark`: off work; "A beer after work" +2 for 6 h, with company "A beer with company" +3
+  and +0.1 social; first version +1 / +1 / +2, tuning below), at most one each `bottleTreatGap` (6) game hours.
   - A meal at the diner: a bottle from its drink shelf to the table in the other hand, drunk
     after the meal (queue step `ACT_DRINK`, `QueueSitThenEat`); dropping in at the diner for
     company the same (`GoOutStart`).
@@ -717,6 +718,24 @@ figure hangs on the hour; the run average is the one to compare from now on. Bee
 at the supermarket after dark by thirsty people near it (113 of 144), cola at the diner with a meal.
 The beet field is twice what the cola needs (200 beets lifted, 84 used): a smaller field or
 bigger cola targets.
+
+**Tuning (2026-12-26, approved by the user):** a beet farm hires a farmhand per 24 cells (at 16
+even the smallest lot, 5x5 with 17 field cells, took two) and the measured beet farm is 6x5 (22
+cells: one hand); the drink moodlets doubled: cola +2, beer +2, +3 in company. The wheat farm is
+left as it is (beer pressing on the wheat is wanted). Same 28 days, same layout but the beet farm
+at 118,58-123,62:
+
+| 28 days | beer brewed / drunk | cola brewed / drunk | drunk at diner / supermarket / elsewhere | empties set down / returned | mood (run average) | harvests | wheat imported | ms/tick |
+|---|---|---|---|---|---|---|---|---|
+| control (no brewery) | - | - | - | - | 48.9% | 359 | 200 | 0.71 |
+| brewery + beet farm | 156 / 154 | 168 / 152 | 144 / 147 / 15 | 306 / 301 | 49.3% | 315 | 420 | 0.67 |
+| and one more home | 168 / 160 | 258 / 254 | 242 / 147 / 25 | 414 / 413 | 49.3% | 333 | 360 | 0.72 |
+
+Mood is now a little above the control (48.9 -> 49.3% both ways) instead of a little under, with
+one worker more back on hauling (4 jobless instead of 3; harvests -12% instead of -16%, -7% with
+the extra home; cheese eaten 151 -> 128 / 135). One farmhand still lifts more than enough beets
+(133 lifted, ~56 used for 168 cola), and the cola stock never ran out. Raw meat rotted at the
+butcher with one home fewer (64; 8 with it): the town's haulers are still the thin part.
 
 **Next: the Glass Kiln** (user, 2026-12-26). Bottles today come only from the starter crate; a
 lost or broken one is never replaced, and a town can't grow its drinks past 32 bottles. A kiln

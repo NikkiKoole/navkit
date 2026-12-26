@@ -941,6 +941,10 @@ describe(town_brewery) {
         for (int y = L->y1; y <= L->y2; y++)
             for (int x = L->x1; x <= L->x2; x++) wants += FARM(x, y, 1).desiredCropType == CROP_SUGAR_BEET;
         expect(wants == 25 && TownLotStock(lot, ITEM_BEET_SEEDS) == 25);
+        expect(L->beds == 2);   // a farmhand per 24 cells (a wheat farm this size: 2 per 16)
+        TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);
+        int small = TownAddLot(LOT_BEET_FARM, 22, 13, 27, 17, 1, NULL);   // 6x5: 22 cells, one hand
+        expect(small >= 0 && townLots[small].beds == 1);
         TownRemoveLotsIn(0, 0, TW - 1, TW - 1, 1);   // the field's designations outlive SetupTown
     }
     it("sugar beet: its seed, grows spring to autumn, not in winter") {
