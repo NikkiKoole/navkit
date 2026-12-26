@@ -5844,13 +5844,13 @@ static void TownBrewPrintStats(void) {
            bottlesDropped, TownBottlesReturned(), TownBottlesOut(), TownLotStock(townBrewLot, ITEM_EMPTY_BOTTLE));
     const TownLot* L = &townLots[townBrewLot];
     for (int i = 0; i < L->wsCount; i++) {
-        const Workshop* w = &workshops[L->ws[i]];
+        Workshop* w = &workshops[L->ws[i]];
         if (!w->active || w->type != WORKSHOP_BREWING_VAT || w->billCount == 0) continue;
         const Recipe* r = &brewingVatRecipes[w->bills[0].recipeIdx];
         printf("  %s (stored %d, in town %d): bottles %d/%d, %s %d/%d, %s %.0f%%, batches %d%s\n", r->name,
                CountItemsInStockpiles(r->outputType), TownTotalStock(r->outputType), WorkshopSlotUnitsOnTile(w, r, 0), r->inputCount,
                ItemName(r->inputType2), WorkshopSlotUnitsOnTile(w, r, 1), r->inputCount2, w->passiveReady ? "brewing" : "not started",
-               w->passiveProgress * 100.0f, w->bills[0].completedCount, ShouldBillRun((Workshop*)w, (Bill*)&w->bills[0]) ? "" : " (bill won't run)");
+               w->passiveProgress * 100.0f, w->bills[0].completedCount, ShouldBillRun(w, &w->bills[0]) ? "" : " (bill won't run)");
     }
 }
 
