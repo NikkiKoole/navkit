@@ -692,8 +692,38 @@ bool WorkshopHasPassiveInputs(const Workshop* ws, const Recipe* recipe) {
     return true;
 }
 
+// A craft left part done when its crafter was called away (not saved: a load starts it again)
+static float workshopPartialProgress[MAX_WORKSHOPS];
+static short workshopPartialBill[MAX_WORKSHOPS];     // -1 none
+static short workshopPartialRecipe[MAX_WORKSHOPS];
+
+static void WorkshopForgetPartialCraft(int ws) {
+    workshopPartialBill[ws] = -1;
+    workshopPartialRecipe[ws] = -1;
+    workshopPartialProgress[ws] = 0.0f;
+}
+
+void WorkshopForgetPartialCrafts(void) {
+    for (int i = 0; i < MAX_WORKSHOPS; i++) WorkshopForgetPartialCraft(i);
+}
+
+void WorkshopKeepPartialCraft(int ws, int billIdx, int recipeIdx, float progress) {
+    if (ws < 0 || ws >= MAX_WORKSHOPS || progress <= 0.0f) return;
+    workshopPartialBill[ws] = (short)billIdx;
+    workshopPartialRecipe[ws] = (short)recipeIdx;
+    workshopPartialProgress[ws] = progress < 1.0f ? progress : 0.99f;
+}
+
+float WorkshopTakePartialCraft(int ws, int billIdx, int recipeIdx) {
+    if (ws < 0 || ws >= MAX_WORKSHOPS || workshopPartialBill[ws] != billIdx || workshopPartialRecipe[ws] != recipeIdx) return 0.0f;
+    float p = workshopPartialProgress[ws];
+    WorkshopForgetPartialCraft(ws);
+    return p;
+}
+
 void ClearWorkshops(void) {
     for (int i = 0; i < MAX_WORKSHOPS; i++) {
+        WorkshopForgetPartialCraft(i);
         workshops[i].active = false;
         workshops[i].assignedCrafter = -1;
         workshops[i].billCount = 0;
@@ -720,6 +750,7 @@ int CreateWorkshop(int x, int y, int z, WorkshopType type) {
             ws->z = z;
             ws->type = type;
             ws->active = true;
+            WorkshopForgetPartialCraft(i);
             ws->assignedCrafter = -1;
             ws->billCount = 0;
             ws->linkedInputCount = 0;
@@ -832,6 +863,7 @@ void DeleteWorkshop(int index) {
         if (WorkshopHeatLevel(ws->type) > 0 && ws->fuelTileX >= 0) CAPABILITY(ws->fuelTileX, ws->fuelTileY, ws->z) &= ~CAP_HEAT;
 
         ws->active = false;
+        WorkshopForgetPartialCraft(index);
         workshopCount--;
         InvalidateRooms();
     }
@@ -871,7 +903,8 @@ void RemoveBill(int workshopIdx, int billIdx) {
     Workshop* ws = &workshops[workshopIdx];
     if (!ws->active) return;
     if (billIdx < 0 || billIdx >= ws->billCount) return;
-    
+    if (workshopPartialBill[workshopIdx] >= billIdx) WorkshopForgetPartialCraft(workshopIdx);   // its bill goes or moves
+
     // Cancel any craft jobs targeting this bill or bills after it
     // (bills after it will shift down, invalidating their indices)
     for (int i = 0; i < activeJobCount; i++) {

@@ -1935,6 +1935,16 @@ static int CraftTakeUnits(int itemIdx, int count) {
     return part;
 }
 
+// Starting the work at the workshop. An earlier crafter of this bill who was called away by a need
+// (UnassignJob) left their progress on the workshop: the work goes on from there (an 8-hour glass
+// melt was never finished by anyone who eats, drinks and sleeps)
+static void CraftStartWorking(Job* job, Workshop* ws, const Recipe* recipe, Mover* mover) {
+    job->step = CRAFT_STEP_WORKING;
+    job->progress = WorkshopTakePartialCraft((int)(ws - workshops), job->targetBillIdx, ws->bills[job->targetBillIdx].recipeIdx);
+    job->workRequired = recipe->workRequired;
+    mover->timeWithoutProgress = 0.0f;
+}
+
 JobRunResult RunJob_Craft(Job* job, void* moverPtr, float dt) {
     Mover* mover = (Mover*)moverPtr;
     int moverIdx = job->assignedMover;
@@ -2086,10 +2096,7 @@ JobRunResult RunJob_Craft(Job* job, void* moverPtr, float dt) {
                 else if (recipe->fuelRequired > 0 && job->fuelItem >= 0) {
                     job->step = CRAFT_STEP_MOVING_TO_FUEL;
                 } else {
-                    job->step = CRAFT_STEP_WORKING;
-                    job->progress = 0.0f;
-                    job->workRequired = recipe->workRequired;
-                    mover->timeWithoutProgress = 0.0f;
+                    CraftStartWorking(job, ws, recipe, mover);
                 }
             }
             break;
@@ -2204,10 +2211,7 @@ JobRunResult RunJob_Craft(Job* job, void* moverPtr, float dt) {
                 else if (recipe->fuelRequired > 0 && job->fuelItem >= 0) {
                     job->step = CRAFT_STEP_MOVING_TO_FUEL;
                 } else {
-                    job->step = CRAFT_STEP_WORKING;
-                    job->progress = 0.0f;
-                    job->workRequired = recipe->workRequired;
-                    mover->timeWithoutProgress = 0.0f;
+                    CraftStartWorking(job, ws, recipe, mover);
                 }
             }
             break;
@@ -2318,10 +2322,7 @@ JobRunResult RunJob_Craft(Job* job, void* moverPtr, float dt) {
                 if (recipe->fuelRequired > 0 && job->fuelItem >= 0) {
                     job->step = CRAFT_STEP_MOVING_TO_FUEL;
                 } else {
-                    job->step = CRAFT_STEP_WORKING;
-                    job->progress = 0.0f;
-                    job->workRequired = recipe->workRequired;
-                    mover->timeWithoutProgress = 0.0f;
+                    CraftStartWorking(job, ws, recipe, mover);
                 }
             }
             break;
@@ -2415,10 +2416,7 @@ JobRunResult RunJob_Craft(Job* job, void* moverPtr, float dt) {
             }
 
             if (distSq < PICKUP_RADIUS * PICKUP_RADIUS) {
-                job->step = CRAFT_STEP_WORKING;
-                job->progress = 0.0f;
-                job->workRequired = recipe->workRequired;
-                mover->timeWithoutProgress = 0.0f;
+                CraftStartWorking(job, ws, recipe, mover);
             }
             break;
         }
@@ -4573,6 +4571,12 @@ void UnassignJob(void* moverPtr, int moverIdx) {
 
     if (job) {
         EventLog("UnassignJob %d type=%s mover=%d", m->currentJobId, JobTypeName(job->type), moverIdx);
+        // A craft at its workshop keeps its progress there for whoever works that bill next
+        if (job->type == JOBTYPE_CRAFT && job->step == CRAFT_STEP_WORKING && job->targetWorkshop >= 0 &&
+            job->targetWorkshop < MAX_WORKSHOPS && workshops[job->targetWorkshop].active &&
+            job->targetBillIdx >= 0 && job->targetBillIdx < workshops[job->targetWorkshop].billCount)
+            WorkshopKeepPartialCraft(job->targetWorkshop, job->targetBillIdx,
+                                     workshops[job->targetWorkshop].bills[job->targetBillIdx].recipeIdx, job->progress);
         // Release item reservation
         if (job->targetItem >= 0) {
             ReleaseItemReservation(job->targetItem);

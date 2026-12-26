@@ -244,6 +244,11 @@ int CountItemsInStockpiles(ItemType type);
 // Fuel queries
 bool WorkshopHasFuelForRecipe(Workshop* ws, int searchRadius);
 int FindNearestFuelItem(Workshop* ws, int searchRadius);
+// A craft called away part done (jobs.c UnassignJob) leaves its progress (0-1) on the workshop; the
+// next craft of the same bill takes it up (Take: 0 when there is none). Not saved.
+void  WorkshopKeepPartialCraft(int ws, int billIdx, int recipeIdx, float progress);
+float WorkshopTakePartialCraft(int ws, int billIdx, int recipeIdx);
+void  WorkshopForgetPartialCrafts(void);   // a load: none
 
 // Queries
 int FindWorkshopAt(int tileX, int tileY, int z);

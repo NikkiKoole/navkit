@@ -1368,6 +1368,7 @@ bool LoadWorld(const char* filename) {
     
     // Workshops
     fread(workshops, sizeof(Workshop), MAX_WORKSHOPS, f);
+    WorkshopForgetPartialCrafts();
     
     // Movers
     fread(&moverCount, sizeof(moverCount), 1, f);
