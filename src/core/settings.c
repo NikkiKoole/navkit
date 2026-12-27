@@ -891,7 +891,7 @@ static const Setting settings[] = {
       "Town: a free person whose shoes are below this fetches a new pair from a tannery's shelf. Under 15% they are worn (mood), at 0 barefoot.", NULL),
     SET_FLOAT("clothesLife", "Clothes life (days)", "Entities/Movers", clothesLifeDays, 1.0f, 0.0f, 400.0f,
       "Game days a flax tunic lasts worn every day; a grass tunic half that, a pocket jacket 1.5x, a leather vest 2x, a leather coat 2.5x. Worn through it is thrown out: nothing on (no warmth; in a town a moodlet). 0 = clothes never wear.", NULL),
-    SET_FLOAT("clothesFetchBelow", "New clothes below", "Entities/Movers", clothesFetchBelow, 0.05f, 0.0f, 1.0f,
+    SET_FLOAT("clothesFetchBelow", "New clothes below", "Entities/Movers", clothesFetchBelow, 0.05f, 0.0f, 0.45f,
       "Clothes below this are replaced: in a town a free person fetches a piece from a tailor's rack, elsewhere a fresh piece lying about at least as warm. The worn one is thrown out. Under 15% they are threadbare (a town moodlet).", NULL),
     SET_INT("townClothesTarget", "Tunics on the rack", "Town", townClothesTarget, 1.0f, 0, 100,
       "Town: a tailor sews flax tunics (two linen each) until this many clothes are in stores.", NULL),

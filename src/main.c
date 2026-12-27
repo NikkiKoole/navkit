@@ -2093,7 +2093,7 @@ int main(int argc, char** argv) {
         // Workshop actions and WorkshopType enums are in the same order, so derive directly
         WorkshopType previewWorkshopType = WORKSHOP_TYPE_COUNT;  // invalid sentinel
         if (inputAction >= ACTION_DRAW_WORKSHOP_STONECUTTER &&
-            inputAction <= ACTION_DRAW_WORKSHOP_STONECUTTER + WORKSHOP_TYPE_COUNT - 1) {
+            inputAction <= ACTION_DRAW_WORKSHOP_COUNTER) {   // later workshop types have no draw action
             previewWorkshopType = (WorkshopType)(inputAction - ACTION_DRAW_WORKSHOP_STONECUTTER);
         }
 

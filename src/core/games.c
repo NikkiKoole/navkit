@@ -943,6 +943,7 @@ bool StartGame(const char* name) {
     ClearTide();
     ClearElevators();
     ClearWideTrack();
+    ClearTown();    // a town left from Town held homes, jobs and lots: farm work, clothes, woodlot trees
     g->start();
     devUI = g->devUI;
     buildNow = g->buildNow;
