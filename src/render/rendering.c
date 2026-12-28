@@ -2413,21 +2413,8 @@ static void DrawMovers(void) {
         sy += (moverSize - mh) * 0.5f;
         Rectangle dest = { sx - mw/2, sy - mh/2, mw, mh };
 
-        // Draw clothing outline behind mover (larger tinted sprite)
-        if (m->equippedClothing >= 0 && m->equippedClothing < MAX_ITEMS
-            && items[m->equippedClothing].active) {
-            Color clothColor;
-            switch (items[m->equippedClothing].type) {
-                case ITEM_GRASS_TUNIC:   clothColor = (Color){120, 160, 80, 200}; break;  // green
-                case ITEM_FLAX_TUNIC:    clothColor = (Color){180, 170, 130, 200}; break; // tan
-                case ITEM_LEATHER_VEST:  clothColor = (Color){140, 90, 50, 200}; break;   // brown
-                case ITEM_LEATHER_COAT:  clothColor = (Color){100, 60, 30, 200}; break;   // dark brown
-                default:                 clothColor = (Color){150, 150, 150, 200}; break;
-            }
-            float ow = mw * 1.35f, oh = mh * 1.35f;
-            Rectangle outlineDest = { sx - ow/2, sy - oh/2, ow, oh };
-            FastSprite(atlas, src, outlineDest, clothColor);
-        }
+        // What a mover wears is shown in the inspector only for now (clothing line in describe.c):
+        // the old marker (the head again, bigger, tinted the cloth's colour) read as stray corner pixels.
 
         // Draft indicator: red border
         if (m->isDrafted) {
