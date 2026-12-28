@@ -26,7 +26,8 @@ typedef enum {
 
 typedef struct {
     float forward, side;   // cell fractions along / across the work direction
-    float scaleX, scaleY;  // sprite squash / stretch
+    float scaleX, scaleY;  // sprite squash / stretch (drawn only with the setting workSquash)
+    float lift;            // a hop: cell fractions up the screen (drawn when workSquash is off)
 } WorkPose;
 
 // The motion for a job type; crafts (and lighting a workshop) by the workshop's type
@@ -44,5 +45,6 @@ WorkPose WorkMotionPose(WorkMotion m, float t, unsigned seed, float tempo, float
 const char* WorkMotionName(WorkMotion m);
 
 extern bool workMotions;   // setting: working movers move (off: they stand still)
+extern bool workSquash;    // setting: squash and stretch instead of little hops
 
 #endif

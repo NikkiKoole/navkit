@@ -1086,6 +1086,8 @@ static const Setting settings[] = {
       "Smoke and steam on a mover's or animal's level are drawn over it, as thick as the gas there but at most this (alpha; 0 = people always clear, 255 = thick smoke hides them).", NULL),
     SET_BOOL("workMotions", "Work motions", "Rendering & Debug/Debug/Rendering", workMotions,
       "Working movers move with their work: a pick or axe swings, a saw strokes, a pot is stirred, a picker bends down. Off: they stand still."),
+    SET_BOOL("workSquash", "Work squash", "Rendering & Debug/Debug/Rendering", workSquash,
+      "Working movers squash and stretch with their work (on the hit, bending down). Off: little hops instead."),
     SET_BOOL("moverFaces", "Mover Faces", "Rendering & Debug/Debug/Rendering", moverFaces,
       "Movers look where they walk (front when standing) and their mouth shows mood; eyes shut asleep. Off: the old front-facing grin."),
     SET_BOOL("pixelPerfect", "Pixel Perfect", "Rendering & Debug/Debug/Rendering", usePixelPerfectMovers,

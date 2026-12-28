@@ -2122,8 +2122,12 @@ static Vector2 CalcWorkAnimOffset(int moverIdx, Mover* m, float* scaleX, float* 
     float px = CELL_SIZE * zoom;
     off.x = (fx * pose.forward - fy * pose.side) * px;   // side = forward turned a quarter
     off.y = (fy * pose.forward + fx * pose.side) * px;
-    *scaleX = pose.scaleX;
-    *scaleY = pose.scaleY;
+    if (workSquash) {
+        *scaleX = pose.scaleX;
+        *scaleY = pose.scaleY;
+    } else {
+        off.y -= pose.lift * px;   // little hops instead of squash and stretch
+    }
     return off;
 }
 

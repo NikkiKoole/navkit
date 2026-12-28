@@ -15157,14 +15157,15 @@ describe(work_motions) {
             WorkPose a = WorkMotionPose((WorkMotion)m, 0.0f, 3u, 1.0f, 1.0f);
             WorkPose b = WorkMotionPose((WorkMotion)m, period * 0.99999f, 3u, 1.0f, 1.0f);
             expect(fabsf(a.forward) < 0.005f && fabsf(a.side) < 0.005f);
-            expect(fabsf(a.scaleX - 1.0f) < 0.01f && fabsf(a.scaleY - 1.0f) < 0.01f);
+            expect(fabsf(a.scaleX - 1.0f) < 0.01f && fabsf(a.scaleY - 1.0f) < 0.01f && fabsf(a.lift) < 0.005f);
             expect(fabsf(b.forward) < 0.01f && fabsf(b.side) < 0.01f);
-            expect(fabsf(b.scaleX - 1.0f) < 0.02f && fabsf(b.scaleY - 1.0f) < 0.02f);
+            expect(fabsf(b.scaleX - 1.0f) < 0.02f && fabsf(b.scaleY - 1.0f) < 0.02f && fabsf(b.lift) < 0.01f);
             bool moved = false;
             for (int k = 0; k < 200; k++) {
                 WorkPose p = WorkMotionPose((WorkMotion)m, period * k / 200.0f, 3u, 1.0f, 1.0f);
                 expect(fabsf(p.forward) < 0.2f && fabsf(p.side) < 0.2f);
                 expect(p.scaleX > 0.75f && p.scaleX < 1.25f && p.scaleY > 0.75f && p.scaleY < 1.25f);
+                expect(p.lift >= 0.0f && p.lift < 0.12f);
                 if (fabsf(p.forward) + fabsf(p.side) + fabsf(p.scaleY - 1.0f) > 0.03f) moved = true;
             }
             expect(moved);

@@ -7,6 +7,7 @@
 #define WM_PI 3.14159265f
 
 bool workMotions = true;
+bool workSquash = false;
 
 static const char* wmNames[MOTION_COUNT] = {
     "none", "strike", "hammer", "saw", "stir", "shuttle", "stoop", "hoe", "pour", "sweep", "pump",
@@ -120,7 +121,7 @@ static void WMSquash(WorkPose* p, float k) {
 }
 
 WorkPose WorkMotionPose(WorkMotion m, float t, unsigned seed, float tempo, float strength) {
-    WorkPose p = {0.0f, 0.0f, 1.0f, 1.0f};
+    WorkPose p = {0.0f, 0.0f, 1.0f, 1.0f, 0.0f};
     if (m <= MOTION_NONE || m >= MOTION_COUNT || t < 0.0f) return p;
     if (tempo < 0.1f) tempo = 0.1f;
     float loops = t * tempo / WorkMotionPeriod(m);
@@ -139,6 +140,8 @@ WorkPose WorkMotionPose(WorkMotion m, float t, unsigned seed, float tempo, float
         else if (u < 0.80f) { p.forward = hit; WMSquash(&p, 1.0f - (u - 0.65f) / 0.15f); }
         else                p.forward = hit * (1.0f - WMSmooth((u - 0.80f) / 0.20f));
         if (u < 0.55f) p.scaleY = 1.0f + 0.05f * WMSmooth(u / 0.55f);   // drawn up for the swing
+        if (u < 0.55f)      p.lift = 0.06f * WMSmooth(u / 0.55f);          // up on the toes...
+        else if (u < 0.65f) p.lift = 0.06f * (1.0f - (u - 0.55f) / 0.10f); // ...down with the hit
         break;
     }
     case MOTION_HAMMER: {
@@ -149,6 +152,7 @@ WorkPose WorkMotionPose(WorkMotion m, float t, unsigned seed, float tempo, float
         if (v >= 0.0f) {
             float s = sinf(v * WM_PI);
             p.forward = 0.045f * s;
+            p.lift = 0.045f * s;                    // a little hop per knock
             if (v > 0.5f) WMSquash(&p, 0.6f * s);
         }
         break;
@@ -168,7 +172,11 @@ WorkPose WorkMotionPose(WorkMotion m, float t, unsigned seed, float tempo, float
     case MOTION_SHUTTLE: {
         // four quick passes in the first three quarters, then still (the next row)
         if (u < 0.75f) p.side = 0.045f * sinf(u / 0.75f * 4.0f * 2.0f * WM_PI);
-        else p.scaleY = 1.0f - 0.04f * sinf((u - 0.75f) / 0.25f * WM_PI);   // a little nod
+        else {                                      // a little nod, or a hop
+            float s = sinf((u - 0.75f) / 0.25f * WM_PI);
+            p.scaleY = 1.0f - 0.04f * s;
+            p.lift = 0.05f * s;
+        }
         break;
     }
     case MOTION_STOOP: {
@@ -184,13 +192,14 @@ WorkPose WorkMotionPose(WorkMotion m, float t, unsigned seed, float tempo, float
         float spot = (float)((int)(WMHash(seed ^ 0x5bd1u, loop) % 3u) - 1);   // -1, 0, 1
         p.side = 0.05f * spot * k;                  // reaches for this pick's plant
         if (u >= 0.50f && u < 0.56f) { float w = (u - 0.50f) / 0.06f; p.scaleY -= 0.05f * sinf(w * WM_PI); }   // the tug
+        if (u >= 0.50f && u < 0.72f) p.lift = 0.07f * sinf((u - 0.50f) / 0.22f * WM_PI);   // up it comes: a hop
         break;
     }
     case MOTION_HOE: {
         // reach (0-.25), chop down (.25-.35), pull back (.35-.8), return
         const float reach = 0.08f, pull = -0.05f;
-        if (u < 0.25f)      { float k = WMSmooth(u / 0.25f); p.forward = reach * k; p.scaleY = 1.0f + 0.07f * k; }
-        else if (u < 0.35f) { p.forward = reach; WMSquash(&p, 1.0f - (u - 0.25f) / 0.10f); }
+        if (u < 0.25f)      { float k = WMSmooth(u / 0.25f); p.forward = reach * k; p.scaleY = 1.0f + 0.07f * k; p.lift = 0.06f * k; }
+        else if (u < 0.35f) { p.forward = reach; WMSquash(&p, 1.0f - (u - 0.25f) / 0.10f); p.lift = 0.06f * (1.0f - (u - 0.25f) / 0.10f); }
         else if (u < 0.80f) p.forward = WMLerp(reach, pull, WMSmooth((u - 0.35f) / 0.45f));
         else                p.forward = pull * (1.0f - WMSmooth((u - 0.80f) / 0.20f));
         break;
@@ -214,6 +223,7 @@ WorkPose WorkMotionPose(WorkMotion m, float t, unsigned seed, float tempo, float
         p.forward = -0.03f * s;                     // pressing down
         p.scaleY = 1.0f - 0.13f * s;
         p.scaleX = 1.0f + 0.07f * s;
+        p.lift = 0.08f * s;                         // hops: up and down with the handle
         break;
     }
     default: break;
@@ -222,5 +232,6 @@ WorkPose WorkMotionPose(WorkMotion m, float t, unsigned seed, float tempo, float
     p.side *= a;
     p.scaleX = 1.0f + (p.scaleX - 1.0f) * a;
     p.scaleY = 1.0f + (p.scaleY - 1.0f) * a;
+    p.lift *= a;
     return p;
 }
