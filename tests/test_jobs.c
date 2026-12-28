@@ -16,6 +16,7 @@
 #include "../src/entities/stockpiles.h"
 #include "../src/entities/workshops.h"
 #include "../src/entities/furniture.h"
+#include "../src/entities/work_motion.h"
 #include "../src/world/designations.h"
 #include "../src/simulation/trees.h"
 #include "../src/simulation/balance.h"
@@ -15130,6 +15131,58 @@ describe(job_distance_weighting) {
     }
 }
 
+// Work motions (work_motion.c, drawing only): each kind of work has its own motion, and every
+// loop starts and ends at rest, so a breather (a loop standing still) never makes a jump.
+describe(work_motions) {
+    it("gives digging a strike, farming a stoop or hoe, crafts their workshop's motion") {
+        expect(WorkMotionFor(JOBTYPE_MINE, -1) == MOTION_STRIKE);
+        expect(WorkMotionFor(JOBTYPE_CHOP, -1) == MOTION_STRIKE);
+        expect(WorkMotionFor(JOBTYPE_BUILD, -1) == MOTION_HAMMER);
+        expect(WorkMotionFor(JOBTYPE_HARVEST_CROP, -1) == MOTION_STOOP);
+        expect(WorkMotionFor(JOBTYPE_TILL, -1) == MOTION_HOE);
+        expect(WorkMotionFor(JOBTYPE_WATER_CROP, -1) == MOTION_POUR);
+        expect(WorkMotionFor(JOBTYPE_CLEAN, -1) == MOTION_SWEEP);
+        expect(WorkMotionFor(JOBTYPE_MILK, -1) == MOTION_PUMP);
+        expect(WorkMotionFor(JOBTYPE_CRAFT, WORKSHOP_SAWMILL) == MOTION_SAW);
+        expect(WorkMotionFor(JOBTYPE_CRAFT, WORKSHOP_STOVE) == MOTION_STIR);
+        expect(WorkMotionFor(JOBTYPE_CRAFT, WORKSHOP_LOOM) == MOTION_SHUTTLE);
+        expect(WorkMotionFor(JOBTYPE_HAUL, -1) == MOTION_NONE);
+        for (int w = 0; w < WORKSHOP_TYPE_COUNT; w++) {
+            expect(WorkMotionFor(JOBTYPE_CRAFT, w) != MOTION_NONE);
+        }
+    }
+    it("starts and ends every loop at rest and stays small") {
+        for (int m = MOTION_NONE + 1; m < MOTION_COUNT; m++) {
+            float period = WorkMotionPeriod((WorkMotion)m);
+            WorkPose a = WorkMotionPose((WorkMotion)m, 0.0f, 3u, 1.0f, 1.0f);
+            WorkPose b = WorkMotionPose((WorkMotion)m, period * 0.99999f, 3u, 1.0f, 1.0f);
+            expect(fabsf(a.forward) < 0.005f && fabsf(a.side) < 0.005f);
+            expect(fabsf(a.scaleX - 1.0f) < 0.01f && fabsf(a.scaleY - 1.0f) < 0.01f);
+            expect(fabsf(b.forward) < 0.01f && fabsf(b.side) < 0.01f);
+            expect(fabsf(b.scaleX - 1.0f) < 0.02f && fabsf(b.scaleY - 1.0f) < 0.02f);
+            bool moved = false;
+            for (int k = 0; k < 200; k++) {
+                WorkPose p = WorkMotionPose((WorkMotion)m, period * k / 200.0f, 3u, 1.0f, 1.0f);
+                expect(fabsf(p.forward) < 0.2f && fabsf(p.side) < 0.2f);
+                expect(p.scaleX > 0.75f && p.scaleX < 1.25f && p.scaleY > 0.75f && p.scaleY < 1.25f);
+                if (fabsf(p.forward) + fabsf(p.side) + fabsf(p.scaleY - 1.0f) > 0.03f) moved = true;
+            }
+            expect(moved);
+        }
+    }
+    it("takes a breather now and then, not on the first loop") {
+        int still = 0;
+        for (unsigned loop = 1; loop < 400; loop++) {
+            float t = (loop + 0.6f) * WorkMotionPeriod(MOTION_STRIKE);   // mid hit
+            WorkPose p = WorkMotionPose(MOTION_STRIKE, t, 11u, 1.0f, 1.0f);
+            if (p.forward == 0.0f && p.side == 0.0f) still++;
+        }
+        expect(still > 15 && still < 90);
+        WorkPose first = WorkMotionPose(MOTION_STRIKE, 0.6f * WorkMotionPeriod(MOTION_STRIKE), 11u, 1.0f, 1.0f);
+        expect(first.forward != 0.0f);
+    }
+}
+
 int main(int argc, char* argv[]) {
     test_verbose = c89spec_parse_args(argc, argv);
     if (!test_verbose) SetTraceLogLevel(LOG_NONE);
@@ -15297,6 +15350,7 @@ int main(int argc, char* argv[]) {
     test(workshop_linked_inputs);
     test(belt_removal_job);
     test(game_rules_save);
+    test(work_motions);
     
     return summary();
 }

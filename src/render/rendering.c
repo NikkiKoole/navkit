@@ -31,6 +31,7 @@
 #include "../world/pipes.h"
 #include "../world/pumps.h"
 #include "../world/mechanisms.h"
+#include "../entities/work_motion.h"
 #include <math.h>
 
 #define MAX_VISIBLE_DEPTH    9
@@ -2066,57 +2067,63 @@ static void DrawMoverPath(int moverIdx, const Mover* m, float sx, float sy, int 
     }
 }
 
-static Vector2 CalcWorkAnimOffset(Mover* m) {
+// Work animation (work_motion.c): one motion per kind of work, aimed at the work. Returns the
+// screen offset; *scaleX / *scaleY get the sprite's squash / stretch (1 = none).
+static Vector2 CalcWorkAnimOffset(int moverIdx, Mover* m, float* scaleX, float* scaleY) {
     Vector2 off = {0, 0};
+    *scaleX = *scaleY = 1.0f;
     Job* job = (m->currentJobId >= 0) ? GetJob(m->currentJobId) : NULL;
     bool isWorking = job && (job->step == STEP_WORKING || job->step == CRAFT_STEP_WORKING);
-    if (!isWorking) {
+    if (!isWorking || !workMotions) {
         m->workAnimPhase = 0.0f;
         return off;
     }
-    if (paused) return off;
-    m->workAnimPhase += GetFrameTime();
-    bool isOnTile = (job->type == JOBTYPE_CHANNEL ||
-                     job->type == JOBTYPE_REMOVE_FLOOR ||
-                     job->type == JOBTYPE_PLANT_SAPLING ||
-                     job->type == JOBTYPE_GATHER_GRASS ||
-                     job->type == JOBTYPE_CLEAN);
-    if (isOnTile) {
-        float wave = sinf(m->workAnimPhase * WORK_BOB_FREQ * 2.0f * PI);
-        off.y = -fabsf(wave) * WORK_BOB_AMPLITUDE * CELL_SIZE * zoom;
-    } else {
-        // Determine work target position based on job type
-        float workTargetX = -1, workTargetY = -1;
-        if (job->type == JOBTYPE_CRAFT || job->type == JOBTYPE_IGNITE_WORKSHOP) {
-            if (job->targetWorkshop >= 0 && job->targetWorkshop < MAX_WORKSHOPS &&
-                workshops[job->targetWorkshop].active) {
-                Workshop* ws = &workshops[job->targetWorkshop];
-                workTargetX = (ws->workTileX + 0.5f) * CELL_SIZE;
-                workTargetY = (ws->workTileY + 0.5f) * CELL_SIZE;
-            }
-        } else if (job->type == JOBTYPE_BUILD) {
-            if (job->targetBlueprint >= 0 && job->targetBlueprint < MAX_BLUEPRINTS &&
-                blueprints[job->targetBlueprint].active) {
-                workTargetX = (blueprints[job->targetBlueprint].x + 0.5f) * CELL_SIZE;
-                workTargetY = (blueprints[job->targetBlueprint].y + 0.5f) * CELL_SIZE;
-            }
-        } else {
-            // Mining, chopping, dig ramp, etc. — use targetMineX/Y
-            workTargetX = (job->targetMineX + 0.5f) * CELL_SIZE;
-            workTargetY = (job->targetMineY + 0.5f) * CELL_SIZE;
-        }
+    if (!paused) m->workAnimPhase += GetFrameTime();   // paused: the pose holds
 
-        if (workTargetX >= 0) {
-            float wave = sinf(m->workAnimPhase * WORK_SWAY_FREQ * 2.0f * PI);
-            float ddx = workTargetX - m->x;
-            float ddy = workTargetY - m->y;
-            float dist = sqrtf(ddx * ddx + ddy * ddy);
-            if (dist > 0.01f) { ddx /= dist; ddy /= dist; }
-            float swayAmount = wave * WORK_SWAY_AMPLITUDE * CELL_SIZE * zoom;
-            off.x = ddx * swayAmount;
-            off.y = ddy * swayAmount;
+    int wsType = -1;
+    float tx = -1.0f, ty = -1.0f;   // where the work is (pixels)
+    if (job->targetWorkshop >= 0 && job->targetWorkshop < MAX_WORKSHOPS &&
+        workshops[job->targetWorkshop].active &&
+        (job->type == JOBTYPE_CRAFT || job->type == JOBTYPE_IGNITE_WORKSHOP)) {
+        Workshop* ws = &workshops[job->targetWorkshop];
+        wsType = ws->type;
+        tx = (ws->x + ws->width * 0.5f) * CELL_SIZE;    // its middle: the crafter stands on the work tile
+        ty = (ws->y + ws->height * 0.5f) * CELL_SIZE;
+    } else if (job->type == JOBTYPE_BUILD) {
+        if (job->targetBlueprint >= 0 && job->targetBlueprint < MAX_BLUEPRINTS &&
+            blueprints[job->targetBlueprint].active) {
+            tx = (blueprints[job->targetBlueprint].x + 0.5f) * CELL_SIZE;
+            ty = (blueprints[job->targetBlueprint].y + 0.5f) * CELL_SIZE;
         }
+    } else {
+        tx = (job->targetMineX + 0.5f) * CELL_SIZE;
+        ty = (job->targetMineY + 0.5f) * CELL_SIZE;
     }
+    WorkMotion motion = WorkMotionFor(job->type, wsType);
+    if (motion == MOTION_NONE) return off;
+
+    // Forward: toward the work; on its own cell (or bending over the ground) up the screen
+    float fx = 0.0f, fy = -1.0f;
+    if (motion != MOTION_STOOP && motion != MOTION_PUMP && tx >= 0.0f) {
+        float ddx = tx - m->x, ddy = ty - m->y;
+        float dist = sqrtf(ddx * ddx + ddy * ddy);
+        if (dist > CELL_SIZE * 0.25f) { fx = ddx / dist; fy = ddy / dist; }
+    }
+
+    // Everyone their own tempo; hardy swing slower and harder, impatient quicker
+    unsigned seed = (unsigned)moverIdx * 7919u + m->appearanceSeed;
+    float tempo = 0.88f + 0.24f * (float)(seed % 101u) / 100.0f;
+    float strength = 1.0f;
+    if (MoverHasTrait(m, TRAIT_HARDY))     { tempo *= 0.90f; strength *= 1.20f; }
+    if (MoverHasTrait(m, TRAIT_IMPATIENT)) tempo *= 1.12f;
+    if (MoverHasTrait(m, TRAIT_PATIENT))   { tempo *= 0.92f; strength *= 0.90f; }
+
+    WorkPose pose = WorkMotionPose(motion, m->workAnimPhase, seed, tempo, strength);
+    float px = CELL_SIZE * zoom;
+    off.x = (fx * pose.forward - fy * pose.side) * px;   // side = forward turned a quarter
+    off.y = (fy * pose.forward + fx * pose.side) * px;
+    *scaleX = pose.scaleX;
+    *scaleY = pose.scaleY;
     return off;
 }
 
@@ -2314,9 +2321,10 @@ static void DrawMovers(void) {
             sy = roundf(sy);
         }
 
-        // Work animation: sway toward target (adjacent work) or bob in place (on-tile work)
+        // Work animation: a motion per kind of work (work_motion.c)
+        float workScaleX = 1.0f, workScaleY = 1.0f;
         {
-            Vector2 workOff = CalcWorkAnimOffset(m);
+            Vector2 workOff = CalcWorkAnimOffset(i, m, &workScaleX, &workScaleY);
             sx += workOff.x;
             sy += workOff.y;
         }
@@ -2400,7 +2408,10 @@ static void DrawMovers(void) {
         if (moverFaces && (greet == GREET_NOD || greet == GREET_HI) && gp > 0.4f)
             sy += sinf((gp - 0.4f) / 0.6f * 3.14159265f) * moverSize / 8.0f;
         Rectangle src = SpriteGetRect(moverFaces ? SPRITE_head_back : SPRITE_head);   // silhouette for clothes
-        Rectangle dest = { sx - moverSize/2, sy - moverSize/2, moverSize, moverSize };
+        // Squash / stretch from the work motion, feet kept on the ground
+        float mw = moverSize * workScaleX, mh = moverSize * workScaleY;
+        sy += (moverSize - mh) * 0.5f;
+        Rectangle dest = { sx - mw/2, sy - mh/2, mw, mh };
 
         // Draw clothing outline behind mover (larger tinted sprite)
         if (m->equippedClothing >= 0 && m->equippedClothing < MAX_ITEMS
@@ -2413,8 +2424,8 @@ static void DrawMovers(void) {
                 case ITEM_LEATHER_COAT:  clothColor = (Color){100, 60, 30, 200}; break;   // dark brown
                 default:                 clothColor = (Color){150, 150, 150, 200}; break;
             }
-            float outlineSize = moverSize * 1.35f;
-            Rectangle outlineDest = { sx - outlineSize/2, sy - outlineSize/2, outlineSize, outlineSize };
+            float ow = mw * 1.35f, oh = mh * 1.35f;
+            Rectangle outlineDest = { sx - ow/2, sy - oh/2, ow, oh };
             FastSprite(atlas, src, outlineDest, clothColor);
         }
 

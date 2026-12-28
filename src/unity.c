@@ -88,6 +88,7 @@
 #include "entities/social.c"
 #include "entities/shoes.c"
 #include "entities/clothes.c"
+#include "entities/work_motion.c"
 #include "entities/bottles.c"
 #include "entities/town.c"
 #include "entities/namegen.c"

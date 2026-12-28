@@ -148,6 +148,7 @@ bool bladderEnabled = false;
 #include "../src/entities/social.c"
 #include "../src/entities/shoes.c"
 #include "../src/entities/clothes.c"
+#include "../src/entities/work_motion.c"
 #include "../src/entities/bottles.c"
 #include "../src/entities/town.c"
 #include "../src/entities/namegen.c"
