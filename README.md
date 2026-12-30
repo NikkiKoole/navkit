@@ -22,7 +22,8 @@
 ## Build
 
 ```bash
-make                        # builds path, steer, crowd, path8
+make                        # builds the game (build/bin/path)
+make all                    # builds every target (path, path8, steer, crowd, flow, ...)
 make test                   # runs all tests (~9s, mover stress tests use 5 iterations)
 make test-quick             # fast tests (~4s, skips mover tests entirely)
 make test-full              # full tests (~37s, mover stress tests use 20 iterations)

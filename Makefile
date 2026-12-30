@@ -2,6 +2,10 @@ CC := clang
 MACOSX_DEPLOYMENT_TARGET ?= 14.0
 export MACOSX_DEPLOYMENT_TARGET
 
+# Plain `make` builds the game (otherwise the first rule below, a raylib object, would be the default).
+# `make all` builds every target.
+.DEFAULT_GOAL := path
+
 # Set to 1 to generate 16x16 atlas, 0 for 8x8 only
 GENERATE_16X16 ?= 0
 
@@ -176,10 +180,10 @@ SOUNDSYSTEM_HEADERS := $(wildcard soundsystem/engines/*.h soundsystem/demo/*.h s
 
 DAW_CFLAGS := -std=c11 -pedantic -O0 -g -I. -Ivendor -Wall -Wextra -Wno-shadow -Wno-unused-function -Wno-unused-variable
 
-$(BINDIR)/soundsystem-daw: $(soundsystem-daw_SRC) $(SOUNDSYSTEM_HEADERS) | $(BINDIR)
+$(BINDIR)/soundsystem-daw: $(soundsystem-daw_SRC) $(SOUNDSYSTEM_HEADERS) $(RAYLIB_LIB) | $(BINDIR)
 	$(CC) $(DAW_CFLAGS) -o $@ $(soundsystem-daw_SRC) $(LDFLAGS)
 
-$(BINDIR)/jukebox-test: $(jukebox-test_SRC) | $(BINDIR)
+$(BINDIR)/jukebox-test: $(jukebox-test_SRC) $(RAYLIB_LIB) | $(BINDIR)
 	$(CC) $(CFLAGS) -Wno-unused-function -Wno-unused-variable -o $@ $(jukebox-test_SRC) $(LDFLAGS)
 
 
@@ -210,7 +214,7 @@ test_nav_fuzz: $(BINDIR)
 	@$(CC) $(subst -O0,-O2,$(TCFLAGS)) -o $(BINDIR)/$@ tests/test_nav_fuzz.c
 	-@./$(BINDIR)/test_nav_fuzz || echo test_nav_fuzz >> $(TEST_FAILURES)
 
-test_steering: $(BINDIR)
+test_steering: $(RAYLIB_LIB) | $(BINDIR)
 	@echo "Running steering tests..."
 	@$(CC) $(TCFLAGS) -o $(BINDIR)/$@ $(test_steering_SRC) $(LDFLAGS)
 	-@./$(BINDIR)/test_steering -q || echo test_steering >> $(TEST_FAILURES)
@@ -684,7 +688,7 @@ flow3d: $(RAYLIB_LIB) | $(BINDIR)
 flow-big: $(RAYLIB_LIB) | $(BINDIR)
 	$(CC) $(CFLAGS) -DMAP_W=512 -DMAP_H=512 -o $(BINDIR)/flow_big experiments/flow/demo.c $(LDFLAGS)
 soundsystem-daw: $(BINDIR) $(BINDIR)/soundsystem-daw
-daw-fast: $(SOUNDSYSTEM_HEADERS) | $(BINDIR)
+daw-fast: $(SOUNDSYSTEM_HEADERS) $(RAYLIB_LIB) | $(BINDIR)
 	$(CC) -std=c11 -O0 -g -I. -Ivendor -Wno-unused-function -Wno-unused-variable -o $(BINDIR)/soundsystem-daw $(soundsystem-daw_SRC) $(LDFLAGS)
 jukebox-test: $(BINDIR) $(BINDIR)/jukebox-test
 mechanisms: $(BINDIR) $(BINDIR)/mechanisms
