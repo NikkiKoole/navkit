@@ -1777,7 +1777,8 @@ int InspectSaveFile(int argc, char** argv) {
     }
 
     // Action queues (v112+): not shown yet, skipped
-    if (version >= V112_ACTION_QUEUE) fseek(f, (long)sizeof(MoverQueue) * insp_moverCount, SEEK_CUR);
+    if (version >= V147_INTERACTIONS) fseek(f, (long)sizeof(MoverQueue) * insp_moverCount, SEEK_CUR);
+    else if (version >= V112_ACTION_QUEUE) fseek(f, (long)sizeof(MoverQueueV146) * insp_moverCount, SEEK_CUR);
     // Purses (v119+)
     memset(insp_moverCoins, 0, sizeof(insp_moverCoins));
     if (version >= V119_MONEY) fread(insp_moverCoins, sizeof(int), insp_moverCount, f);

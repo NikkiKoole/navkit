@@ -10,7 +10,7 @@
 #include "../entities/mover.h"
 
 // Current save version (bump when save format changes)
-#define CURRENT_SAVE_VERSION 146
+#define CURRENT_SAVE_VERSION 147
 
 // Minimum supported save version (older saves are rejected)
 #define MIN_SAVE_VERSION 82
@@ -232,6 +232,10 @@ _Static_assert(offsetof(Item, firstChild) == ITEM_V107_SIZE, "Item v107 layout m
 // and three moodlets appended (no layout change: an older build must not read lot kinds, a queue
 // step or moodlets it doesn't know). A town save from before it gets its residents dressed on load.
 #define V146_CLOTHES 146
+// v147: the action queue holds interactions (action_queue.h Interaction, docs/todo/architecture/
+// action-queue-and-need-index.md "The Sims model"): MoverQueue grew. v112-v146 queues are read
+// as MoverQueueV146; their steps become the head (INT_STEPS).
+#define V147_INTERACTIONS 147
 #define V127_ITEM_TYPE_COUNT 86
 #define V132_ITEM_TYPE_COUNT 87
 #define V136_ITEM_TYPE_COUNT 88
@@ -750,6 +754,14 @@ typedef struct {
     int freeSlotCount;
     bool rejectsRotten;
 } StockpileV139;
+
+// V146 action queue (v112-v146): steps only
+typedef struct {
+    MoverAction steps[MAX_MOVER_ACTIONS];
+    uint8_t count, current, source, suspended;
+    int heldItem;
+    int seat;
+} MoverQueueV146;
 
 // V140 Stockpile header (v140): as Stockpile with V140_ITEM_TYPE_COUNT types
 typedef struct {

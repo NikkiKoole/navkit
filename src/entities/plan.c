@@ -122,6 +122,12 @@ int BuildMoverPlan(int moverIdx, MoverPlan* out) {
             // a walk with no target of its own (the first step already started): the mover's goal
             if (s->current && !s->hasTarget && q->steps[i].type == ACT_WALK_TO) PlanTargetGoal(s, m);
         }
+        for (int k = 1; k < q->itemCount; k++) {   // what waits behind the head: one row each
+            const Interaction* it = &q->items[k];
+            PlanStep* s = PlanAdd(out, it->source == QUEUE_FROM_PLAYER ? PLAN_ORDER : PLAN_OWN, InteractionLabel(it));
+            if (!s) break;
+            s->waiting = true;
+        }
     }
 
     // 3. The job it claimed

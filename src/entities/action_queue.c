@@ -55,6 +55,26 @@ void QueueResetAll(void) {
     for (int i = 0; i < MAX_MOVERS; i++) QueueReset(i);
 }
 
+void QueueReserveAfterLoad(void) {
+    for (int i = 0; i < moverCount; i++) {
+        if (!movers[i].active || (!QueueBusy(i) && !QueueSuspended(i))) continue;
+        const MoverQueue* q = &moverQueues[i];
+        int want[MAX_MOVER_ACTIONS + 2 * MAX_INTERACTIONS], n = 0;
+        for (int s = q->current; s < q->count; s++)
+            if (q->steps[s].type == ACT_PICK_UP && q->steps[s].targetKind == ATGT_ITEM) want[n++] = q->steps[s].target;
+        for (int k = 1; k < q->itemCount; k++) {
+            int kind = q->items[k].kind;
+            if (kind == INT_EAT || kind == INT_PICK_UP || kind == INT_PICK_UP_MONEY || kind == INT_SIT_THEN_EAT) want[n++] = q->items[k].target;
+            if (q->items[k].drink >= 0) want[n++] = q->items[k].drink;
+        }
+        for (int k = 0; k < n; k++) {
+            int t = want[k];
+            if (t >= 0 && t < MAX_ITEMS && items[t].active && items[t].reservedBy == -1 && !ItemInMoverHands(i, t))
+                ReserveItem(t, i);
+        }
+    }
+}
+
 bool QueuePush(int moverIdx, MoverAction a) {
     MoverQueue* q = &moverQueues[moverIdx];
     if (q->count >= MAX_MOVER_ACTIONS) return false;
@@ -82,8 +102,79 @@ bool QueueInsert(int moverIdx, int pos, const MoverAction* steps, int n) {
 
 bool QueueBusy(int moverIdx) { return movers[moverIdx].freetimeState == FREETIME_QUEUE; }
 
+// The head's steps, from its kind: exactly the steps each caller used to push itself
+static void QExpandHead(int moverIdx) {
+    MoverQueue* q = &moverQueues[moverIdx];
+    const Interaction it = q->items[0];
+    q->count = 0;
+    q->current = 0;
+    q->source = it.source;
+    int t = it.target;
+    switch (it.kind) {
+        case INT_GO:            QueuePush(moverIdx, ActWalkToCell(it.x, it.y, it.z, false)); break;
+        case INT_EAT:           QueuePush(moverIdx, ActWalkToItem(t, false)); QueuePush(moverIdx, ActPickUp(t, false));
+                                QueuePush(moverIdx, ActEatHeld()); break;
+        case INT_PICK_UP:       QueuePush(moverIdx, ActWalkToItem(t, false)); QueuePush(moverIdx, ActPickUp(t, false));
+                                QueuePush(moverIdx, ActStowHeld()); break;
+        case INT_PICK_UP_MONEY: QueuePush(moverIdx, ActWalkToItem(t, false)); QueuePush(moverIdx, ActPickUp(t, false)); break;
+        case INT_SIT:           QueuePush(moverIdx, ActWalkToFurniture(t, false)); QueuePush(moverIdx, ActSit(t, false));
+                                QueuePush(moverIdx, ActWait(it.duration)); break;
+        case INT_SEARCH_BIN:    QueuePush(moverIdx, ActWalkToItem(t, false)); QueuePush(moverIdx, ActSearchBin(t)); break;
+        case INT_CASH_IN:       QueuePush(moverIdx, ActWalkToFurniture(t, false)); QueuePush(moverIdx, ActCashIn(t)); break;
+        case INT_USE_FURNITURE: QueuePush(moverIdx, ActUseFurniture(t, it.aux)); break;
+        case INT_RIDE_WIDE:     QueuePush(moverIdx, ActRideWide(t, it.aux, it.x, it.y, it.z)); break;
+        case INT_SIT_THEN_EAT: {
+            QueuePush(moverIdx, ActPickUp(t, false));
+            if (it.drink >= 0) { QueuePush(moverIdx, ActWalkToItem(it.drink, true)); QueuePush(moverIdx, ActPickUp(it.drink, true)); }
+            QueuePush(moverIdx, ActWalkToFurniture(it.target2, true));   // can't get there: eat where it stands
+            QueuePush(moverIdx, ActSit(it.target2, true));
+            QueuePush(moverIdx, ActEatHeld());
+            if (it.drink >= 0) QueuePush(moverIdx, ActDrinkHeld());
+            // At a meeting place (a town's diner) it stays on a while after the meal: a quarter hour alone,
+            // up to an hour in company. Lingering only while someone at its table still ate, the diner's
+            // eaters sat alone: burgers go quickly and 10-18 a day seldom overlap (0.16 h of company a day)
+            const Furniture* seat = (it.target2 >= 0 && it.target2 < MAX_FURNITURE && furniture[it.target2].active) ? &furniture[it.target2] : NULL;
+            if (dinerStay && seat && TownMeetingPlace(moverIdx, seat->x, seat->y, seat->z) > 0.0f)
+                QueuePush(moverIdx, ActSocialiseAlone(GameHoursToGameSeconds(DINER_STAY_GH), DINER_STAY_ALONE_MIN));
+            else
+                QueuePush(moverIdx, ActLinger(GameHoursToGameSeconds(LINGER_MAX_GH)));   // company at the table
+            break;
+        }
+        case INT_TIDY:          QueuePush(moverIdx, ActWalkToCell(it.x, it.y, it.z, false)); QueuePush(moverIdx, ActTidy(it.x, it.y, it.z, it.duration)); break;
+        case INT_STAND:         QueuePush(moverIdx, ActWalkToCell(it.x, it.y, it.z, false)); QueuePush(moverIdx, ActWait(it.duration)); break;
+        case INT_GO_OUT:
+            if (it.drink >= 0) { QueuePush(moverIdx, ActWalkToItem(it.drink, true)); QueuePush(moverIdx, ActPickUp(it.drink, true)); }
+            QueuePush(moverIdx, ActWalkToFurniture(t, false)); QueuePush(moverIdx, ActSit(t, false));
+            if (it.drink >= 0) QueuePush(moverIdx, ActDrinkHeld());
+            QueuePush(moverIdx, ActSocialise(it.duration)); break;
+        default: break;         // INT_STEPS: its steps were pushed as they are
+    }
+}
+
+bool QueueAdd(int moverIdx, Interaction it) {
+    MoverQueue* q = &moverQueues[moverIdx];
+    if (q->itemCount >= MAX_INTERACTIONS) return false;
+    q->items[q->itemCount++] = it;
+    if (q->itemCount == 1) QExpandHead(moverIdx);
+    return true;
+}
+
+// The head is done: the next interaction becomes the head. False: nothing waits
+static bool QNextInteraction(int moverIdx) {
+    MoverQueue* q = &moverQueues[moverIdx];
+    if (q->itemCount <= 1) return false;
+    memmove(&q->items[0], &q->items[1], sizeof(Interaction) * (size_t)(q->itemCount - 1));
+    q->itemCount--;
+    QExpandHead(moverIdx);
+    return true;
+}
+
 void QueueStart(int moverIdx, QueueSource src) {
     MoverQueue* q = &moverQueues[moverIdx];
+    if (q->itemCount == 0) {   // steps pushed as they are: one interaction of its own
+        q->items[0] = IntAt(INT_STEPS, src, -1);
+        q->itemCount = 1;
+    }
     q->current = 0;
     q->source = (uint8_t)src;
     movers[moverIdx].freetimeState = FREETIME_QUEUE;
@@ -102,6 +193,17 @@ static void QReleaseQueueItems(int moverIdx) {
             !ItemIsMoverGear(moverIdx, a->target))
             ReleaseItemReservation(a->target);
     }
+    for (int k = 1; k < q->itemCount; k++) {   // what waits reserved its item (and drink) when it was queued
+        int kind = q->items[k].kind;
+        bool hasItem = kind == INT_EAT || kind == INT_PICK_UP || kind == INT_PICK_UP_MONEY || kind == INT_SIT_THEN_EAT;
+        int ts[2] = { hasItem ? q->items[k].target : -1, q->items[k].drink };
+        for (int j = 0; j < 2; j++) {
+            int t = ts[j];
+            if (t < 0 || t >= MAX_ITEMS || !items[t].active) continue;
+            if (items[t].reservedBy == moverIdx && !ItemInMoverHands(moverIdx, t) && !ItemIsMoverGear(moverIdx, t))
+                ReleaseItemReservation(t);
+        }
+    }
 }
 
 // Before a new queue: let go of what an old one (put aside for a need) still holds, its seat and
@@ -110,7 +212,7 @@ static void QReleaseQueueItems(int moverIdx) {
 // a few days every diner chair was held by nobody (0 meals seated a day, 12-15 before).
 void QueueDrop(int moverIdx) {
     MoverQueue* q = &moverQueues[moverIdx];
-    if (q->count > 0) {
+    if (q->count > 0 || q->itemCount > 0) {
         if (q->seat >= 0) ReleaseFurniture(q->seat, moverIdx);
         QReleaseQueueItems(moverIdx);
     }
@@ -549,6 +651,8 @@ bool QueueSuspended(int moverIdx) { return moverQueues[moverIdx].suspended != 0;
 static bool QueueWillEat(int moverIdx) {
     const MoverQueue* q = &moverQueues[moverIdx];
     for (int s = q->current; s < q->count; s++) if (q->steps[s].type == ACT_EAT) return true;
+    for (int k = 1; k < q->itemCount; k++)
+        if (q->items[k].kind == INT_EAT || q->items[k].kind == INT_SIT_THEN_EAT) return true;
     return false;
 }
 
@@ -620,8 +724,9 @@ static void QueueFinish(int moverIdx) {
 void QueueTick(int moverIdx) {
     MoverQueue* q = &moverQueues[moverIdx];
     // Several instant steps (pick up, sit) can finish in one tick; a running one ends the tick
-    for (int guard = 0; guard < MAX_MOVER_ACTIONS; guard++) {
-        if (q->current >= q->count) { QueueFinish(moverIdx); return; }
+    for (int guard = 0; guard < MAX_MOVER_ACTIONS * 2; guard++) {
+        if (q->current >= q->count && !QNextInteraction(moverIdx)) { QueueFinish(moverIdx); return; }
+        if (q->current >= q->count) continue;   // an interaction with no steps: on to the next
         MoverAction* a = &q->steps[q->current];
         if (a->type == ACT_USE_FURNITURE) {   // the need takes over (needs.c): the queue ends here
             int f = a->target;
@@ -737,6 +842,29 @@ static const char* StepLabel(const MoverAction* a) {
 
 const char* QueueActionLabel(const MoverAction* a) { return StepLabel(a); }
 
+const char* InteractionLabel(const Interaction* it) {
+    const char* item = (it->target >= 0 && it->target < MAX_ITEMS && items[it->target].active) ? ItemName(items[it->target].type) : "it";
+    const char* furn = (it->target >= 0 && it->target < MAX_FURNITURE && furniture[it->target].active)
+                     ? GetFurnitureDef(furniture[it->target].type)->name : "seat";
+    switch (it->kind) {
+        case INT_GO:            return TextFormat("Go to %d,%d", it->x, it->y);
+        case INT_EAT:           return TextFormat("Eat %s", item);
+        case INT_PICK_UP:       return TextFormat("Pick up %s", item);
+        case INT_PICK_UP_MONEY: return "Pick up the coins";
+        case INT_SIT:           return TextFormat(it->source == QUEUE_FROM_PLAYER ? "Sit on the %s" : "Relax on the %s", furn);
+        case INT_SEARCH_BIN:    return "Search the bin";
+        case INT_CASH_IN:       return "Cash in the cans";
+        case INT_USE_FURNITURE: return it->aux == NEED_USE_SLEEP ? TextFormat("Sleep in the %s", furn)
+                                     : it->aux == NEED_USE_TOILET ? "Use the toilet" : TextFormat("Drink at the %s", furn);
+        case INT_RIDE_WIDE:     return TextFormat("Ride from stop %d to %d", it->target, it->aux);
+        case INT_SIT_THEN_EAT:  return TextFormat("Eat %s at the table", item);
+        case INT_TIDY:          return "Tidy up";
+        case INT_STAND:         return "Stand a while";
+        case INT_GO_OUT:        return "Go out for company";
+        default:                return "Plan";
+    }
+}
+
 void QueueDescribe(int moverIdx, char* buf, int len) {
     buf[0] = '\0';
     if (!QueueBusy(moverIdx)) return;
@@ -746,6 +874,8 @@ void QueueDescribe(int moverIdx, char* buf, int len) {
         const char* l = StepLabel(&q->steps[s]);
         n += snprintf(buf + n, (size_t)(len - n), s == q->current ? "%s[%s]" : "%s%s", s > q->current ? " > " : "", l);
     }
+    for (int k = 1; k < q->itemCount && n < len - 1; k++)   // what waits behind the head
+        n += snprintf(buf + n, (size_t)(len - n), " > %s", InteractionLabel(&q->items[k]));
 }
 
 // Drop what the mover was busy with: a job, or a need's target (an item it reserved, the
@@ -867,55 +997,46 @@ bool QueueCommandRun(int moverIdx, int x, int y, int z, const CellCommand* c, bo
     bool adding = append && QueueBusy(moverIdx) && q->source == QUEUE_FROM_PLAYER;
     const char* who = MoverDisplayName(moverIdx);
     if (c->why) { snprintf(said, (size_t)saidLen, "%s: %s", who, c->why); return false; }
-    if (adding && q->count > 0 && q->steps[q->count - 1].type == ACT_USE_FURNITURE) {
+    if (adding && q->itemCount > 0 && q->items[q->itemCount - 1].kind == INT_USE_FURNITURE) {
         snprintf(said, (size_t)saidLen, "%s: nothing can come after that", who);
         return false;
     }
 
     int item = -1, f = -1;
-    MoverAction steps[4];
-    int n = 0;
+    Interaction it = IntAt(INT_GO, QUEUE_FROM_PLAYER, c->target);
     const char* doing = "";
     switch (c->verb) {
         case CMD_SEARCH_BIN:
-            steps[n++] = ActWalkToItem(c->target, false);
-            steps[n++] = ActSearchBin(c->target);
+            it.kind = INT_SEARCH_BIN;
             doing = "search the bin";
             break;
         case CMD_EAT:
             item = c->target;
-            steps[n++] = ActWalkToItem(item, false);
-            steps[n++] = ActPickUp(item, false);
-            steps[n++] = ActEatHeld();
+            it.kind = INT_EAT;
             doing = TextFormat("eat %s", ItemName(items[item].type));
             break;
         case CMD_CASH_IN: {
             int cans = MoverDepositUnits(moverIdx);
-            steps[n++] = ActWalkToFurniture(c->target, false);
-            steps[n++] = ActCashIn(c->target);
+            it.kind = INT_CASH_IN;
             doing = cans > 0 ? TextFormat("cash in %d can%s", cans, cans == 1 ? "" : "s") : "cash in the cans";
             break;
         }
         case CMD_PICK_UP_MONEY: {
             char mb[24];
             item = c->target;
-            steps[n++] = ActWalkToItem(item, false);
-            steps[n++] = ActPickUp(item, false);   // straight into the purse
+            it.kind = INT_PICK_UP_MONEY;   // straight into the purse
             doing = TextFormat("pick up %s", MoneyFormat(items[item].stackCount, mb, sizeof mb));
             break;
         }
         case CMD_PICK_UP:
             item = c->target;
-            steps[n++] = ActWalkToItem(item, false);
-            steps[n++] = ActPickUp(item, false);
-            steps[n++] = ActStowHeld();   // into the bag if there's room, else it stays in the hand
+            it.kind = INT_PICK_UP;   // into the bag if there's room, else it stays in the hand
             doing = TextFormat("pick up %s", ItemName(items[item].type));
             break;
         case CMD_SIT:
             f = c->target;
-            steps[n++] = ActWalkToFurniture(f, false);
-            steps[n++] = ActSit(f, false);
-            steps[n++] = ActWait(GameHoursToGameSeconds(QUEUE_SIT_WHILE_GH));
+            it.kind = INT_SIT;
+            it.duration = GameHoursToGameSeconds(QUEUE_SIT_WHILE_GH);
             doing = TextFormat("sit on the %s", GetFurnitureDef(furniture[f].type)->name);
             break;
         case CMD_SLEEP: case CMD_TOILET: case CMD_DRINK_TAP: {
@@ -934,11 +1055,12 @@ bool QueueCommandRun(int moverIdx, int x, int y, int z, const CellCommand* c, bo
                 snprintf(said, (size_t)saidLen, "%s: %s", who, doing);
                 return true;
             }
-            steps[n++] = ActUseFurniture(c->target, use);   // after what was queued: the need takes over there
+            it.kind = INT_USE_FURNITURE;   // after what was queued: the need takes over there
+            it.aux = (int16_t)use;
             break;
         }
         case CMD_GO:
-            steps[n++] = ActWalkToCell(x, y, z, false);
+            it = IntAtCell(INT_GO, QUEUE_FROM_PLAYER, x, y, z, 0.0f);
             doing = TextFormat("go to %d,%d", x, y);
             break;
         default: return false;
@@ -949,7 +1071,7 @@ bool QueueCommandRun(int moverIdx, int x, int y, int z, const CellCommand* c, bo
                  MoneyFormat(ItemShopPrice(item), mb, sizeof mb));
         return false;
     }
-    if (adding && q->count + n > MAX_MOVER_ACTIONS) { snprintf(said, (size_t)saidLen, "%s: queue is full", who); return false; }
+    if (adding && q->itemCount >= MAX_INTERACTIONS) { snprintf(said, (size_t)saidLen, "%s: queue is full", who); return false; }
     char doingBuf[96];   // TextFormat's buffer may be reused by what comes next
     snprintf(doingBuf, sizeof doingBuf, "%s", doing);
 
@@ -957,7 +1079,7 @@ bool QueueCommandRun(int moverIdx, int x, int y, int z, const CellCommand* c, bo
         DropCurrentBusiness(moverIdx);
         QueueReset(moverIdx);
     }
-    for (int i = 0; i < n; i++) QueuePush(moverIdx, steps[i]);
+    QueueAdd(moverIdx, it);
     if (item >= 0 && items[item].reservedBy == -1) ReserveItem(item, moverIdx);
     if (f >= 0 && q->seat != f) { ReserveFurniture(f, moverIdx); q->seat = f; }
     if (!adding) QueueStart(moverIdx, QUEUE_FROM_PLAYER);
@@ -1000,7 +1122,10 @@ bool QueueRideWide(int moverIdx, int fromStop, int toStop, char* said, int saidL
     }
     DropCurrentBusiness(moverIdx);
     QueueEnd(moverIdx);
-    QueuePush(moverIdx, ActRideWide(fromStop, toStop, px, py, wtLines[wtStops[fromStop].line].z));
+    Interaction it = IntAtCell(INT_RIDE_WIDE, QUEUE_FROM_PLAYER, px, py, wtLines[wtStops[fromStop].line].z, 0.0f);
+    it.target = fromStop;
+    it.aux = (int16_t)toStop;
+    QueueAdd(moverIdx, it);
     QueueStart(moverIdx, QUEUE_FROM_PLAYER);
     snprintf(said, (size_t)saidLen, "%s: ride from stop %d to stop %d", who, fromStop, toStop);
     EventLog("Mover %d player command: ride wide stop %d -> %d", moverIdx, fromStop, toStop);
@@ -1041,23 +1166,11 @@ bool QueueSitThenEat(int moverIdx, int foodItem) {
     // A meal at the diner: a bottle from its drink shelf to the table too, in the other hand (bottles.h)
     int drink = meeting && MoverFreeHands(moverIdx) >= 2
               ? BottleForTable(moverIdx, TownLotAt(furniture[seat].x, furniture[seat].y, furniture[seat].z)) : -1;
-    QueuePush(moverIdx, ActPickUp(foodItem, false));
-    if (drink >= 0) {
-        QueuePush(moverIdx, ActWalkToItem(drink, true));
-        QueuePush(moverIdx, ActPickUp(drink, true));
-        ReserveItem(drink, moverIdx);
-    }
-    QueuePush(moverIdx, ActWalkToFurniture(seat, true));   // can't get there: eat where it stands
-    QueuePush(moverIdx, ActSit(seat, true));
-    QueuePush(moverIdx, ActEatHeld());
-    if (drink >= 0) QueuePush(moverIdx, ActDrinkHeld());
-    // At a meeting place (a town's diner) it stays on a while after the meal: a quarter hour alone,
-    // up to an hour in company. Lingering only while someone at its table still ate, the diner's
-    // eaters sat alone: burgers go quickly and 10-18 a day seldom overlap (0.16 h of company a day)
-    if (dinerStay && meeting)
-        QueuePush(moverIdx, ActSocialiseAlone(GameHoursToGameSeconds(DINER_STAY_GH), DINER_STAY_ALONE_MIN));
-    else
-        QueuePush(moverIdx, ActLinger(GameHoursToGameSeconds(LINGER_MAX_GH)));   // company at the table
+    Interaction it = IntAt(INT_SIT_THEN_EAT, QUEUE_FROM_FREETIME, foodItem);
+    it.target2 = seat;
+    it.drink = drink;
+    QueueAdd(moverIdx, it);
+    if (drink >= 0) ReserveItem(drink, moverIdx);
     ReserveFurniture(seat, moverIdx);
     moverQueues[moverIdx].seat = seat;
     QueueStart(moverIdx, QUEUE_FROM_FREETIME);

@@ -97,10 +97,14 @@ Movers, items, jobs, stockpiles, workshops, animals, trains, containers, stackin
 
 ## Action Queue (`action_queue.c`)
 
-- A mover's list of small steps (walk to, pick up, sit, eat, wait); freetime runs it in
+- A mover's list of interactions (`Interaction`: eat that, sit there, go out, ... max 8, added
+  with `QueueAdd`); the head is expanded into small steps (`QExpandHead`), the next one when
+  those run out. A new kind: an `INT_` value at the end, its steps in `QExpandHead`, its label in
+  `InteractionLabel`, its reserved item in `QReleaseQueueItems` / `QueueReserveAfterLoad`.
+  Steps (walk to, pick up, sit, eat, wait); freetime runs it in
   `FREETIME_QUEUE` (counts as busy: no jobs, no talk). Optional steps are skipped when they
   can't happen; a failing required step ends the queue (`QueueEnd` releases the seat and
-  reserved items). Saved after the mover paths (v112). First user: sit-then-eat
+  reserved items). Saved after the mover paths (v112; interactions v147). First user: sit-then-eat
   (`QueueSitThenEat`, setting `sitToEat`). Plan and what's next (more freetime states onto it,
   player commands): `docs/todo/architecture/action-queue-and-need-index.md`.
 

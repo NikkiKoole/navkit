@@ -266,11 +266,18 @@ scenarios pass. The island + 2000 row in the speed table above is the "before".
 ### Order
 
 0. ~~**Measure** the baseline~~: done 2026-12-14, "Baseline" above.
-1. **Interactions over the steps**, no new behaviour: today's users (player commands, sit-then-eat,
-   home life `adverts.c`, going out for company `social.c`, town, the bottle run, wide-cart rides)
-   push interactions; the head
-   expands into today's steps; trash and lingering move inside Eat. Tests and scenarios green,
-   numbers unchanged.
+1. ~~**Interactions over the steps**, no new behaviour~~: done 2026-12-17 (save v147; merged 2026-12-29). Today's
+   users (player commands, sit-then-eat, home life `adverts.c`, going out for company `social.c`,
+   wide-cart rides; town and the bottle run go through the player commands) push interactions
+   (`QueueAdd`, `Interaction` in `action_queue.h`, 8 at most); only the head is expanded into
+   steps (`QExpandHead`: the same steps each caller pushed before), the next one when its steps
+   run out. A Shift-appended order is now a waiting interaction, not more steps. Raw steps
+   (`QueuePush` + `QueueStart`, tests, a v112-v141 save) become one `INT_STEPS` head. Waiting
+   interactions keep their item reserved (released by `QueueEnd`, reserved again after a load:
+   `QueueReserveAfterLoad`); the plan and the queue's describe line show them. Lingering stays
+   inside sit-then-eat; trash did not move (not needed for step 2). Check: base build (afd0874a)
+   and new build side by side, seed 7, all output but timing identical: dollhouse 3 days,
+   dayrhythm, Town 14 days, island, bottlerun, townsocial. `make test`, scenarios-check 111 green.
 2. **The plan panel shows interactions**; removing one (an x on its row) cancels it gracefully.
 3. **Sleep as the pilot**: the helpers first, then `ACT_SLEEP`, then the rest search pushes a
    Sleep interaction (source need). Measure again.

@@ -73,22 +73,75 @@ typedef struct {
 
 typedef enum { QUEUE_FROM_FREETIME, QUEUE_FROM_PLAYER } QueueSource;
 
+// Interactions (docs/todo/architecture/action-queue-and-need-index.md "The Sims model"): the
+// queue is a list of whole things to do ("Eat Bread", "Sit on the Sofa", "Go to 12,4"); the head
+// is what the mover does now and is expanded into steps (above) when it becomes the head. The
+// list is what the plan shows; the steps are how it is done.
+typedef enum {            // append only: saves store the number
+    INT_STEPS,            // steps given as they are (QueuePush; an old save's queue): only ever the head
+    INT_GO,               // walk to cell x, y, z
+    INT_EAT,              // walk to item target, pick one up, eat it
+    INT_PICK_UP,          // walk to item target, pick one up, put it away
+    INT_PICK_UP_MONEY,    // walk to item target (coins), into the purse
+    INT_SIT,              // walk to furniture target, sit, stay duration game seconds (an order; relax at home)
+    INT_SEARCH_BIN,       // walk to bin item target, rummage
+    INT_CASH_IN,          // walk to bottle machine target, hand in the cans
+    INT_USE_FURNITURE,    // hand over to the need at furniture target (aux = NeedUse): always last
+    INT_RIDE_WIDE,        // a 2-wide cart from stop target to stop aux, boarding at platform x, y, z
+    INT_SIT_THEN_EAT,     // pick up food target (and drink), to seat target2, sit, eat (drink), linger or stay on (a meal at a table)
+    INT_TIDY,             // walk to cell x, y, z, clean its floor for duration
+    INT_STAND,            // walk to cell x, y, z, stand there for duration (look out, potter)
+    INT_GO_OUT,           // (fetch drink,) walk to seat target, sit, (drink,) stay for company up to duration (social.c)
+    INT_KIND_COUNT
+} InteractionKind;
+
 typedef struct {
-    MoverAction steps[MAX_MOVER_ACTIONS];
-    uint8_t count;        // steps in the queue
+    uint8_t kind;         // InteractionKind
+    uint8_t source;       // QueueSource: who put it there
+    int16_t aux;          // NeedUse (use furniture), the stop it goes to (ride)
+    int target;           // item / furniture / stop index (-1: none)
+    int target2;          // the seat (sit-then-eat), -1: none
+    int drink;            // a bottle or cup taken to the table too (sit-then-eat, go out; bottles.h), -1: none
+    int16_t x, y, z;      // a cell (go, tidy, stand, a ride's platform)
+    int16_t pad;
+    float duration;       // game seconds (sit, tidy, stand, go out)
+} Interaction;
+
+#define MAX_INTERACTIONS 8
+
+typedef struct {
+    MoverAction steps[MAX_MOVER_ACTIONS];   // the head interaction, expanded
+    uint8_t count;        // steps of the head
     uint8_t current;      // the step being done
-    uint8_t source;       // QueueSource
+    uint8_t source;       // QueueSource of the head
     uint8_t suspended;    // put aside for a critical need: freetime handles the need, then it resumes
     int heldItem;         // what ACT_PICK_UP took (ACT_EAT eats it), -1 = none
     int seat;             // furniture this queue reserved (released at the end), -1 = none
+    Interaction items[MAX_INTERACTIONS];    // items[0] = the head (its steps above), then what waits
+    uint8_t itemCount;
 } MoverQueue;
 
 extern MoverQueue moverQueues[MAX_MOVERS];
 
 void QueueResetAll(void);                         // new world / old save: every queue empty
+// After a load (item reservations aren't saved): each running or put-aside queue takes back the
+// items it will pick up, its head's and what waits (saveload.c RebuildPostLoadState)
+void QueueReserveAfterLoad(void);
 void QueueReset(int moverIdx);                    // empty, nothing held or reserved (no releases)
 void QueueDrop(int moverIdx);                     // before a new queue: an old one's seat and items let go, then empty
-bool QueuePush(int moverIdx, MoverAction a);      // false: full
+bool QueuePush(int moverIdx, MoverAction a);      // a step into the head (INT_STEPS); false: full
+// An interaction at the end of the queue; with none there it becomes the head and is expanded
+// at once (QueueStart then runs it). False: the queue is full.
+bool QueueAdd(int moverIdx, Interaction it);
+const char* InteractionLabel(const Interaction* it);   // "Eat Bread", "Sit on the Sofa" (TextFormat buffer)
+// Builders
+static inline Interaction IntAt(int kind, QueueSource src, int target) {
+    return (Interaction){ .kind = (uint8_t)kind, .source = (uint8_t)src, .target = target, .target2 = -1, .drink = -1 };
+}
+static inline Interaction IntAtCell(int kind, QueueSource src, int x, int y, int z, float duration) {
+    return (Interaction){ .kind = (uint8_t)kind, .source = (uint8_t)src, .target = -1, .target2 = -1,
+                          .x = (int16_t)x, .y = (int16_t)y, .z = (int16_t)z, .duration = duration, .drink = -1 };
+}
 // Insert n steps at position pos (current + 1 = right after the step being done: a follow-up,
 // like throwing the wrapper away after eating). False: they don't all fit (nothing inserted).
 bool QueueInsert(int moverIdx, int pos, const MoverAction* steps, int n);

@@ -786,6 +786,8 @@ void RebuildPostLoadState(void) {
     }
     // ...and the movers their own gear: worn, held, put down for a job (inventory.c)
     ReserveAllMoverGear();
+    // ...and the action queues what they will pick up (head and waiting interactions)
+    QueueReserveAfterLoad();
 
     // Rebuild waterActiveCells from loaded water grid
     waterActiveCells = 0;
@@ -1611,7 +1613,18 @@ bool LoadWorld(const char* filename) {
 
     // Action queues (v112+), after the mover block; older saves: all empty
     QueueResetAll();
-    if (version >= V112_ACTION_QUEUE) fread(moverQueues, sizeof(MoverQueue), moverCount, f);
+    if (version >= V147_INTERACTIONS) fread(moverQueues, sizeof(MoverQueue), moverCount, f);
+    else if (version >= V112_ACTION_QUEUE) {
+        for (int i = 0; i < moverCount; i++) {
+            MoverQueueV146 old;
+            if (fread(&old, sizeof(old), 1, f) != 1) break;
+            MoverQueue* q = &moverQueues[i];
+            memcpy(q->steps, old.steps, sizeof(q->steps));
+            q->count = old.count; q->current = old.current; q->source = old.source; q->suspended = old.suspended;
+            q->heldItem = old.heldItem; q->seat = old.seat;
+            if (q->count > 0) { q->items[0] = IntAt(INT_STEPS, (QueueSource)old.source, -1); q->itemCount = 1; }
+        }
+    }
     // Purses (v119+), after the queues; older saves: empty
     MoneyResetAll();
     if (version >= V119_MONEY) fread(moverCoins, sizeof(int), moverCount, f);

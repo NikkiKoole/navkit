@@ -191,20 +191,19 @@ static bool AdvStart(int i, const Advert* ad) {
     float secs = GameHoursToGameSeconds(AdvRand(def->minGH, def->maxGH));
     QueueDrop(i);
     switch (ad->kind) {
-    case ADV_RELAX:
-        QueuePush(i, ActWalkToFurniture(ad->target, false));
-        QueuePush(i, ActSit(ad->target, false));
-        QueuePush(i, ActWait(secs));
+    case ADV_RELAX: {
+        Interaction it = IntAt(INT_SIT, QUEUE_FROM_FREETIME, ad->target);
+        it.duration = secs;
+        QueueAdd(i, it);
         ReserveFurniture(ad->target, i);
         moverQueues[i].seat = ad->target;
         break;
+    }
     case ADV_TIDY:
-        QueuePush(i, ActWalkToCell(ad->x, ad->y, ad->z, false));
-        QueuePush(i, ActTidy(ad->x, ad->y, ad->z, secs));
+        QueueAdd(i, IntAtCell(INT_TIDY, QUEUE_FROM_FREETIME, ad->x, ad->y, ad->z, secs));
         break;
     default:   // look out, potter: go and stand there
-        QueuePush(i, ActWalkToCell(ad->x, ad->y, ad->z, false));
-        QueuePush(i, ActWait(secs));
+        QueueAdd(i, IntAtCell(INT_STAND, QUEUE_FROM_FREETIME, ad->x, ad->y, ad->z, secs));
         break;
     }
     QueueStart(i, QUEUE_FROM_FREETIME);

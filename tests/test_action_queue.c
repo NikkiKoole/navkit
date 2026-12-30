@@ -161,6 +161,39 @@ describe(action_queue_basics) {
         Run r = RunUntilFed(20000);
         expect(r.ate && r.ateX == 9 && r.ateY == 2);
     }
+
+    it("orders waiting behind the head are saved and loaded, and done after it (v147)") {
+        Setup(openFloor);
+        movers[0].hunger = 0.6f;
+        char said[128];
+        expect(QueueCommandAt(0, 12, 4, 0, false, said, sizeof(said)));   // go there
+        expect(QueueCommandAt(0, 3, 2, 0, true, said, sizeof(said)));     // then eat the berries
+        expect(QueueCommandAt(0, 6, 1, 0, true, said, sizeof(said)));     // then go there
+        expect(moverQueues[0].itemCount == 3);
+        expect(SaveWorld("/tmp/test_action_queue_save2.bin"));
+        ClearItems(); ClearMovers();
+        expect(LoadWorld("/tmp/test_action_queue_save2.bin"));
+        const MoverQueue* q = &moverQueues[0];
+        expect(q->itemCount == 3 && q->items[0].kind == INT_GO && q->items[1].kind == INT_EAT && q->items[2].kind == INT_GO);
+        expect(items[food].reservedBy == 0);   // the waiting meal still holds its berries
+        bool wasThere = false;
+        for (int t = 0; t < 60000 && QueueBusy(0); t++) {
+            Tick(); NeedsTick(); ProcessFreetimeNeeds();
+            if ((int)(movers[0].x / CELL_SIZE) == 12 && (int)(movers[0].y / CELL_SIZE) == 4) wasThere = true;
+        }
+        expect(wasThere && movers[0].hunger > 0.6f);
+        expect((int)(movers[0].x / CELL_SIZE) == 6 && (int)(movers[0].y / CELL_SIZE) == 1);
+    }
+
+    it("ending a queue lets go of what a waiting order reserved") {
+        Setup(openFloor);
+        char said[128];
+        expect(QueueCommandAt(0, 12, 4, 0, false, said, sizeof(said)));
+        expect(QueueCommandAt(0, 3, 2, 0, true, said, sizeof(said)));
+        expect(items[food].reservedBy == 0);
+        QueueEnd(0);
+        expect(items[food].reservedBy == -1 && moverQueues[0].itemCount == 0);
+    }
 }
 
 // Run until the queue is done (or the time is up); true = it finished
@@ -231,7 +264,8 @@ describe(player_commands) {
         expect(QueueCommandAt(0, 12, 4, 0, false, said, sizeof(said)));
         expect(QueueCommandAt(0, 3, 2, 0, true, said, sizeof(said)));
         expect(strstr(said, "then eat") != NULL);
-        expect(moverQueues[0].count == 4);
+        expect(moverQueues[0].itemCount == 2 && moverQueues[0].count == 1);   // go (the head, 1 step), then eat waits
+        expect(moverQueues[0].items[1].kind == INT_EAT);
         bool wasThere = false;
         for (int t = 0; t < 40000 && QueueBusy(0); t++) {
             Tick(); NeedsTick(); ProcessFreetimeNeeds();
@@ -611,7 +645,7 @@ describe(object_menu_commands) {
         int s = FindCmd(c, n, CMD_SLEEP);
         expect(s >= 0 && QueueCommandRun(0, 12, 3, 0, &c[s], true, said, sizeof said));
         expect(strstr(said, "then sleep") != NULL);
-        expect(moverQueues[0].steps[moverQueues[0].count - 1].type == ACT_USE_FURNITURE);
+        expect(moverQueues[0].items[moverQueues[0].itemCount - 1].kind == INT_USE_FURNITURE);
         n = QueueCommandsAt(0, 3, 2, 0, true, c, MAX_CELL_COMMANDS);
         expect(!QueueCommandRun(0, 3, 2, 0, &c[0], true, said, sizeof said));
         bool sat = false, slept = false;

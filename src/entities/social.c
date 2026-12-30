@@ -282,15 +282,11 @@ static void GoOutStart(int i, int seat, int with) {
     // Out at the diner: a bottle from its drink shelf to the table (bottles.h)
     int lot = TownLotAt(furniture[seat].x, furniture[seat].y, furniture[seat].z);
     int drink = lot >= 0 && townLots[lot].kind == LOT_DINER && MoverFreeHands(i) >= 1 ? BottleForTable(i, lot) : -1;
-    if (drink >= 0) {
-        QueuePush(i, ActWalkToItem(drink, true));
-        QueuePush(i, ActPickUp(drink, true));
-        ReserveItem(drink, i);
-    }
-    QueuePush(i, ActWalkToFurniture(seat, false));
-    QueuePush(i, ActSit(seat, false));
-    if (drink >= 0) QueuePush(i, ActDrinkHeld());
-    QueuePush(i, ActSocialise(GameHoursToGameSeconds(GoOutRand(GO_OUT_MIN_GH, GO_OUT_MAX_GH))));
+    Interaction it = IntAt(INT_GO_OUT, QUEUE_FROM_FREETIME, seat);
+    it.duration = GameHoursToGameSeconds(GoOutRand(GO_OUT_MIN_GH, GO_OUT_MAX_GH));
+    it.drink = drink;
+    QueueAdd(i, it);
+    if (drink >= 0) ReserveItem(drink, i);
     ReserveFurniture(seat, i);
     moverQueues[i].seat = seat;
     QueueStart(i, QUEUE_FROM_FREETIME);
